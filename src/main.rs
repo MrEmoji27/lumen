@@ -69,9 +69,9 @@ use std::{
 use serde_json::{Value, json};
 use tao::{
     dpi::{LogicalPosition, LogicalSize},
-    event::{ElementState, Event, StartCause, WindowEvent},
+    event::{DeviceEvent, ElementState, Event, StartCause, WindowEvent},
     keyboard::{KeyCode, ModifiersState},
-    event_loop::{ControlFlow, DeviceEventFilter, EventLoopBuilder},
+    event_loop::{ControlFlow, DeviceEventFilter, EventLoopBuilder, EventLoopWindowTarget},
     platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
     window::{Fullscreen, Icon, ResizeDirection, Theme as WinTheme, WindowBuilder},
 };
@@ -580,6 +580,7 @@ struct App {
     tab_mem: HashMap<u64, u64>,
     next_tab_mem: Option<Instant>,
     next_trim: Option<Instant>,
+    away: bool,
     prev_cpu: HashMap<u32, u64>,
     prev_at: Instant,
     net: monitor::NetBytes,
@@ -985,6 +986,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         tab_mem: HashMap::new(),
         next_tab_mem: None,
         next_trim: None,
+        away: false,
         prev_cpu: HashMap::new(),
         prev_at: Instant::now(),
         net: Rc::new(RefCell::new(HashMap::new())),
@@ -1174,7 +1176,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         app.test_magnet = true;
     }
 
-    event_loop.run(move |event, _, cf| {
+    event_loop.run(move |event, target, cf| {
         if matches!(&event, Event::NewEvents(_)) && app.journal_busy() {
             journal::wake();
         }
@@ -1198,14 +1200,16 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                     app.lent = None;
                     app.sync_watch();
                 }
-                if app.next_mem <= now && app.watches_memory() {
+                if app.mem_due().is_some_and(|t| t <= now) {
                     app.read_memory(now);
                 }
                 if app.tick_due(now) {
                     app.tick();
                 }
-                app.trim_poll(now);
+                app.away_poll(now, target);
             }
+            Event::DeviceEvent { event: DeviceEvent::Added | DeviceEvent::Removed, .. } => {}
+            Event::DeviceEvent { .. } if app.away => app.come_back(target),
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::Moved(_) => app.sync_watch(),
                 WindowEvent::Resized(size) => {
@@ -6163,15 +6167,14 @@ impl App {
         if self.side_anim.is_some() {
             at = at.min(now + Duration::from_millis(16));
         }
-        let watch = self.settings.show_memory || (journal::on() && self.journal_busy());
-        let mem = watch.then_some(self.next_mem);
+        let mem = self.mem_due();
         let lent = self.lent.as_ref().map(|l| l.at + LENT_SHOW);
         for t in [self.next_sample, self.next_tab_mem, mem, lent].into_iter().flatten() {
             if t < at {
                 at = t;
             }
         }
-        if self.trim_watchable() {
+        if self.awayable() && !self.away {
             at = at.min(self.next_trim.unwrap_or(now));
         }
         if self.tick_waiting(now) {
@@ -6457,24 +6460,68 @@ impl App {
             && self.tabs.iter().any(|t| t.visible && t.has_page() && !t.loading && !t.call)
     }
 
-    fn trim_poll(&mut self, now: Instant) {
-        if !self.trim_watchable() {
-            self.next_trim = None;
-            return;
+    fn awayable(&self) -> bool {
+        self.shown && !self.minimized && (self.settings.trim_watched || self.settings.show_memory)
+    }
+
+    fn mem_due(&self) -> Option<Instant> {
+        if !self.watches_memory() {
+            return None;
         }
-        if self.next_trim.is_some_and(|at| at > now) {
-            return;
+        if self.away || self.minimized {
+            let journal_work = journal::on() && self.journal_busy();
+            return journal_work.then(|| self.next_mem.max(self.journal_at));
         }
-        let idle = input_idle();
-        let away = idle >= WATCH_TRIM_AWAY;
-        let level = if away { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal };
-        for t in self.tabs.iter().filter(|t| t.visible && t.has_page() && !t.loading && !t.call) {
+        Some(self.next_mem)
+    }
+
+    fn set_watched_level(&self, level: MemoryUsageLevel) {
+        let low = level == MemoryUsageLevel::Low;
+        for t in self.tabs.iter().filter(|t| t.visible && t.has_page() && !t.call && !(low && t.loading)) {
             if let Some(v) = &t.view {
                 let _ = v.set_memory_usage_level(level);
             }
         }
-        let next = if away { WATCH_POLL } else { (WATCH_TRIM_AWAY - idle).max(WATCH_POLL) };
-        self.next_trim = Some(now + next);
+    }
+
+    // Away: the visible page is trimmed and raw input is on, so the first key or mouse move
+    // anywhere brings it back. Nothing polls while the person is gone.
+    fn away_poll(&mut self, now: Instant, target: &EventLoopWindowTarget<Ev>) {
+        if !self.awayable() {
+            self.next_trim = None;
+            if self.away {
+                self.come_back(target);
+                self.next_trim = None;
+            }
+            return;
+        }
+        if self.away || self.next_trim.is_some_and(|at| at > now) {
+            return;
+        }
+        let idle = input_idle();
+        if idle < WATCH_TRIM_AWAY {
+            self.next_trim = Some(now + (WATCH_TRIM_AWAY - idle).max(WATCH_POLL));
+            return;
+        }
+        if self.trim_watchable() {
+            self.set_watched_level(MemoryUsageLevel::Low);
+        }
+        self.next_trim = None;
+        self.away = true;
+        target.set_device_event_filter(DeviceEventFilter::Never);
+    }
+
+    fn come_back(&mut self, target: &EventLoopWindowTarget<Ev>) {
+        target.set_device_event_filter(DeviceEventFilter::Always);
+        self.away = false;
+        let now = Instant::now();
+        if self.settings.trim_watched && !self.minimized {
+            self.set_watched_level(MemoryUsageLevel::Normal);
+        }
+        self.next_trim = Some(now + WATCH_TRIM_AWAY);
+        if self.watches_memory() && !self.minimized {
+            self.read_memory(now);
+        }
     }
 
     fn blocked_count(&self) -> Option<u64> {
