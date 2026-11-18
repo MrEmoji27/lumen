@@ -282,9 +282,18 @@ struct Unloadable {
 }
 
 fn unload_victim(tabs: &[Unloadable], now: Instant) -> Option<usize> {
+    oldest_hidden(tabs, now, false)
+}
+
+// When Windows itself is short, a hidden pin may go too: it keeps its pin and comes back on a click.
+fn low_memory_victim(tabs: &[Unloadable], now: Instant) -> Option<usize> {
+    oldest_hidden(tabs, now, false).or_else(|| oldest_hidden(tabs, now, true))
+}
+
+fn oldest_hidden(tabs: &[Unloadable], now: Instant, pins: bool) -> Option<usize> {
     tabs.iter()
         .enumerate()
-        .filter(|(_, t)| t.live && !t.shown && !t.pinned && !t.audio && !t.call && !t.agent_busy)
+        .filter(|(_, t)| t.live && t.hidden_at.is_some() && !t.shown && t.pinned == pins && !t.audio && !t.call && !t.agent_busy)
         .min_by_key(|(_, t)| t.hidden_at.unwrap_or(now))
         .map(|(i, _)| i)
 }
@@ -643,6 +652,7 @@ struct App {
     next_trim: Option<Instant>,
     away: Option<Away>,
     behind_since: Option<Instant>,
+    low_mem_said: Option<Instant>,
     prev_cpu: HashMap<u32, u64>,
     prev_at: Instant,
     net: monitor::NetBytes,
@@ -1050,6 +1060,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         next_trim: None,
         away: None,
         behind_since: None,
+        low_mem_said: None,
         prev_cpu: HashMap::new(),
         prev_at: Instant::now(),
         net: Rc::new(RefCell::new(HashMap::new())),
@@ -7784,15 +7795,24 @@ impl App {
     }
 
     fn low_memory(&mut self) {
-        let n = match unload_victim(&self.unloadable(), Instant::now()) {
-            Some(i) => {
-                self.discard(i);
-                self.push();
-                1
+        let now = Instant::now();
+        if let Some(i) = low_memory_victim(&self.unloadable(), now) {
+            self.discard(i);
+            self.push();
+            self.low_mem_said = Some(now);
+            journal::low_memory(1);
+            return;
+        }
+        for t in self.tabs.iter().filter(|t| t.hidden_at.is_some() && t.has_page() && !t.call && !self.on_stage(t.id)) {
+            if let Some(v) = &t.view {
+                let _ = v.set_memory_usage_level(MemoryUsageLevel::Low);
             }
-            None => 0,
-        };
-        journal::low_memory(n);
+        }
+        // Windows repeats the signal every 5 s while it lasts: one line a minute is enough.
+        if self.low_mem_said.is_none_or(|t| now - t >= Duration::from_secs(60)) {
+            self.low_mem_said = Some(now);
+            journal::low_memory(0);
+        }
     }
 
     fn power_saving(&self) -> bool {
@@ -7870,7 +7890,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, away_kind, Away, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
+    use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, low_memory_victim, away_kind, Away, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
     use std::time::Duration;
 
     #[test]
@@ -8008,6 +8028,10 @@ mod tests {
         assert_eq!(unload_victim(&tabs, now), Some(7), "the one hidden longest that may go");
         assert_eq!(unload_victim(&tabs[..7], now), Some(6));
         assert_eq!(unload_victim(&tabs[..6], now), None, "nothing it may take");
+        assert_eq!(low_memory_victim(&tabs[..6], now), Some(3), "short of memory, a hidden pin may go");
+        assert_eq!(low_memory_victim(&tabs, now), Some(7), "plain tabs first");
+        let active = [Unloadable { hidden_at: None, ..t(0) }];
+        assert_eq!(unload_victim(&active, now), None, "the tab on screen is never picked");
     }
 
     #[test]
