@@ -636,7 +636,7 @@ struct App {
     test_pending: bool,
     test_dl: Option<(String, Instant)>,
     test_translate: bool,
-    videos: HashMap<u64, (String, String, video::Slot)>,
+    videos: HashMap<u64, (String, String, video::Slot, bool)>,
     clear_pending: bool,
     aloud: Option<Aloud>,
     side_w: f64,
@@ -3032,7 +3032,7 @@ impl App {
             std::thread::spawn(move || {
                 let _ = aria.remove(&gid);
             });
-        } else if let Some((_, _, slot)) = self.videos.remove(&id) {
+        } else if let Some((_, _, slot, _)) = self.videos.remove(&id) {
             video::stop(&slot);
         } else if self.downloads.iter().any(|d| d.id == id && (d.state == "progress" || d.state == "paused")) {
             engine::dl_control(&self.ctx, id, "cancel");
@@ -3114,12 +3114,31 @@ impl App {
         self.aria_poll.store(true);
     }
 
-    fn save_video(&mut self, i: usize) {
+    fn save_media(&mut self, i: usize, audio: bool) {
         let t = &self.tabs[i];
         let url = t.reader.clone().unwrap_or_else(|| t.url.clone());
         if !url.starts_with("http") {
             return;
         }
+        if video::is_youtube(&url)
+            && let Some(v) = &t.view
+        {
+            let (id, proxy) = (t.id, self.ctx.proxy.clone());
+            let asked = v.evaluate_script_with_callback(video::PLAYING_ID, move |out| {
+                let playing = serde_json::from_str::<String>(&out).unwrap_or_default();
+                let _ = proxy.send_event(Ev::MediaId(id, audio, playing));
+            });
+            if asked.is_ok() {
+                return;
+            }
+        }
+        self.start_media(i, audio, &url);
+    }
+
+    fn start_media(&mut self, i: usize, audio: bool, url: &str) {
+        let t = &self.tabs[i];
+        let url = url.to_string();
+        let ext = if audio { "m4a" } else { "mp4" };
         let title = if t.title.is_empty() { host_of(&url) } else { t.title.clone() };
         let ua = t.view.as_ref().map(engine::user_agent).unwrap_or_default();
         let private = t.private;
@@ -3129,14 +3148,14 @@ impl App {
             engine::Dl {
                 id,
                 url: url.clone(),
-                path: format!("{title}.mp4"),
+                path: format!("{title}.{ext}"),
                 received: 0,
                 total: 0,
                 state: "progress",
                 speed: 0,
                 note: "starting".into(),
                 private,
-                name: format!("{title}.mp4"),
+                name: format!("{title}.{ext}"),
                 kind: "video",
                 up: 0,
                 peers: 0,
@@ -3145,14 +3164,14 @@ impl App {
                 files: 1,
             },
         );
-        self.videos.insert(id, (url, ua, Default::default()));
-        journal::feature("save_video", private);
+        self.videos.insert(id, (url, ua, Default::default(), audio));
+        journal::feature(if audio { "save_audio" } else { "save_video" }, private);
         self.run_video(id);
         self.push();
     }
 
     fn run_video(&self, id: u64) {
-        let Some((url, ua, slot)) = self.videos.get(&id).cloned() else { return };
+        let Some((url, ua, slot, audio)) = self.videos.get(&id).cloned() else { return };
         let tools = store::data_dir().join("tools");
         let out = store::download_dir();
         let proxy = self.ctx.proxy.clone();
@@ -3160,7 +3179,7 @@ impl App {
         std::thread::Builder::new()
             .name("lumen-video".into())
             .spawn(move || {
-                video::grab(&tools, &out, &url, &ua, &slot, sponsorblock, |u| {
+                video::grab(&tools, &out, &url, &ua, &slot, video::Want { audio, sponsorblock }, |u| {
                     let _ = proxy.send_event(Ev::Video(id, u));
                 })
             })
@@ -3211,7 +3230,7 @@ impl App {
     }
 
     fn video_control(&mut self, id: u64, a: &str) {
-        let Some((_, _, slot)) = self.videos.get(&id) else { return };
+        let Some((_, _, slot, _)) = self.videos.get(&id) else { return };
         video::stop(slot);
         let Some(d) = self.downloads.iter_mut().find(|d| d.id == id) else { return };
         match a {
@@ -4612,6 +4631,13 @@ impl App {
                 }
             },
             Ev::Video(id, up) => self.on_video(id, up),
+            Ev::MediaId(tab, audio, playing) => {
+                if let Some(i) = self.idx(tab) {
+                    let t = &self.tabs[i];
+                    let url = video::source_url(&t.reader.clone().unwrap_or_else(|| t.url.clone()), &playing);
+                    self.start_media(i, audio, &url);
+                }
+            }
             Ev::ShowMe => {
                 let q = launch::drain();
                 for o in &q.opens {
@@ -5125,9 +5151,9 @@ impl App {
                     self.toggle_reader(i);
                 }
             }
-            "video" => {
+            "video" | "audio" => {
                 if let Some(i) = self.idx(id) {
-                    self.save_video(i);
+                    self.save_media(i, m["t"] == "audio");
                 }
             }
             "darksite" => {

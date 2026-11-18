@@ -1,4 +1,4 @@
-//! Save the video on a page.
+//! Save the video or the sound on a page.
 
 use std::{
     fs,
@@ -31,7 +31,14 @@ pub enum Up {
 
 pub type Slot = Arc<Mutex<Option<Child>>>;
 
-pub fn grab(tools: &Path, out: &Path, url: &str, ua: &str, slot: &Slot, sponsorblock: bool, send: impl Fn(Up)) {
+#[derive(Clone, Copy)]
+pub struct Want {
+    pub audio: bool,
+    pub sponsorblock: bool,
+}
+
+pub fn grab(tools: &Path, out: &Path, url: &str, ua: &str, slot: &Slot, want: Want, send: impl Fn(Up)) {
+    let Want { audio, sponsorblock } = want;
     let _ = fs::create_dir_all(tools);
     let exe = tools.join("yt-dlp.exe");
     if !verified(&exe, YTDLP_SHA256) {
@@ -49,13 +56,18 @@ pub fn grab(tools: &Path, out: &Path, url: &str, ua: &str, slot: &Slot, sponsorb
             return;
         }
     }
-    send(Up::Note("finding the video".into()));
+    send(Up::Note(if audio { "finding the sound" } else { "finding the video" }.into()));
     let mut cmd = Command::new(&exe);
     cmd.args(["--no-playlist", "--newline", "--no-colors", "--progress", "--no-simulate", "--encoding", "utf-8"])
         .arg("--ffmpeg-location")
-        .arg(tools)
-        .args(["-f", "bv*+ba/b", "-S", "res:1080,ext:mp4:m4a", "--merge-output-format", "mp4"])
-        .arg("-P")
+        .arg(tools);
+    if audio {
+        // YouTube serves AAC in m4a: taking that stream as it is avoids a re-encode.
+        cmd.args(["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a", "--embed-metadata"]);
+    } else {
+        cmd.args(["-f", "bv*+ba/b", "-S", "res:1080,ext:mp4:m4a", "--merge-output-format", "mp4"]);
+    }
+    cmd.arg("-P")
         .arg(out)
         .args(["-o", "%(title).150B [%(id)s].%(ext)s"])
         .args(["--progress-template", "download:LUMEN|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.filename)s"])
@@ -117,6 +129,35 @@ pub fn grab(tools: &Path, out: &Path, url: &str, ua: &str, slot: &Slot, sponsorb
         _ => send(Up::Failed(if err.is_empty() { "yt-dlp gave up".into() } else { short(&err) })),
     }
 }
+
+const YT_HOSTS: [&str; 4] = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"];
+
+pub fn is_youtube(url: &str) -> bool {
+    YT_HOSTS.contains(&crate::journal::host_only(url).as_str())
+}
+
+pub fn video_id_ok(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+// A YouTube page's address can name a playlist, a mix or an album while one song plays: yt-dlp
+// then fails with "The playlist does not exist". The page's own player knows the song.
+pub fn source_url(url: &str, playing: &str) -> String {
+    if !is_youtube(url) {
+        return url.to_string();
+    }
+    let from_url = url
+        .split_once('?')
+        .map(|(_, q)| q.split('#').next().unwrap_or(""))
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("v=")))
+        .filter(|v| video_id_ok(v));
+    match Some(playing).filter(|p| video_id_ok(p)).or(from_url) {
+        Some(id) => format!("https://www.youtube.com/watch?v={id}"),
+        None => url.to_string(),
+    }
+}
+
+pub const PLAYING_ID: &str = "(()=>{try{const p=document.querySelector('#movie_player');const d=p&&p.getVideoData&&p.getVideoData();return (d&&d.video_id)||''}catch(e){return ''}})()";
 
 pub fn stop(slot: &Slot) {
     if let Some(mut c) = slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -253,6 +294,18 @@ mod tests {
         );
         assert_eq!(parse("LUMENFILE|C:\\x\\y.mp4"), Some(Line::File("C:\\x\\y.mp4".into())));
         assert_eq!(parse("[youtube] abc: Downloading webpage"), None);
+    }
+
+    #[test]
+    fn youtube_links_name_the_song() {
+        let mix = "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ";
+        assert_eq!(source_url(mix, ""), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        let album = "https://music.youtube.com/playlist?list=OLAK5uy_abc";
+        assert_eq!(source_url(album, "kJQP7kiw5Fk"), "https://www.youtube.com/watch?v=kJQP7kiw5Fk");
+        assert_eq!(source_url(album, ""), album);
+        assert_eq!(source_url(mix, "kJQP7kiw5Fk"), "https://www.youtube.com/watch?v=kJQP7kiw5Fk");
+        assert_eq!(source_url("https://www.youtube.com/watch?v=bad", "x\"><"), "https://www.youtube.com/watch?v=bad");
+        assert_eq!(source_url("https://vimeo.com/1?v=dQw4w9WgXcQ", "kJQP7kiw5Fk"), "https://vimeo.com/1?v=dQw4w9WgXcQ");
     }
 
     #[test]

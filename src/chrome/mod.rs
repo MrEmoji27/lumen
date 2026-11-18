@@ -5414,6 +5414,7 @@ impl Inner {
                 }
                 if t.url.starts_with("http") && (t.status == "live" || t.status == "asleep") {
                     items.push((10, "Save video".into()));
+                    items.push((90, "Save audio".into()));
                     items.push((8, if t.reader { "Exit reader view\tF9".into() } else { "Reader view\tF9".into() }));
                     items.push((13, if t.translated { "Show the original text\tF8".into() } else { "Translate page\tF8".into() }));
                     let h = host(&t.url);
@@ -5460,6 +5461,7 @@ impl Inner {
                         6 => "close",
                         8 => "reader",
                         10 => "video",
+                        90 => "audio",
                         9 => "darksite",
                         11 => "newPrivate",
                         12 => "split",

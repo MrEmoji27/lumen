@@ -99,6 +99,7 @@ pub enum Ev {
     ShowMe,
     Orphan(u64),
     Video(u64, crate::video::Up),
+    MediaId(u64, bool, String),
     Reader(u64, String, String),
     SponsorBlock(u64, String),
     AloudPrep(u64, String),
