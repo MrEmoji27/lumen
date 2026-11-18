@@ -26,6 +26,8 @@ Built from two weeks of the usage journal: what Lumen did on this PC while it wa
 - **Short of memory, Lumen does something.** When Windows says memory is low and no plain tab can
   be unloaded, a hidden pin goes (it keeps its pin), or every hidden page is trimmed at once.
 - **A Windows shutdown is a clean exit.** The session is saved and the journal says so.
+- **A crash says where.** A native crash writes the exception and the modules on the stack to
+  the crash log, so the next one can be traced. Nothing is sent anywhere.
 - **A frozen window leaves a note.** Stuck for 20 s, Lumen writes one line in the crash log and
   the journal saying what kind of work it was in. After an unclean exit the journal says whether
   Windows itself started again since.
