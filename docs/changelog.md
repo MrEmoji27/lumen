@@ -4,9 +4,34 @@ One version number, in `Cargo.toml`. Every exe also carries the commit it was bu
 that commit's date: `lumen-agent --version`, the Settings page under its title, and the agent
 door's server info all say it. `+dev` means the build had changes nobody committed.
 
-The rule: Lumen stays on the 0.6.7 line. A release build that goes to the person gets the next
-number: a batch of new features bumps the fourth part (0.6.7.5 -> 0.6.7.6), a small fix adds or
-bumps the last one (0.6.7.6 -> 0.6.7.6.1).
+Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
+a batch of features bumps the middle one, a fix the last.
+
+## 0.7.0 — 2026-11-18
+
+Built from two weeks of the usage journal: what Lumen did on this PC while it was used.
+
+- **Nothing polls while you are away.** An idle window used to wake 72 times a minute, a check
+  every second for your return and the memory number every five. Now it sleeps until 15 s after
+  your last key or mouse move, and Windows tells it when you are back.
+- **Music behind your work gets light.** The page on screen was trimmed only when there was no
+  input anywhere for 15 s, so a YouTube Music tab behind the app you typed in stayed at 600 MB
+  and more. Now it is also trimmed when another window has been in front for 15 s, and gets it
+  all back when Lumen comes to the front.
+- **Save audio.** Right-click a tab: "Save audio" saves the sound as m4a, as YouTube sent it,
+  with the title and artist written in.
+- **Saving from YouTube Music works.** It failed with "The playlist does not exist" when the
+  address named a playlist, a mix or an album. Lumen now asks the player which song it is
+  playing. yt-dlp is 2026.10.26.
+- **Short of memory, Lumen does something.** When Windows says memory is low and no plain tab can
+  be unloaded, a hidden pin goes (it keeps its pin), or every hidden page is trimmed at once.
+- **A Windows shutdown is a clean exit.** The session is saved and the journal says so.
+- **A frozen window leaves a note.** Stuck for 20 s, Lumen writes one line in the crash log and
+  the journal saying what kind of work it was in. After an unclean exit the journal says whether
+  Windows itself started again since.
+- **The journal says more**: how many tabs are playing, whether you are away, and the heaviest
+  site with its size. Private and agent tabs are never named.
+- **The start page clock** repaints once a minute, on the minute, not every 10 s.
 
 ## 0.6.7.8 — 2026-10-25
 

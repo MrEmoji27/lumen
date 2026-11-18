@@ -1,18 +1,14 @@
 [package]
 name = "lumen"
-version = "0.6.7"
+version = "0.7.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "A browser for Windows that tries to stay out of your RAM."
 repository = "https://github.com/MrEmoji27/lumen"
 default-run = "lumen"
 
-# Lumen stays on the 0.6.7 line: the person's rule. The version people see is
-# 0.6.7.<release>, and `release` grows parts: a batch of features bumps its first part
-# (6 -> 7), a small fix adds or bumps the last (6 -> 6.1 -> 6.2). It is a string, since
-# TOML has no number with two dots. build.rs makes LUMEN_VERSION from both.
-[package.metadata.lumen]
-release = "8"
+# The 0.6.7 line ended at 0.6.7.8. From 0.7.0 the version is plain `version` above.
+# build.rs still reads an optional `release` under [package.metadata.lumen] and appends it.
 
 [dependencies]
 # Windows Hello answers asynchronously; join() waits for it off the UI thread.
