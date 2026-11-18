@@ -18,8 +18,6 @@ path. Never a secret.
 | Cursor, Windsurf, anything MCP | a stdio server: command `lumen-agent.exe`, argument `mcp` |
 | A worker with only a shell | `lumen-agent browser_open url=example.com` and friends, see below |
 
-All three of the first rows are set up on this PC already.
-
 The switch is Settings > AI agent. Off means the door is shut: every call gets an answer saying so.
 
 ## From a shell
@@ -42,7 +40,7 @@ message says why), 2 means Lumen could not be reached.
 
 ## How an agent sees a page
 
-Like Playwright MCP and agent-browser: a snapshot, not a screenshot. One line per heading and per
+Like other agent browsers: a snapshot, not a screenshot. One line per heading and per
 control, each control with a ref.
 
 ```
