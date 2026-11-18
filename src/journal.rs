@@ -515,6 +515,9 @@ pub struct Sample {
     pub discarded: usize,
     pub workspaces: usize,
     pub panel: &'static str,
+    pub playing: usize,
+    pub away: &'static str,
+    pub heaviest: Option<(String, u64)>,
 }
 
 pub fn start(settings: &Settings, restored: usize) -> bool {
@@ -634,8 +637,13 @@ pub fn sample(parts: &Sample) {
                 ("discarded", json!(parts.discarded)),
                 ("ws", json!(parts.workspaces)),
                 ("panel", s(parts.panel)),
+                ("playing", json!(parts.playing)),
+                ("away", s(parts.away)),
             ],
         );
+        if let Some((host, bytes)) = &parts.heaviest {
+            journal.write("heaviest", &[("host", s(host)), ("mb", json!(mb(*bytes)))]);
+        }
         journal.write("wake", &[("n", json!(wakes))]);
     });
 }

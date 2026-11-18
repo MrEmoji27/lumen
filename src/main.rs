@@ -6741,6 +6741,19 @@ impl App {
             discarded: count(["off"]),
             workspaces: self.workspaces.len(),
             panel: self.panel.name(),
+            playing: self.tabs.iter().filter(|t| t.audio).count(),
+            away: match self.away {
+                Some(Away::Idle) => "idle",
+                Some(Away::Behind) => "behind",
+                None => "",
+            },
+            heaviest: self
+                .tabs
+                .iter()
+                .filter(|t| !t.private && !t.agent)
+                .filter_map(|t| Some((t, *self.tab_mem.get(&t.id)?)))
+                .max_by_key(|(_, b)| *b)
+                .map(|(t, b)| (journal::host_only(&t.url), b)),
         }
     }
 

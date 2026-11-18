@@ -108,9 +108,9 @@ fn reg_sz(name: &str) -> String {
     }
 }
 
-const KINDS: &[&str] = &["start", "exit", "unclean_exit", "crash", "panic", "error", "ui_first", "ui_slow"];
+const KINDS: &[&str] = &["start", "exit", "unclean_exit", "crash", "panic", "error", "ui_first", "ui_slow", "hang"];
 
-const KEYS: &[&str] = &["k", "v", "clean", "uptime", "n", "worst", "ms", "f", "m", "headless", "reload"];
+const KEYS: &[&str] = &["k", "v", "clean", "uptime", "n", "worst", "ms", "f", "m", "headless", "reload", "s", "in", "by", "pc_restarted"];
 
 pub fn journal_digest(dir: &Path, days: usize, max_lines: usize) -> String {
     let Ok(entries) = fs::read_dir(dir) else { return String::new() };
