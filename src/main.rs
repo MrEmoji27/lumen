@@ -4006,7 +4006,7 @@ impl App {
                 }
             }
             Ev::Loading(id, on) => {
-                if on && let Some(i) = self.idx(id) {
+                        if on && let Some(i) = self.idx(id) {
                     self.tabs[i].asks_n = 0;
                     self.tabs[i].asks_off = false;
                 }
@@ -4029,6 +4029,11 @@ impl App {
                             && let Some(v) = &self.tabs[i].view
                         {
                             let _ = v.set_memory_usage_level(MemoryUsageLevel::Normal);
+                        }
+                        // Trimmed the moment it finishes, a page keeps about twice the memory it
+                        // keeps when trimmed a second later (Wikipedia: 64-80 MB against 33-36).
+                        if !on && self.away.is_some() && self.tabs[i].visible {
+                            self.next_trim = Some(Instant::now() + WATCH_POLL);
                         }
                         if !on && let Some(script) = self.spb.remove(&id) {
                             if let Some(v) = &self.tabs[i].view {
@@ -6356,6 +6361,8 @@ impl App {
         }
         if self.awayable() && self.away.is_none() {
             at = at.min(self.next_trim.unwrap_or(now));
+        } else if let Some(t) = self.next_trim.filter(|_| self.away.is_some()) {
+            at = at.min(t);
         }
         if self.tick_waiting(now) {
             if self.next_tick < at {
@@ -6675,7 +6682,16 @@ impl App {
             }
             return;
         }
-        if self.away.is_some() || self.next_trim.is_some_and(|at| at > now) {
+        if self.away.is_some() {
+            if self.next_trim.is_some_and(|at| at <= now) {
+                self.next_trim = None;
+                if self.trim_watchable() {
+                    self.set_watched_level(MemoryUsageLevel::Low);
+                }
+            }
+            return;
+        }
+        if self.next_trim.is_some_and(|at| at > now) {
             return;
         }
         let idle = input_idle();
