@@ -16,6 +16,7 @@ mod blocker;
 mod bookmarks;
 mod bugreport;
 mod changelog;
+mod crashlog;
 mod chrome;
 mod defaultapp;
 mod doctor;
@@ -880,6 +881,7 @@ fn main() {
     launch::sweep();
     defaultapp::startup_check();
     install_panic_hook();
+    crashlog::install(note_native_crash);
     if !engine::webview2_present() {
         if !headless() || std::env::var_os("LUMEN_TEST_SHOT").is_some() {
             chrome::nowebview::show();
@@ -1255,6 +1257,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
 
     watch_end_session(HWND(app.ctx.window.hwnd() as _));
     watch_hangs();
+    let test_env = |k: &str| if cfg!(debug_assertions) { std::env::var(k).ok() } else { None };
+    let mut test_freeze = test_env("LUMEN_TEST_FREEZE").and_then(|v| v.parse::<u64>().ok());
+    let mut test_crash = test_env("LUMEN_TEST_CRASH").is_some();
     event_loop.run(move |event, target, cf| {
         busy(match &event {
             Event::NewEvents(_) => 0,
@@ -1264,6 +1269,16 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             Event::DeviceEvent { .. } => 4,
             _ => 5,
         });
+        if let Some(secs) = test_freeze.take() {
+            std::thread::sleep(Duration::from_secs(secs));
+        }
+        if std::mem::take(&mut test_crash) {
+            use windows::Win32::System::Diagnostics::Debug::{RaiseException, SEM_NOGPFAULTERRORBOX, SetErrorMode};
+            unsafe {
+                SetErrorMode(SEM_NOGPFAULTERRORBOX);
+                RaiseException(0x87a, 0, None);
+            }
+        }
         if matches!(&event, Event::NewEvents(_)) && app.journal_busy() {
             journal::wake();
         }
@@ -1447,10 +1462,15 @@ fn watch_hangs() {
             }
             said = since;
             let what = DOING.get(BUSY_WITH.load(Relaxed)).copied().unwrap_or("other");
-            let _ = write_crash(&format!("the window froze for {} s in {what}", stuck / 1000));
+            let _ = write_crash(&format!("the window froze for {} s in {what}; {}; build {}", stuck / 1000, crashlog::ui_stack(), env!("LUMEN_VERSION")));
             journal::hang(stuck / 1000, what);
         }
     });
+}
+
+fn note_native_crash(line: &str) {
+    let _ = write_crash(&format!("{line}; build {}", env!("LUMEN_VERSION")));
+    journal::panic(line);
 }
 
 fn install_panic_hook() {
