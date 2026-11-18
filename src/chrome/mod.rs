@@ -2091,14 +2091,21 @@ impl Inner {
     }
 
     fn clock_wanted(&self) -> u32 {
-        if self.look.clock_seconds { 1_000 } else { 10_000 }
+        if self.look.clock_seconds { 1_000 } else { 60_000 }
     }
 
+    // A clock without seconds repaints once, on the minute, not every 10 s.
     fn clock_timer(&mut self) {
         let want = self.clock_wanted();
         self.clock_period = want;
+        let ms = if want == 1_000 {
+            1_000
+        } else {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            (60_000 - now % 60_000) as u32 + 30
+        };
         unsafe {
-            SetTimer(Some(self.hwnd), TIMER_CLOCK, want, None);
+            SetTimer(Some(self.hwnd), TIMER_CLOCK, ms, None);
         }
     }
 
@@ -5946,6 +5953,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_TIMER => {
                 if wp.0 == TIMER_SPIN || wp.0 == TIMER_CLOCK || wp.0 == TIMER_ANIM || wp.0 == TIMER_MEM {
                     i.invalidate();
+                }
+                if wp.0 == TIMER_CLOCK && i.clock_period == 60_000 {
+                    i.clock_timer();
                 }
                 #[cfg(debug_assertions)]
                 if wp.0 == TIMER_SHOT {
