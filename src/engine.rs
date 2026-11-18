@@ -70,6 +70,7 @@ pub enum Ev {
     LinkHover(u64, String),
     SignInAnswer(u64, Option<(String, String)>),
     LowMemory,
+    Front(bool),
     FullScreen(u64, bool),
     CloseMe(u64),
     Popup(u64, u64),

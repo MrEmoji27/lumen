@@ -301,6 +301,50 @@ fn on_battery() -> bool {
     p.ACLineStatus == 0 || p.SystemStatusFlag & 1 != 0
 }
 
+thread_local! {
+    static FRONT: std::cell::RefCell<Option<(isize, tao::event_loop::EventLoopProxy<Ev>)>> = const { std::cell::RefCell::new(None) };
+}
+
+// Windows calls this on the UI thread whenever another window comes to the front: no polling.
+fn watch_front(window: HWND, proxy: tao::event_loop::EventLoopProxy<Ev>) -> bool {
+    use windows::Win32::UI::Accessibility::SetWinEventHook;
+    use windows::Win32::UI::WindowsAndMessaging::{EVENT_SYSTEM_FOREGROUND, GetForegroundWindow, WINEVENT_OUTOFCONTEXT};
+    FRONT.with(|f| *f.borrow_mut() = Some((window.0 as isize, proxy)));
+    let hook = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
+    if hook.is_invalid() {
+        return true;
+    }
+    is_ours(unsafe { GetForegroundWindow() })
+}
+
+fn is_ours(hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor, GetWindowThreadProcessId};
+    if hwnd.is_invalid() {
+        return false;
+    }
+    let root = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) };
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(if root.is_invalid() { hwnd } else { root }, Some(&mut pid)) };
+    pid == std::process::id() || FRONT.with(|f| f.borrow().as_ref().is_some_and(|(w, _)| *w == root.0 as isize))
+}
+
+unsafe extern "system" fn front_changed(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    let ours = is_ours(hwnd);
+    FRONT.with(|f| {
+        if let Some((_, p)) = f.borrow().as_ref() {
+            let _ = p.send_event(Ev::Front(ours));
+        }
+    });
+}
+
 fn watch_low_memory(proxy: tao::event_loop::EventLoopProxy<Ev>) {
     use windows::Win32::System::{
         Memory::{CreateMemoryResourceNotification, LowMemoryResourceNotification},
@@ -320,6 +364,23 @@ fn watch_low_memory(proxy: tao::event_loop::EventLoopProxy<Ev>) {
             std::thread::sleep(LOW_MEMORY_EVERY);
         }
     });
+}
+
+// Idle ends at the first key or mouse move; Behind ends when Lumen comes to the front.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Away {
+    Idle,
+    Behind,
+}
+
+fn away_kind(idle: Duration, behind: Duration) -> Result<Away, Duration> {
+    if behind >= WATCH_TRIM_AWAY {
+        Ok(Away::Behind)
+    } else if idle >= WATCH_TRIM_AWAY {
+        Ok(Away::Idle)
+    } else {
+        Err(WATCH_TRIM_AWAY - idle.max(behind))
+    }
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
@@ -580,7 +641,8 @@ struct App {
     tab_mem: HashMap<u64, u64>,
     next_tab_mem: Option<Instant>,
     next_trim: Option<Instant>,
-    away: bool,
+    away: Option<Away>,
+    behind_since: Option<Instant>,
     prev_cpu: HashMap<u32, u64>,
     prev_at: Instant,
     net: monitor::NetBytes,
@@ -986,7 +1048,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         tab_mem: HashMap::new(),
         next_tab_mem: None,
         next_trim: None,
-        away: false,
+        away: None,
+        behind_since: None,
         prev_cpu: HashMap::new(),
         prev_at: Instant::now(),
         net: Rc::new(RefCell::new(HashMap::new())),
@@ -1114,6 +1177,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     if !headless() {
         app.focus_page();
     }
+    if !watch_front(HWND(app.ctx.window.hwnd() as _), app.ctx.proxy.clone()) {
+        app.behind_since = Some(Instant::now());
+    }
     if cfg!(debug_assertions) {
         if std::env::var_os("LUMEN_TEST_COMPACT").is_some() {
             app.settings.compact = true;
@@ -1209,7 +1275,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                 app.away_poll(now, target);
             }
             Event::DeviceEvent { event: DeviceEvent::Added | DeviceEvent::Removed, .. } => {}
-            Event::DeviceEvent { .. } if app.away => app.come_back(target),
+            Event::DeviceEvent { .. } if app.away == Some(Away::Idle) => app.come_back(Some(target)),
             Event::WindowEvent { event, .. } => match event {
                 WindowEvent::Moved(_) => app.sync_watch(),
                 WindowEvent::Resized(size) => {
@@ -3996,6 +4062,7 @@ impl App {
                 }
             }
             Ev::LowMemory => self.low_memory(),
+            Ev::Front(ours) => self.on_front(ours),
             Ev::LinkHover(id, text) => {
                 if id == self.active {
                     self.chrome.set_link(text);
@@ -6200,7 +6267,7 @@ impl App {
                 at = t;
             }
         }
-        if self.awayable() && !self.away {
+        if self.awayable() && self.away.is_none() {
             at = at.min(self.next_trim.unwrap_or(now));
         }
         if self.tick_waiting(now) {
@@ -6494,7 +6561,7 @@ impl App {
         if !self.watches_memory() {
             return None;
         }
-        if self.away || self.minimized {
+        if self.away.is_some() || self.minimized {
             let journal_work = journal::on() && self.journal_busy();
             return journal_work.then(|| self.next_mem.max(self.journal_at));
         }
@@ -6515,31 +6582,55 @@ impl App {
     fn away_poll(&mut self, now: Instant, target: &EventLoopWindowTarget<Ev>) {
         if !self.awayable() {
             self.next_trim = None;
-            if self.away {
-                self.come_back(target);
+            if self.away.is_some() {
+                self.come_back(Some(target));
                 self.next_trim = None;
             }
             return;
         }
-        if self.away || self.next_trim.is_some_and(|at| at > now) {
+        if self.away.is_some() || self.next_trim.is_some_and(|at| at > now) {
             return;
         }
         let idle = input_idle();
-        if idle < WATCH_TRIM_AWAY {
-            self.next_trim = Some(now + (WATCH_TRIM_AWAY - idle).max(WATCH_POLL));
-            return;
-        }
+        let behind = self.behind_since.map_or(Duration::ZERO, |t| now - t);
+        let gone = match away_kind(idle, behind) {
+            Ok(gone) => gone,
+            Err(wait) => {
+                self.next_trim = Some(now + wait.max(WATCH_POLL));
+                return;
+            }
+        };
         if self.trim_watchable() {
             self.set_watched_level(MemoryUsageLevel::Low);
         }
         self.next_trim = None;
-        self.away = true;
-        target.set_device_event_filter(DeviceEventFilter::Never);
+        self.away = Some(gone);
+        if gone == Away::Idle {
+            target.set_device_event_filter(DeviceEventFilter::Never);
+        }
     }
 
-    fn come_back(&mut self, target: &EventLoopWindowTarget<Ev>) {
-        target.set_device_event_filter(DeviceEventFilter::Always);
-        self.away = false;
+    fn on_front(&mut self, ours: bool) {
+        if ours {
+            self.behind_since = None;
+            if self.away == Some(Away::Behind) {
+                self.come_back(None);
+            }
+        } else if self.behind_since.is_none() {
+            let now = Instant::now();
+            self.behind_since = Some(now);
+            if self.away.is_none() {
+                self.next_trim = Some(self.next_trim.map_or(now, |t| t.min(now + WATCH_TRIM_AWAY)));
+            }
+        }
+    }
+
+    fn come_back(&mut self, target: Option<&EventLoopWindowTarget<Ev>>) {
+        if self.away.take() == Some(Away::Idle)
+            && let Some(target) = target
+        {
+            target.set_device_event_filter(DeviceEventFilter::Always);
+        }
         let now = Instant::now();
         if self.settings.trim_watched && !self.minimized {
             self.set_watched_level(MemoryUsageLevel::Normal);
@@ -7779,7 +7870,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
+    use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, away_kind, Away, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
     use std::time::Duration;
 
     #[test]
@@ -7917,6 +8008,16 @@ mod tests {
         assert_eq!(unload_victim(&tabs, now), Some(7), "the one hidden longest that may go");
         assert_eq!(unload_victim(&tabs[..7], now), Some(6));
         assert_eq!(unload_victim(&tabs[..6], now), None, "nothing it may take");
+    }
+
+    #[test]
+    fn away_means_behind_other_windows_or_no_input() {
+        let s = Duration::from_secs;
+        assert_eq!(away_kind(s(3), s(20)), Ok(Away::Behind), "typing in another app still counts as away");
+        assert_eq!(away_kind(s(20), s(0)), Ok(Away::Idle));
+        assert_eq!(away_kind(s(20), s(20)), Ok(Away::Behind), "behind wins: input elsewhere must not bring it back");
+        assert_eq!(away_kind(s(5), s(9)), Err(s(6)), "wake when the nearer of the two reaches 15 s");
+        assert_eq!(away_kind(s(0), s(0)), Err(s(15)));
     }
 
     #[test]
