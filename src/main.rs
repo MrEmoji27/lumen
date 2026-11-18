@@ -1312,6 +1312,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                         {
                             let _ = v.set_memory_usage_level(MemoryUsageLevel::Normal);
                         }
+                        app.retrim_soon();
                         app.layout();
                         let max = app.ctx.window.is_maximized();
                         if max != app.was_max {
@@ -2008,6 +2009,7 @@ impl App {
     }
 
     fn sync_panes(&mut self) {
+        let mut shown = false;
         let on = self.panel == Panel::None && !self.ui_full();
         let measuring = self.panel.live();
         let split = self.split;
@@ -2037,9 +2039,13 @@ impl App {
                 let level = if t.call || want || (stage && measuring) { MemoryUsageLevel::Normal } else { MemoryUsageLevel::Low };
                 let _ = v.set_memory_usage_level(level);
                 t.visible = want;
+                shown |= want;
             } else {
                 t.visible = false;
             }
+        }
+        if shown {
+            self.retrim_soon();
         }
     }
 
@@ -2663,6 +2669,7 @@ impl App {
             let _ = v.set_memory_usage_level(MemoryUsageLevel::Normal);
         }
         t.trimmed = false;
+        self.retrim_soon();
     }
 
     fn set_split(&mut self, left: u64, right: u64) {
@@ -6710,6 +6717,15 @@ impl App {
         self.away = Some(gone);
         if gone == Away::Idle {
             target.set_device_event_filter(DeviceEventFilter::Never);
+        }
+    }
+
+    // Something gave the page on screen its memory back while the person is away: take it again
+    // a second later, as the old 1 s poll did.
+    fn retrim_soon(&mut self) {
+        if self.away.is_some() {
+            let at = Instant::now() + WATCH_POLL;
+            self.next_trim = Some(self.next_trim.map_or(at, |t| t.min(at)));
         }
     }
 
