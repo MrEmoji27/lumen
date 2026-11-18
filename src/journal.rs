@@ -205,6 +205,22 @@ fn ended_uncleanly(path: &Path) -> Option<u64> {
     }
 }
 
+fn last_line_ms(path: &Path) -> Option<u64> {
+    let text = fs::read_to_string(path).ok()?;
+    text.lines().rev().find_map(|l| serde_json::from_str::<Value>(l).ok()?["t"].as_u64())
+}
+
+fn booted_ms() -> u64 {
+    use windows::Win32::System::SystemInformation::GetTickCount64;
+    now_ms().saturating_sub(unsafe { GetTickCount64() })
+}
+
+// Windows started again after Lumen's last line: power, heat or a forced restart may be the cause,
+// not Lumen. It cannot tell which.
+fn pc_restarted(last_line: u64, booted: u64) -> bool {
+    booted > last_line
+}
+
 fn crash_tail(after: SystemTime) -> Vec<String> {
     let path = crate::store::data_dir().join("crash.log");
     let Ok(meta) = fs::metadata(&path) else { return Vec::new() };
@@ -517,6 +533,7 @@ pub fn start(settings: &Settings, restored: usize) -> bool {
         let day = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let log = crash_tail(UNIX_EPOCH + Duration::from_millis(since));
         let mut fields: Vec<(&str, Value)> = vec![("from", s(&day))];
+        fields.push(("pc_restarted", json!(last_line_ms(&path).is_some_and(|t| pc_restarted(t, booted_ms())))));
         if !log.is_empty() {
             fields.push(("log", json!(log)));
         }
@@ -544,10 +561,35 @@ pub fn start(settings: &Settings, restored: usize) -> bool {
 }
 
 pub fn stop(clean: bool, uptime: Duration) {
+    stop_by(clean, uptime, None);
+}
+
+pub fn stop_for_windows(uptime: Duration) {
+    stop_by(true, uptime, Some("windows"));
+}
+
+fn stop_by(clean: bool, uptime: Duration, by: Option<&str>) {
     let journal = STATE.lock().unwrap_or_else(|e| e.into_inner()).take();
     ENABLED.store(false, Ordering::Relaxed);
     if let Some(mut journal) = journal {
-        journal.write("exit", &[("clean", json!(clean)), ("uptime", json!(uptime.as_secs()))]);
+        let mut fields = vec![("clean", json!(clean)), ("uptime", json!(uptime.as_secs()))];
+        if let Some(by) = by {
+            fields.push(("by", s(by)));
+        }
+        journal.write("exit", &fields);
+        journal.flush();
+    }
+}
+
+// From the watchdog thread while the UI thread is stuck: never wait for the lock it may hold.
+pub fn hang(secs: u64, doing: &str) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Ok(mut guard) = STATE.try_lock()
+        && let Some(journal) = guard.as_mut()
+    {
+        journal.write("hang", &[("s", json!(secs)), ("in", s(doing))]);
         journal.flush();
     }
 }
@@ -872,6 +914,10 @@ mod tests {
         let crashed = dir.join("2026-01-02.jsonl");
         fs::write(&crashed, "{\"t\":4,\"k\":\"start\"}\n{\"t\":5,\"k\":\"garbage\n").unwrap();
         assert_eq!(ended_uncleanly(&crashed), Some(4));
+        assert_eq!(last_line_ms(&crashed), Some(4), "a torn last line is skipped");
+        assert_eq!(last_line_ms(&clean), Some(3));
+        assert!(pc_restarted(4, 9), "Windows started after the last line");
+        assert!(!pc_restarted(9, 4), "Lumen died while Windows ran on");
         let empty = dir.join("2025-12-31.jsonl");
         fs::write(&empty, "").unwrap();
         assert_eq!(ended_uncleanly(&empty), None);

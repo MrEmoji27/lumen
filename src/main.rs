@@ -1253,7 +1253,17 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         app.test_magnet = true;
     }
 
+    watch_end_session(HWND(app.ctx.window.hwnd() as _));
+    watch_hangs();
     event_loop.run(move |event, target, cf| {
+        busy(match &event {
+            Event::NewEvents(_) => 0,
+            Event::WindowEvent { .. } => 1,
+            Event::UserEvent(_) => 2,
+            Event::MainEventsCleared | Event::RedrawRequested(_) => 3,
+            Event::DeviceEvent { .. } => 4,
+            _ => 5,
+        });
         if matches!(&event, Event::NewEvents(_)) && app.journal_busy() {
             journal::wake();
         }
@@ -1371,10 +1381,76 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             let now = Instant::now();
             *cf = ControlFlow::WaitUntil(pacing::clamp_wake(now, app.next_wake(now)));
         }
+        busy(usize::MAX);
     });
 }
 
 static LAST_SESSION: std::sync::Mutex<Option<Session>> = std::sync::Mutex::new(None);
+
+// Windows ending the session kills Lumen right after WM_ENDSESSION returns: save what can be saved.
+fn watch_end_session(hwnd: HWND) {
+    use windows::Win32::UI::Shell::SetWindowSubclass;
+    unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(end_session_proc), 0x4c45_4e44, 0);
+    }
+}
+
+unsafe extern "system" fn end_session_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: windows::Win32::Foundation::WPARAM,
+    lp: windows::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::{Shell::DefSubclassProc, WindowsAndMessaging::WM_ENDSESSION};
+    if msg == WM_ENDSESSION && wp.0 != 0 {
+        if let Ok(g) = LAST_SESSION.lock()
+            && let Some(s) = g.as_ref()
+        {
+            store::save_session(s);
+        }
+        privacy_stats::flush();
+        journal::stop_for_windows(BORN.get().map_or(Duration::ZERO, |b| b.elapsed()));
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+}
+
+const HANG_AFTER: Duration = Duration::from_secs(20);
+const DOING: [&str; 6] = ["a timer", "a window event", "an engine event", "painting", "input", "other"];
+static BUSY_SINCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static BUSY_WITH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn born_ms() -> u64 {
+    BORN.get().map_or(0, |b| b.elapsed().as_millis() as u64)
+}
+
+fn busy(kind: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    BUSY_WITH.store(kind, Relaxed);
+    BUSY_SINCE.store(if kind == usize::MAX { 0 } else { born_ms().max(1) }, Relaxed);
+}
+
+// A frozen window writes nothing itself; this thread notes it once per freeze, so the next start
+// knows what the window was doing when Windows gave up on it.
+fn watch_hangs() {
+    let _ = std::thread::Builder::new().name("lumen-hang".into()).spawn(|| {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut said = 0;
+        loop {
+            std::thread::sleep(HANG_AFTER);
+            let since = BUSY_SINCE.load(Relaxed);
+            let stuck = born_ms().saturating_sub(since);
+            if since == 0 || since == said || stuck < HANG_AFTER.as_millis() as u64 {
+                continue;
+            }
+            said = since;
+            let what = DOING.get(BUSY_WITH.load(Relaxed)).copied().unwrap_or("other");
+            let _ = write_crash(&format!("the window froze for {} s in {what}", stuck / 1000));
+            journal::hang(stuck / 1000, what);
+        }
+    });
+}
 
 fn install_panic_hook() {
     let plain = std::panic::take_hook();
