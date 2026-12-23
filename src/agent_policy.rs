@@ -168,6 +168,28 @@ fn find(tool: &str) -> Option<&'static Rule> {
     RULES.iter().chain(TEST_RULES).find(|r| r.tool == tool)
 }
 
+fn nearest(tool: &str) -> Option<&'static str> {
+    let bare = |t: &str| t.trim_start_matches("browser_").to_lowercase();
+    let want = bare(tool);
+    let (d, t) = RULES.iter().map(|r| (edits(&want, &bare(r.tool)), r.tool)).min()?;
+    (d <= 2 && d < want.chars().count()).then_some(t)
+}
+
+fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().take(40).enumerate() {
+        let mut diag = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let cost = diag + usize::from(x != *y);
+            diag = row[j + 1];
+            row[j + 1] = cost.min(row[j] + 1).min(diag + 1);
+        }
+    }
+    row[b.len()]
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Denied {
     pub text: String,
@@ -186,7 +208,8 @@ pub struct Approval {
 
 pub fn authorize(who: &Who, tool: &str, args: &Value, ctx: &PolicyCtx) -> Result<Approval, Denied> {
     let Some(rule) = find(tool) else {
-        return Err(denied("unknown_tool", format!("unknown tool {tool}")));
+        let near = nearest(tool).map(|t| format!("; did you mean {t}?")).unwrap_or_default();
+        return Err(denied("unknown_tool", format!("unknown tool {tool}{near}")));
     };
     let test_hook = cfg!(debug_assertions) && tool == "browser_test_pause";
     if ctx.paused && tool != "browser_handoff" && !test_hook {
@@ -687,5 +710,13 @@ mod tests {
         assert!(authorize(&who("A"), "browser_test_crash", &json!({"tab": 1}), &c).is_ok());
         assert!(authorize(&who("A"), "browser_test_crash", &json!({"tab": 2}), &c).is_err());
         assert!(authorize(&who("A"), "browser_test_crash", &json!({"tab": 4}), &c).is_err());
+    }
+
+    #[test]
+    fn a_misspelt_tool_is_told_the_right_name() {
+        assert_eq!(nearest("browser_typ"), Some("browser_type"));
+        assert_eq!(nearest("click"), Some("browser_click"));
+        assert_eq!(nearest("browser_make_coffee"), None);
+        assert_eq!(nearest(""), None);
     }
 }

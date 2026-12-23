@@ -14,6 +14,20 @@ fn data_dir() -> PathBuf {
     std::env::var_os("LUMEN_DATA").map(PathBuf::from).unwrap_or_else(|| dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("Lumen"))
 }
 
+enum Lost {
+    /// Nothing listened: the call never left.
+    Unsent(String),
+    Midway(String),
+}
+
+impl From<Lost> for String {
+    fn from(l: Lost) -> String {
+        match l {
+            Lost::Unsent(e) | Lost::Midway(e) => e,
+        }
+    }
+}
+
 struct Door {
     url: String,
     token: String,
@@ -32,12 +46,16 @@ impl Door {
         Ok(Door { url: format!("http://127.0.0.1:{port}/mcp"), token, agent })
     }
 
-    fn post(&self, msg: &Value, session: &str) -> Result<(u16, String, String), String> {
+    fn post(&self, msg: &Value, session: &str) -> Result<(u16, String, String), Lost> {
         let mut req = self.agent.post(&self.url).header("Authorization", &format!("Bearer {}", self.token)).header("Content-Type", "application/json");
         if !session.is_empty() {
             req = req.header("Mcp-Session-Id", session);
         }
-        let mut res = req.send(msg.to_string()).map_err(|e| e.to_string())?;
+        let mut res = req.send(msg.to_string()).map_err(|e| match &e {
+            ureq::Error::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => Lost::Unsent(e.to_string()),
+            ureq::Error::ConnectionFailed => Lost::Unsent(e.to_string()),
+            _ => Lost::Midway(e.to_string()),
+        })?;
         let status = res.status().as_u16();
         let sid = res.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         let body = res.body_mut().read_to_string().unwrap_or_default();
@@ -201,8 +219,7 @@ fn stdio(named: &str) -> ExitCode {
             Err(e) => return serve_error(&e),
         }
     }
-    let mut session = String::new();
-    let mut hello: Option<Value> = None;
+    let mut link = Link { door, card, session: String::new(), hello: None };
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -225,82 +242,124 @@ fn stdio(named: &str) -> ExitCode {
                 meta.as_object_mut().unwrap().insert("lumen".into(), Value::Object(lumen_map));
                 params.insert("_meta".into(), meta);
             }
-            hello = Some(msg.clone());
+            link.hello = Some(msg.clone());
         }
-        if door.is_none() {
-            let id = msg.get("id").cloned();
-            let local = match (method.as_str(), &card, id) {
-                ("initialize", Some(c), Some(id)) => {
-                    Some(json!({"jsonrpc": "2.0", "id": id, "result": {
-                        "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "lumen", "version": c["version"].as_str().unwrap_or("")},
-                        "instructions": c["instructions"]}}))
-                }
-                ("tools/list", Some(c), Some(id)) => Some(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": c["tools"]}})),
-                ("ping", _, Some(id)) => Some(json!({"jsonrpc": "2.0", "id": id, "result": {}})),
-                (m, _, None) if m.starts_with("notifications/") => Some(Value::Null),
-                _ => None,
-            };
-            if let Some(reply) = local {
-                if !reply.is_null() && (writeln!(out, "{reply}").is_err() || out.flush().is_err()) {
-                    break;
-                }
-                continue;
-            }
-            match reach() {
-                Ok(d) => {
-                    if let Some(h) = &hello
-                        && let Ok((200, sid, _)) = d.post(h, "")
-                    {
-                        session = sid;
-                    }
-                    door = Some(d);
-                }
-                Err(e) => {
-                    let r = error_for(&msg, &e);
-                    if !r.is_empty() && (writeln!(out, "{r}").is_err() || out.flush().is_err()) {
-                        break;
-                    }
-                    continue;
-                }
-            }
-        }
-        let Some(door) = door.as_ref() else { continue };
-        let mut sent = door.post(&msg, &session);
-        if matches!(sent, Ok((404, ..)))
-            && method != "initialize"
-            && let Some(h) = &hello
-            && let Ok((200, sid, _)) = door.post(h, "")
-            && !sid.is_empty()
-        {
-            session = sid;
-            sent = door.post(&msg, &session);
-        }
-        let reply = match sent {
-            Ok((200, sid, body)) => {
-                if !sid.is_empty() {
-                    session = sid;
-                }
-                body
-            }
-            Ok((202, ..)) => continue,
-            Ok((code, _, _)) => error_for(&msg, &format!("Lumen answered HTTP {code}")),
-            Err(e) => error_for(&msg, &format!("Lumen is gone: {e}")),
+        let reply = match link.answer(&msg, &method) {
+            Some(r) if !r.is_empty() => r,
+            _ => continue,
         };
-        if reply.is_empty() {
-            continue;
-        }
         if writeln!(out, "{}", reply.trim()).is_err() || out.flush().is_err() {
             break;
         }
     }
-    if let Some(d) = door.as_ref()
-        && !session.is_empty()
+    if let Some(d) = link.door.as_ref()
+        && !link.session.is_empty()
     {
-        d.end(&session);
+        d.end(&link.session);
     }
     ExitCode::SUCCESS
+}
+
+/// One MCP client's line to Lumen, which may start late, close and come back.
+struct Link {
+    door: Option<Door>,
+    card: Option<Value>,
+    session: String,
+    hello: Option<Value>,
+}
+
+impl Link {
+    fn answer(&mut self, msg: &Value, method: &str) -> Option<String> {
+        let mut again = false;
+        loop {
+            if self.door.is_none() {
+                if let Some(local) = self.without_lumen(msg, method) {
+                    return local;
+                }
+                match reach() {
+                    Ok(d) => {
+                        self.session = match &self.hello {
+                            Some(h) if method != "initialize" => greet(&d, h).unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        self.door = Some(d);
+                    }
+                    Err(e) => return Some(error_for(msg, &e)),
+                }
+                if again && names_a_tab(&msg["params"]["arguments"]) {
+                    return Some(tool_error(msg, "Lumen had closed, so the tabs you had are gone. It is running again: call browser_open to start over. Nothing was done by this call."));
+                }
+            }
+            let door = self.door.as_ref()?;
+            let mut sent = door.post(msg, &self.session);
+            if matches!(sent, Ok((404, ..)))
+                && method != "initialize"
+                && let Some(sid) = self.hello.as_ref().and_then(|h| greet(door, h))
+            {
+                self.session = sid;
+                sent = door.post(msg, &self.session);
+            }
+            return match sent {
+                Ok((200, sid, body)) => {
+                    if !sid.is_empty() {
+                        self.session = sid;
+                    }
+                    Some(body)
+                }
+                Ok((202, ..)) => None,
+                Ok((code, ..)) => Some(error_for(msg, &format!("Lumen answered HTTP {code}"))),
+                Err(lost) => {
+                    self.door = None;
+                    self.session.clear();
+                    if matches!(lost, Lost::Unsent(_)) && !again {
+                        again = true;
+                        continue;
+                    }
+                    let why = "Lumen closed during this call, so it may or may not have happened. The tabs you had are gone; the next call starts Lumen again.";
+                    Some(if method == "tools/call" { tool_error(msg, why) } else { error_for(msg, why) })
+                }
+            };
+        }
+    }
+
+    /// What can be said with no Lumen running. Only a tool call is worth starting one for.
+    fn without_lumen(&self, msg: &Value, method: &str) -> Option<Option<String>> {
+        if method == "tools/call" {
+            return None;
+        }
+        let Some(id) = msg.get("id") else { return Some(None) };
+        let result = match (method, &self.card) {
+            ("ping", _) => json!({}),
+            ("initialize", Some(c)) => json!({
+                "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "lumen", "version": c["version"].as_str().unwrap_or("")},
+                "instructions": c["instructions"]}),
+            ("tools/list", Some(c)) => json!({"tools": c["tools"]}),
+            ("initialize" | "tools/list", None) => return None,
+            _ => return Some(Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}}).to_string())),
+        };
+        Some(Some(json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()))
+    }
+}
+
+fn greet(door: &Door, hello: &Value) -> Option<String> {
+    match door.post(hello, "") {
+        Ok((200, sid, _)) if !sid.is_empty() => Some(sid),
+        _ => None,
+    }
+}
+
+/// A tab by its number, here or in a batch's steps. "$1" is a tab the batch opens itself.
+fn names_a_tab(args: &Value) -> bool {
+    args["tab"].is_number() || args["steps"].as_array().is_some_and(|s| s.iter().any(|x| x["args"]["tab"].is_number()))
+}
+
+fn tool_error(msg: &Value, why: &str) -> String {
+    match msg.get("id") {
+        Some(id) => json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": why}], "isError": true}}).to_string(),
+        None => String::new(),
+    }
 }
 
 fn error_for(msg: &Value, why: &str) -> String {
@@ -416,7 +475,7 @@ fn post_named(door: &Door, msg: &Value, name: &str) -> Result<(u16, String, Stri
         }
     }
     let id = open_session(door, name)?;
-    door.post(msg, &id)
+    door.post(msg, &id).map_err(String::from)
 }
 
 fn once(tool: &str, rest: &[String], session: &str) -> ExitCode {
@@ -866,4 +925,23 @@ mod tests {
         assert!(text.contains("10.0 s"), "the median of 9 s, 10 s and 11 s: {text}");
     }
 
+    #[test]
+    fn a_tab_from_before_is_named_by_its_number() {
+        assert!(names_a_tab(&json!({"tab": 3})));
+        assert!(names_a_tab(&json!({"steps": [{"tool": "browser_click", "args": {"tab": 3}}]})));
+        assert!(!names_a_tab(&json!({"steps": [{"tool": "browser_open", "args": {}}, {"tool": "browser_read", "args": {"tab": "$1"}}]})));
+        assert!(!names_a_tab(&json!({"url": "https://example.com/"})));
+        assert!(!names_a_tab(&Value::Null));
+    }
+
+    #[test]
+    fn only_a_tool_call_needs_lumen_running() {
+        let link = Link { door: None, card: Some(json!({"tools": [1]})), session: String::new(), hello: None };
+        let ask = |m: &str| link.without_lumen(&json!({"id": 7}), m);
+        assert!(ask("tools/call").is_none());
+        for m in ["initialize", "tools/list", "ping", "prompts/list", "resources/templates/list"] {
+            assert!(ask(m).flatten().is_some_and(|r| r.contains("\"id\":7")), "{m}");
+        }
+        assert_eq!(link.without_lumen(&json!({}), "notifications/initialized"), Some(None));
+    }
 }

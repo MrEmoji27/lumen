@@ -1148,6 +1148,7 @@ fn wait_actionable(sh: &Arc<Shared>, who: &Who, tab: u64, r: &Ref, ms: u64, rr: 
     let show = ref_text(r);
     let start = Instant::now();
     let mut last: Option<(f64, f64)> = None;
+    let mut gone = 0;
     loop {
         let v = eval_at(sh, who, tab, r, ACTIONABLE_JS, rr);
         let (why, rect) = match v {
@@ -1160,6 +1161,11 @@ fn wait_actionable(sh: &Arc<Shared>, who: &Who, tab: u64, r: &Ref, ms: u64, rr: 
             }
             Err(e) => (e, None),
         };
+        // A ref never comes back by waiting; a page may only take its element out for a moment.
+        gone = if why.starts_with("stale_ref") { gone + 1 } else { 0 };
+        if gone > 8 {
+            return Err(why);
+        }
         if why.is_empty()
             && let Some(rect) = rect
         {
@@ -2635,10 +2641,16 @@ fn snapshot_full(sh: &Arc<Shared>, who: &Who, tab: u64, args: &Value, images: bo
         "viewport": args["viewport"].as_bool().unwrap_or(false),
         "base": base,
     });
-    let v = eval(&sh.proxy, who, tab, &SNAPSHOT_JS.replace("__OPT__", &opt.to_string()))?;
-    if let Some(e) = v["error"].as_str() {
-        return Err(e.to_string());
-    }
+    let js = SNAPSHOT_JS.replace("__OPT__", &opt.to_string());
+    let start = Instant::now();
+    let v = loop {
+        let v = eval(&sh.proxy, who, tab, &js)?;
+        match v["error"].as_str() {
+            None => break v,
+            Some(NO_BODY) if start.elapsed() < Duration::from_secs(5) => thread::sleep(Duration::from_millis(100)),
+            Some(e) => return Err(e.to_string()),
+        }
+    };
     let mut high = v["n"].as_u64().unwrap_or(base);
     let mut out = format!("Title: {}\nURL: {}\n", v["title"].as_str().unwrap_or(""), v["url"].as_str().unwrap_or(""));
     let mut more = v["more"].as_u64().unwrap_or(0);
@@ -2743,6 +2755,8 @@ fn element_shot(sh: &Arc<Shared>, who: &Who, tab: u64, r: &str) -> Result<String
     let shot = cdp(&sh.proxy, who, tab, "Page.captureScreenshot", params)?;
     shot["data"].as_str().map(String::from).ok_or_else(|| "no image came back".to_string())
 }
+
+const NO_BODY: &str = "the page has no body yet";
 
 const SNAPSHOT_JS: &str = r#"(()=>{const O=__OPT__;
 window.__lumenRefN=Math.max(window.__lumenRefN||0,O.base||0);
@@ -2924,7 +2938,19 @@ pub fn nav_status_line(v: &Value) -> Option<String> {
         }
     }
     if err != 0 {
-        return Some(format!("Load failed (WebView2 error {err})"));
+        let why = match err {
+            1..=5 => "the site's certificate is not valid",
+            6 | 12 => "the server cannot be reached",
+            7 => "the server took too long to answer",
+            8 => "the server's answer was not valid HTTP",
+            9 | 10 => "the connection was cut",
+            11 => "there is no internet connection",
+            13 => "there is no site at that address",
+            14 => "the load was cancelled",
+            15 => "the redirect failed",
+            _ => return Some(format!("Load failed (WebView2 error {err})")),
+        };
+        return Some(format!("Load failed: {why} (WebView2 error {err})"));
     }
     None
 }
@@ -3054,7 +3080,8 @@ mod tests {
         assert_eq!(nav_status_line(&json!({"ok": false, "err": 0, "http": 429})).as_deref(), Some("HTTP 429 Too Many Requests"));
         assert_eq!(nav_status_line(&json!({"ok": false, "err": 0, "http": 404})).as_deref(), Some("HTTP 404 Not Found"));
         assert_eq!(nav_status_line(&json!({"ok": false, "err": 0, "http": 599})).as_deref(), Some("HTTP 599"));
-        assert_eq!(nav_status_line(&json!({"ok": false, "err": 12, "http": 0})).as_deref(), Some("Load failed (WebView2 error 12)"));
+        assert_eq!(nav_status_line(&json!({"ok": false, "err": 12, "http": 0})).as_deref(), Some("Load failed: the server cannot be reached (WebView2 error 12)"));
+        assert_eq!(nav_status_line(&json!({"ok": false, "err": 99, "http": 0})).as_deref(), Some("Load failed (WebView2 error 99)"));
         assert_eq!(nav_status_line(&json!({})), None);
     }
 

@@ -113,6 +113,11 @@ A reply says what really happened, in this order:
 - **A stale bridge is told once.** The bridge sends its build stamp at `initialize`; when it is not
   this Lumen's build, the first line of every reply says so and points at reconnecting the MCP
   server. No more bare `HTTP 404` after a rebuild.
+- **Lumen closing is not the end.** The next tool call starts Lumen again. A call that names a tab
+  from before is not done; it says the tabs are gone and to call `browser_open`. A call that was cut
+  off in the middle is not sent twice: the answer says it may or may not have happened.
+- **Only a tool call starts Lumen.** Connecting, listing the tools or a ping is answered by the
+  bridge itself.
 
 ### Response bodies
 
