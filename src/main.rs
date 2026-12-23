@@ -19,6 +19,7 @@ mod changelog;
 mod crashlog;
 mod chrome;
 mod defaultapp;
+mod dns;
 mod doctor;
 mod engine;
 mod extlink;
@@ -895,6 +896,10 @@ fn main() {
     }
     let session = store::load_session();
     engine::purge_at_start();
+    let dns = dns::server(&settings.dns, &settings.dns_url);
+    if !dns::write(&store::data_dir().join("WebView2").join("EBWebView"), dns.as_deref(), dns::START_WAIT) {
+        eprintln!("lumen: the DNS setting could not be written; it is tried again at the next start");
+    }
     let unclean = journal::start(&settings, restored_tabs(&session));
 
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
@@ -940,6 +945,7 @@ fn main() {
         on_built: RefCell::new(None),
         web_context: RefCell::new(wry::WebContext::new(Some(store::data_dir().join("WebView2")))),
         args: engine::browser_args(settings.gpu_in_process, settings.share_processes, settings.video_buffer_mb),
+        dns,
         tracking: RefCell::new(settings.tracking.clone()),
         downloads: RefCell::new(HashMap::new()),
         passwords: Cell::new(settings.save_passwords),
@@ -6447,7 +6453,7 @@ impl App {
         if t.agent || !t.url.starts_with("http") {
             return;
         }
-        let html = sites::error_html(&t.url, err, self.ctx.dark.get(), t.back);
+        let html = sites::error_html(&t.url, err, self.ctx.dark.get(), t.back, self.ctx.dns.is_some());
         if let Some(v) = &t.view {
             let _ = v.load_html(&html);
         }

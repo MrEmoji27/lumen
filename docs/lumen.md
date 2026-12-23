@@ -252,6 +252,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Secret downloads: a finished download can move to a hidden folder that opens with Windows Hello.
   Hidden, not encrypted.
 - New tabs can open private by default (Settings > Privacy).
+- Encrypted DNS for pages: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own server.
 - Reader view, dark pages, translation on the PC, read aloud.
 - Downloads through aria2, torrents, saving the video or just the sound on a page (right-click
   the tab). On YouTube and YouTube Music it saves the song that is playing, not the playlist in

@@ -203,6 +203,7 @@ pub struct Ctx {
     pub on_built: RefCell<Option<Box<dyn Fn(&WebView, crate::privacy_stats::Who)>>>,
     pub web_context: RefCell<wry::WebContext>,
     pub args: String,
+    pub dns: Option<String>,
     pub tracking: RefCell<String>,
     pub downloads: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>>,
     pub passwords: Cell<bool>,
@@ -554,6 +555,7 @@ pub fn start_own_env(ctx: &Rc<Ctx>, key: &str) -> bool {
         ctx.own_env_failed.borrow_mut().insert(key);
         return false;
     }
+    crate::dns::write(&dir.join("EBWebView"), ctx.dns.as_deref(), Duration::ZERO);
     let (tx, rx) = std::sync::mpsc::channel();
     let args = ctx.args.clone();
     let made = unsafe {

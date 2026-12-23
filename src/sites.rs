@@ -265,9 +265,9 @@ If you did not mean to go here, go back.</p>\
     )
 }
 
-pub fn error_html(url: &str, err: i32, dark: bool, back: bool) -> String {
+pub fn error_html(url: &str, err: i32, dark: bool, back: bool, own_dns: bool) -> String {
     let host = esc(&host_of(url));
-    let (title, words) = error_words(err, &host);
+    let (title, words) = error_words(err, &host, own_dns);
     let url = esc(url);
     let (bg, fg, dim, line, accent) = if dark { ("#161413", "#ece8e3", "#a29c94", "#2c2927", "#ece8e3") } else { ("#f7f4f0", "#1d1a17", "#6e675f", "#ddd7cf", "#1d1a17") };
     let back = if back { "<a href=\"lumen-error:back\">Go back</a>" } else { "" };
@@ -283,8 +283,12 @@ a.go{{background:{accent};border-color:{accent};color:{bg};font-weight:600}}a:ho
     )
 }
 
-fn error_words(err: i32, host: &str) -> (String, String) {
+fn error_words(err: i32, host: &str, own_dns: bool) -> (String, String) {
     match err {
+        13 if own_dns => (
+            format!("Lumen could not find {host}"),
+            "Check the address for a typo. If no page opens at all, the DNS server you picked is not answering: set Encrypted DNS to Same as Windows in Settings, Privacy, and restart Lumen.".into(),
+        ),
         13 => (format!("Lumen could not find {host}"), "Check the address for a typo. If it is right, the site may be down, or this PC may be offline.".into()),
         11 => ("This PC is offline".into(), "Lumen could not reach the internet. Check the Wi-Fi or the cable, then try again.".into()),
         7 => (format!("{host} took too long"), "The site did not answer in time. It may be busy or down.".into()),
@@ -509,8 +513,9 @@ mod tests {
         assert_eq!(parse_error_choice("lumen-error:back"), Some(ErrorChoice::Back));
         assert_eq!(parse_error_choice("lumen-error:retry:https://a.example/x?y=1"), Some(ErrorChoice::Retry("https://a.example/x?y=1".into())));
         assert_eq!(parse_error_choice("lumen-error:retry:file:///c:/secret"), None);
-        assert!(error_html("https://a.example/", 13, false, true).contains("could not find a.example"));
-        assert!(error_html("https://<b>/", 99, true, false).contains("&lt;b&gt;"), "the host is escaped");
+        assert!(error_html("https://a.example/", 13, false, true, false).contains("could not find a.example"));
+        assert!(error_html("https://a.example/", 13, false, true, true).contains("Same as Windows"));
+        assert!(error_html("https://<b>/", 99, true, false, false).contains("&lt;b&gt;"), "the host is escaped");
         assert_eq!(parse_danger_choice("lumen-danger:back"), Some(DangerChoice::Back));
         assert_eq!(parse_danger_choice("lumen-danger:continue:https://evil.example.com/steal?x=1&y=2"), Some(DangerChoice::Continue("https://evil.example.com/steal?x=1&y=2".into())));
         assert_eq!(parse_danger_choice("lumen-danger:continue:http://evil.example.com/"), Some(DangerChoice::Continue("http://evil.example.com/".into())));

@@ -333,6 +333,8 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
         ]),
         ("Privacy", vec![
             Seg("tracking", "Tracking prevention", "WebView2's own tracker blocking. Balanced blocks known trackers; Strict blocks most trackers, including ones a site loads at the top level. Applies to pages as they load.", &[("off", "Off"), ("basic", "Basic"), ("balanced", "Balanced"), ("strict", "Strict")]),
+            Pick("dns", "Encrypted DNS", "Who turns site names into addresses for your pages, over https, so your network cannot read them. Downloads still ask Windows. If the server is down, pages do not open. Applies after restart.", crate::dns::CHOICES),
+            Text("dns_url", "My own DNS server", "Used when the choice above is My own server. An address that starts with https://; anything else counts as Same as Windows."),
             Toggle("https_first", "Try https first", "A plain http address is tried over https first. When a site has no https at all, Lumen says so and lets you continue for this once or for good. Never happens for localhost, IP addresses or home-network names."),
             Toggle("gpc", "Tell sites not to sell or share my data", "Sends the Global Privacy Control signal (Sec-GPC: 1) and Do Not Track with every request, and tells the page itself through navigator.globalPrivacyControl. Sites that honour it must treat you as opted out."),
             Toggle("lock_app", "Lock Lumen with Windows Hello", "Lumen opens behind a lock until Windows Hello says it is you: face, finger or PIN. To lock one tab, right-click it."),
