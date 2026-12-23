@@ -20,7 +20,7 @@ ten sites left open, 124 MB. written in rust. your ai agent can drive it too.</p
 lumen is a small rust shell around webview2, the chromium engine windows already has. same engine, so pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
 
 <p align="center">
-  <img src="docs/img/readme-demo.webp" width="860" alt="half a minute of lumen: memory next to brave, a video that picks up where it stopped, an ai agent in its own tabs, the three looks">
+  <img src="docs/img/readme-demo.webp" width="860" alt="lumen in forty seconds: ten sites next to brave (1111 MB against 124 once you look away), tabs that fall asleep, a video that picks up where it stopped, two ai agents in their own tabs, the looks">
 </p>
 
 <p align="center"><sub>film: <a href="https://studio.blender.org/films/spring/">spring</a>, blender studio, CC BY 4.0. pages: wikipedia, CC BY-SA 4.0.</sub></p>
