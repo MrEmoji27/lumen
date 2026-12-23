@@ -176,6 +176,7 @@ pub(super) enum Item {
 
 const RAM: &[u32] = &[512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768];
 const NET: &[u32] = &[32, 64, 128, 256, 512, 1024, 2048, 5120, 10240, 25600, 51200, 102400];
+const VIDEO_BUFFER: &[u32] = &[0, 30, 60, 100, 150, 250, 400];
 const DL_SPEEDS: &[u32] = &[0, 1024, 5120, 10240];
 const FREEZE_STOPS: &[u32] = &[1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 0];
 const UNLOAD_STOPS: &[u32] = &[5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 0];
@@ -309,6 +310,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Seg("archive_after", "Archive tabs I have not opened for", "Tabs you have not looked at for this long close themselves into the archive, where the History page can open them again.", &crate::archive::CHOICES),
             Range("sleep_after_min", "Freeze hidden tabs after", "Frozen tabs stop running and wake instantly.", Scale::Steps(FREEZE_STOPS), "min"),
             Range("discard_after_min", "Unload hidden tabs after", "Unloaded tabs free all memory and reload when opened. A tab over 500 MB goes after 5 minutes, unless this is Never.", Scale::Steps(UNLOAD_STOPS), "min"),
+            Range("video_buffer_mb", "Video buffer", "How much of a playing video each page may keep in memory. Smaller saves memory on long or high-quality video; skipping back past it loads again. Default is Chromium's own, 150 MB. Applies after restart.", Scale::Steps(VIDEO_BUFFER), "buffer"),
             Toggle("battery_saver", "Battery saver", "On battery, or with Windows' battery saver on: motion is reduced. Your freeze and unload times stay as they are. A leaf in the footer says so."),
         ]),
         ("Passwords", vec![
@@ -411,6 +413,8 @@ fn fmt_value(v: f32, unit: &str) -> String {
                 format!("{} KB/s", v as u32)
             }
         }
+        "buffer" if v == 0.0 => "Default".to_string(),
+        "buffer" => format!("{} MB", v as u32),
         "%" => format!("{}%", v as u32),
         "min" => match v as u32 {
             0 => "Never".to_string(),

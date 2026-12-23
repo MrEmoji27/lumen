@@ -97,6 +97,8 @@ pub struct Settings {
     pub speed_dial: bool,
     pub gpu_in_process: bool,
     pub share_processes: bool,
+    #[serde(default)]
+    pub video_buffer_mb: u32,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -204,6 +206,7 @@ impl Default for Settings {
             show_memory: true,
             gpu_in_process: false,
             share_processes: true,
+            video_buffer_mb: 0,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
@@ -395,6 +398,7 @@ impl Settings {
         clean_font(&mut self.display_font, "instrument");
         clean_font(&mut self.mono_font, "cascadia");
         self.font_scale = self.font_scale.clamp(90, 130);
+        self.video_buffer_mb = if self.video_buffer_mb == 0 { 0 } else { self.video_buffer_mb.clamp(20, 1000) };
         self.title_weight = self.title_weight.clamp(300, 800);
         self.motion_speed = self.motion_speed.clamp(50, 200);
         self.clock_size = if self.clock_size == 0 { 0 } else { self.clock_size.clamp(36, 200) };

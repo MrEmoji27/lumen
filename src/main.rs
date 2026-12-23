@@ -939,7 +939,7 @@ fn main() {
         dark: Cell::new(dark),
         on_built: RefCell::new(None),
         web_context: RefCell::new(wry::WebContext::new(Some(store::data_dir().join("WebView2")))),
-        args: engine::browser_args(settings.gpu_in_process, settings.share_processes),
+        args: engine::browser_args(settings.gpu_in_process, settings.share_processes, settings.video_buffer_mb),
         tracking: RefCell::new(settings.tracking.clone()),
         downloads: RefCell::new(HashMap::new()),
         passwords: Cell::new(settings.save_passwords),

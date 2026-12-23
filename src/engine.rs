@@ -324,7 +324,7 @@ fn init_on(name: &str) -> bool {
     }
 }
 
-pub fn browser_args(gpu_in_process: bool, share_processes: bool) -> String {
+pub fn browser_args(gpu_in_process: bool, share_processes: bool, video_buffer_mb: u32) -> String {
     let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     for f in UNNEEDED {
         a.push(',');
@@ -338,6 +338,9 @@ pub fn browser_args(gpu_in_process: bool, share_processes: bool) -> String {
     }
     if share_processes {
         a.push_str(" --process-per-site");
+    }
+    if video_buffer_mb > 0 {
+        a.push_str(&format!(" --mse-video-buffer-size-limit-mb={video_buffer_mb}"));
     }
     a.push_str(" --force-webrtc-ip-handling-policy=default_public_interface_only");
     if let Ok(extra) = std::env::var("LUMEN_ARGS") {

@@ -34,6 +34,9 @@ Built from two weeks of the usage journal: what Lumen did on this PC while it wa
 - **The journal says more**: how many tabs are playing, whether you are away, and the heaviest
   site with its size. Private and agent tabs are never named.
 - **The start page clock** repaints once a minute, on the minute, not every 10 s.
+- **The video buffer is yours to set.** Settings > Performance: how much of a playing video a page
+  may keep. On a 16 Mbit/s test clip, all of Lumen: 308 MB as Chromium ships it, 259 at 100,
+  199 at 60, 178 at 30.
 
 ## 0.6.7.8 — 2026-10-25
 
