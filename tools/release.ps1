@@ -30,6 +30,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 #    The version is read from the stamp inside the exe ("0.6.7.2 (8e9c131 2026-10-19)", "+dev" if
 #    it was built from uncommitted work). An exe from before the stamp is named by its date.
 #    A running exe can be renamed on Windows, so a running Lumen or agent door is no obstacle.
+$kept = @{}
 foreach ($name in @("lumen.exe","lumen-agent.exe")) {
     $p = Join-Path "target\release" $name
     if (Test-Path $p) {
@@ -40,6 +41,7 @@ foreach ($name in @("lumen.exe","lumen-agent.exe")) {
         $dest = "$stem-$old.exe"
         if (Test-Path (Join-Path "target\release" $dest)) { $dest = "$stem-$old-" + (Get-Date -Format "HHmm") + ".exe" }
         Rename-Item $p $dest
+        $kept[$name] = $dest
         Write-Host "kept the old $name as $dest"
     }
 }
@@ -49,7 +51,16 @@ cargo build --release -j 2
 if ($LASTEXITCODE -ne 0) {
     Write-Host "release build failed; trying once more"
     cargo build --release -j 2
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE -ne 0) {
+        $code = $LASTEXITCODE
+        foreach ($name in $kept.Keys) {
+            $p = Join-Path "target\release" $name
+            if (Test-Path $p) { Remove-Item $p -Force }
+            Rename-Item (Join-Path "target\release" $kept[$name]) $name
+            Write-Host "put the old $name back"
+        }
+        exit $code
+    }
 }
 
 # 7. print version with LUMEN_DATA temp
