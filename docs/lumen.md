@@ -253,8 +253,8 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   Hidden, not encrypted.
 - New tabs can open private by default (Settings > Privacy).
 - Ctrl+Shift+E opens a private tab that closes itself, after 15 minutes or the time you pick.
-- A video or recording over five minutes opens at the second you stopped, on any site, and the last
-  three wait on the start page. On YouTube Music it takes twenty, so songs start over. The list is
+- A video or recording over five minutes opens where you stopped, three seconds back so you catch
+  the thread, on any site, and the last three wait on the start page. On YouTube Music it takes twenty, so songs start over. The list is
   `progress.json` on this PC, cleared with your history. Settings > Performance turns it off.
 - Encrypted DNS for pages: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own server.
 - Reader view, dark pages, translation on the PC, read aloud.

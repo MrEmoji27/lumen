@@ -52,7 +52,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 **useful**
 - downloads through aria2: many connections, resume, torrents
 - save the video or the audio of a page
-- long videos pick up at the second you stopped, even after a restart
+- long videos pick up where you stopped, even after a restart
 - offline translation, reader view, read aloud
 - split view, workspaces, pinned tabs, a command palette, your own userscripts
 

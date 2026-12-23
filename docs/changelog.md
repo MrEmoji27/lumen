@@ -9,17 +9,19 @@ a batch of features bumps the middle one, a fix the last.
 
 ## 0.8.0 — 2026-12-23
 
-- **Pick up where you stopped.** Pause a long video, close the tab, close Lumen: it opens again at
-  the same second. The last three wait on the start page with how far you got. Over five minutes
+- **Pick up where you stopped.** Pause a long video, close the tab, close Lumen: it opens again where
+  you were, three seconds back so you catch the thread. The last three wait on the start page with how far you got. Over five minutes
   only, so songs and clips start over. Kept on this PC, never for a private tab, cleared with your
   history. Settings > Performance turns it off.
 - **A paused video survives a sleeping tab.** Lumen unloads tabs you leave. A video in one now comes
-  back to its second, however short it is.
+  back to where it was, however short it is.
 - **An agent does not lose Lumen any more.** Close Lumen and the agent's next call starts it again.
   Before, every call failed until the agent itself was restarted. A call that was cut off is never
   sent twice; the agent is told it may have happened.
 - **An agent that only looks does not start Lumen.** Some clients ask for prompts and resources as
   they connect, and each time a hidden Lumen ran ten minutes for nothing.
+- **"Blocked today" counts.** The number on the start page was always 0 unless the dashboard was
+  open.
 - **Agents hear what went wrong.** A ref that is gone answers in 0.3 s, not 5. A failed load says
   why, a misspelt tool gets the right name.
 - **A private tab that closes itself.** Ctrl+Shift+E. It counts its minutes down in the tab list
