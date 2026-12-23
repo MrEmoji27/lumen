@@ -1,12 +1,12 @@
 # Lumen
 
-A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.7.0,
-18 November 2026. Early, in daily use by one person, Windows only.
+A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.8.0,
+23 December 2026. Early, in daily use by one person, Windows only.
 
 ## Get it
 
-`lumen-0.7.0-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
-Or take `lumen-0.7.0-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
+`lumen-0.8.0-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
+Or take `lumen-0.8.0-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
 Windows 10 or 11, 64-bit. Lumen is not signed yet, so the first time Windows may say it protected
 your PC: click **More info**, then **Run anyway**. Lumen needs Microsoft WebView2, which Windows
 nearly always has; the installer fetches it if not, and Lumen says so if it is missing. Your
@@ -253,6 +253,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   Hidden, not encrypted.
 - New tabs can open private by default (Settings > Privacy).
 - Ctrl+Shift+E opens a private tab that closes itself, after 15 minutes or the time you pick.
+- A video or recording over five minutes opens at the second you stopped, on any site, and the last
+  three wait on the start page. On YouTube Music it takes twenty, so songs start over. The list is
+  `progress.json` on this PC, cleared with your history. Settings > Performance turns it off.
 - Encrypted DNS for pages: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own server.
 - Reader view, dark pages, translation on the PC, read aloud.
 - Downloads through aria2, torrents, saving the video or just the sound on a page (right-click

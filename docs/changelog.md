@@ -7,6 +7,31 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a batch of features bumps the middle one, a fix the last.
 
+## 0.8.0 — 2026-12-23
+
+- **Pick up where you stopped.** Pause a long video, close the tab, close Lumen: it opens again at
+  the same second. The last three wait on the start page with how far you got. Over five minutes
+  only, so songs and clips start over. Kept on this PC, never for a private tab, cleared with your
+  history. Settings > Performance turns it off.
+- **A paused video survives a sleeping tab.** Lumen unloads tabs you leave. A video in one now comes
+  back to its second, however short it is.
+- **An agent does not lose Lumen any more.** Close Lumen and the agent's next call starts it again.
+  Before, every call failed until the agent itself was restarted. A call that was cut off is never
+  sent twice; the agent is told it may have happened.
+- **An agent that only looks does not start Lumen.** Some clients ask for prompts and resources as
+  they connect, and each time a hidden Lumen ran ten minutes for nothing.
+- **Agents hear what went wrong.** A ref that is gone answers in 0.3 s, not 5. A failed load says
+  why, a misspelt tool gets the right name.
+- **A private tab that closes itself.** Ctrl+Shift+E. It counts its minutes down in the tab list
+  and goes when they are up, 15 unless you pick another time in Settings > Privacy. A page it
+  opens goes with it. Right-click it to keep it, or to put a clock on a plain private tab.
+- **Encrypted DNS.** Settings > Privacy: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own
+  server. Pages only; downloads still ask Windows. If the server is down no page opens, and the
+  error page says so.
+- **The video buffer is yours to set.** Settings > Performance: how much of a playing video a page
+  may keep. On a 16 Mbit/s test clip, all of Lumen: 308 MB as Chromium ships it, 259 at 100,
+  199 at 60, 178 at 30.
+
 ## 0.7.0 — 2026-11-18
 
 Built from two weeks of the usage journal: what Lumen did on this PC while it was used.
@@ -34,15 +59,6 @@ Built from two weeks of the usage journal: what Lumen did on this PC while it wa
 - **The journal says more**: how many tabs are playing, whether you are away, and the heaviest
   site with its size. Private and agent tabs are never named.
 - **The start page clock** repaints once a minute, on the minute, not every 10 s.
-- **A private tab that closes itself.** Ctrl+Shift+E. It counts its minutes down in the tab list
-  and goes when they are up, 15 unless you pick another time in Settings > Privacy. A page it
-  opens goes with it. Right-click it to keep it, or to put a clock on a plain private tab.
-- **Encrypted DNS.** Settings > Privacy: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own
-  server. Pages only; downloads still ask Windows. If the server is down no page opens, and the
-  error page says so.
-- **The video buffer is yours to set.** Settings > Performance: how much of a playing video a page
-  may keep. On a 16 Mbit/s test clip, all of Lumen: 308 MB as Chromium ships it, 259 at 100,
-  199 at 60, 178 at 30.
 
 ## 0.6.7.8 — 2026-10-25
 
