@@ -65,6 +65,8 @@ pub enum Ev {
     NavRedirected(u64),
     Audio(u64, bool),
     Call(u64, bool),
+    /// A long video or recording on the page: what it did, the page's address, position and length in seconds.
+    Spot(u64, crate::progress::Said, String, f64, f64),
     PageAsk { aid: u64, tab: u64, origin: String, ask: Ask },
     PageMenu { aid: u64, tab: u64, x: f32, y: f32, items: Vec<(i32, String, bool)>, link: String, selection: String },
     LinkHover(u64, String),
@@ -424,6 +426,7 @@ fn build_tab_in(
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
         .with_initialization_script(if init_on("WEBRTC") { WEBRTC_JS } else { "" })
         .with_initialization_script(if init_on("CALL") { CALL_JS } else { "" })
+        .with_initialization_script(if !agent_tab && !private && init_on("SPOT") { crate::progress::JS } else { "" })
         .with_initialization_script(if init_on("POPUP") { ctx.popup_js.as_str() } else { "" })
         .with_theme(theme(dark))
         .with_background_color(page_bg(dark))
@@ -1848,6 +1851,15 @@ fn hook_call(wv: &WebView, id: u64, proxy: EventLoopProxy<Ev>) {
                 let Ok(msg) = serde_json::from_str::<serde_json::Value>(&take(j)) else { return Ok(()) };
                 if msg["lumen"] == "call" {
                     let _ = proxy.send_event(Ev::Call(id, msg["on"].as_bool().unwrap_or(false)));
+                }
+                if msg["lumen"] == "spot"
+                    && let Some(said) = crate::progress::said(msg["k"].as_str().unwrap_or(""))
+                    && let (Some(pos), Some(len)) = (msg["p"].as_f64(), msg["d"].as_f64())
+                {
+                    let mut src = PWSTR::null();
+                    if args.Source(&mut src).is_ok() {
+                        let _ = proxy.send_event(Ev::Spot(id, said, take(src), pos, len));
+                    }
                 }
                 Ok(())
             })),

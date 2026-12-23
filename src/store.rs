@@ -106,6 +106,8 @@ pub struct Settings {
     #[serde(default = "quarter")]
     pub burn_after_min: u32,
     #[serde(default = "yes")]
+    pub keep_place: bool,
+    #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
     pub save_passwords: bool,
@@ -216,6 +218,7 @@ impl Default for Settings {
             dns: auto(),
             dns_url: String::new(),
             burn_after_min: quarter(),
+            keep_place: true,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
@@ -541,14 +544,14 @@ pub struct Session {
     pub archived: Vec<ArchivedTab>,
 }
 
-fn load<T: Default + for<'de> Deserialize<'de>>(name: &str) -> T {
+pub(crate) fn load<T: Default + for<'de> Deserialize<'de>>(name: &str) -> T {
     fs::read_to_string(data_dir().join(name))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
-fn save<T: Serialize>(name: &str, value: &T) {
+pub(crate) fn save<T: Serialize>(name: &str, value: &T) {
     let path = data_dir().join(name);
     let tmp = path.with_extension("tmp");
     if let Ok(json) = serde_json::to_string_pretty(value) {

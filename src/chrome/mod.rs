@@ -238,6 +238,7 @@ pub struct UiState {
     pub glance: bool,
     pub bookmarked: bool,
     pub suggestions: Vec<Shortcut>,
+    pub spots: Vec<crate::progress::Spot>,
     pub mark: Option<UiMark>,
     pub bm_folders: Vec<String>,
     pub listen: &'static str,
@@ -393,6 +394,8 @@ pub enum Hit {
     DialSugg(usize),
     DialPin(usize),
     DialAdd,
+    SpotOpen(usize),
+    SpotDrop(usize),
     NtpSearch,
     Page(pages::PageHit),
     Report(report::Click),
@@ -485,6 +488,8 @@ fn page_ground(lo: &Look) -> theme::Color {
 }
 
 const NTP_CARD_H: f32 = 112.0;
+const SPOT_H: f32 = 62.0;
+const SPOT_HEAD: f32 = 34.0;
 
 fn ntp_bar_fill(lo: &Look) -> theme::Color {
     match lo.style {
@@ -585,6 +590,7 @@ struct NtpGeo {
     grid: DialGrid,
     top: f32,
     cells: Vec<Cell>,
+    spots: Vec<R>,
 }
 
 fn dial_cells(s: &UiState) -> Vec<Cell> {
@@ -2290,10 +2296,19 @@ impl Inner {
         let cols = if lo.dial_cols > 0 { lo.dial_cols } else if cw >= 760.0 { 6 } else { 4 };
         let grid = DialGrid::new(x0, cw, cells.len(), NTP_CARD_H - 44.0 + 12.0, cols);
         let head = if lo.clock { self.ntp_head_h() } else { 40.0 };
+        let per_row = if cw >= 760.0 { 3 } else { 2 };
+        let shown = s.spots.len().min(per_row);
+        let hint = if cells.iter().any(|c| matches!(c, Cell::Sugg(_))) { 24.0 } else { 0.0 };
+        let extra = if shown > 0 { hint + SPOT_HEAD + SPOT_H } else { 0.0 };
         let total = head + 18.0 + 56.0 + 18.0 + grid.height();
-        let top = (y + (h - total) * 0.42).max(y + 40.0);
+        let fits = total + extra + 60.0 <= h;
+        let top = (y + (h - total - if fits { extra } else { 0.0 }) * 0.42).max(y + 40.0);
         let field = R::new(x0, top + head + 18.0, cw, 56.0);
-        NtpGeo { field, grid, top: field.bottom() + 18.0, cells }
+        let dial = field.bottom() + 18.0;
+        let sw = (cw - 12.0 * (per_row as f32 - 1.0)) / per_row as f32;
+        let sy = dial + grid.height() + hint + SPOT_HEAD;
+        let spots = (0..if fits { shown } else { 0 }).map(|i| R::new(x0 + i as f32 * (sw + 12.0), sy, sw, SPOT_H)).collect();
+        NtpGeo { field, grid, top: dial, cells, spots }
     }
 
     fn ntp_head_h(&self) -> f32 {
@@ -4634,6 +4649,7 @@ impl Inner {
             self.hit(field, Hit::NtpSearch);
         }
         self.draw_dial(s, t3);
+        self.draw_spots(s, &geo.spots, t3);
     }
 
     fn draw_link(&mut self, s: &UiState) {
@@ -4881,6 +4897,45 @@ impl Inner {
             let w = geo.grid.cell_w();
             let t = R::new(self.mouse.0 - w / 2.0, self.mouse.1 - NTP_CARD_H / 2.0, w, NTP_CARD_H);
             self.draw_dial_tile(t, &speeddial::label(sc), &sc.url, false, 1.0, 0.95);
+        }
+    }
+
+    fn draw_spots(&mut self, s: &UiState, at: &[R], t3: f32) {
+        let Some(first) = at.first() else { return };
+        let lo = self.look.clone();
+        let th = lo.theme;
+        let up = (1.0 - t3) * 10.0;
+        self.gfx.text("Pick up where you stopped", R::new(first.x + 2.0, first.y - 28.0 + up, 400.0, 18.0), lo.font(12.5, 500), th.dim.alpha(t3));
+        for (i, (r, sp)) in at.iter().zip(&s.spots).enumerate() {
+            let r = R::new(r.x, r.y + up, r.w, r.h);
+            let (open, gone) = (Hit::SpotOpen(i), Hit::SpotDrop(i));
+            let over = self.is_hover(&gone);
+            let hov = over || self.is_hover(&open);
+            self.gfx.round(r, lo.r_card, th.raise.mix(th.hover, if hov { 0.5 } else { 0.0 }).alpha(t3));
+            self.gfx.round_stroke(r, lo.r_card, if hov { th.text.alpha(0.35 * t3) } else { th.line.alpha(t3) }, 1.0);
+            let host = speeddial::host_of(&sp.url);
+            let icon = R::new(r.x + 14.0, r.y + 14.0, 22.0, 22.0);
+            let png = self.fav_png(&host, true);
+            match png.and_then(|p| self.gfx.bitmap(site_key(&host), &p)) {
+                Some(b) => self.gfx.draw_bitmap(&b, icon, t3),
+                None => self.gfx.icon("play", icon.x + 2.0, icon.y + 2.0, 18.0, th.dim.alpha(t3)),
+            }
+            let name = if sp.title.is_empty() { host.as_str() } else { sp.title.as_str() };
+            let w = r.w - 84.0;
+            self.gfx.text(name, R::new(r.x + 48.0, r.y + 9.0, w, 18.0), lo.font(13.0, 500), th.text.alpha(t3));
+            let when = format!("{} of {}", crate::progress::clock(sp.pos), crate::progress::clock(sp.len));
+            self.gfx.text(&when, R::new(r.x + 48.0, r.y + 27.0, w, 16.0), lo.font(11.5, 450), th.faint.alpha(t3));
+            let bar = R::new(r.x + 48.0, r.bottom() - 13.0, r.w - 62.0, 3.0);
+            self.gfx.round(bar, 1.5, th.line.alpha(t3));
+            let done = (sp.pos / sp.len.max(1.0)).clamp(0.0, 1.0) as f32;
+            self.gfx.round(R::new(bar.x, bar.y, (bar.w * done).max(3.0), 3.0), 1.5, th.text.alpha(0.7 * t3));
+            self.hit(r, open);
+            let x = R::new(r.right() - 32.0, r.y + 8.0, 24.0, 24.0);
+            if over {
+                self.gfx.round(x, lo.round(x.h), th.press.alpha(t3));
+            }
+            self.gfx.icon("close", x.x + 6.0, x.y + 6.0, 12.0, if hov { th.text } else { th.faint }.alpha(t3));
+            self.hit(x, gone);
         }
     }
 
@@ -5311,6 +5366,16 @@ impl Inner {
                     if speeddial::add(&mut st.shortcuts, &sc.title, &sc.url) {
                         send(p, json!({"t": "settings", "v": st}));
                     }
+                }
+            }
+            Hit::SpotOpen(i) => {
+                if let Some(sp) = self.state.as_ref().and_then(|s| s.spots.get(i)) {
+                    send(p, json!({"t": "nav", "url": sp.url}));
+                }
+            }
+            Hit::SpotDrop(i) => {
+                if let Some(sp) = self.state.as_ref().and_then(|s| s.spots.get(i)) {
+                    send(p, json!({"t": "spotDrop", "key": sp.key}));
                 }
             }
             Hit::DialAdd => {

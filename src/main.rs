@@ -36,6 +36,7 @@ mod pacing;
 mod pagekit;
 mod privacy_stats;
 mod popup;
+mod progress;
 mod pins;
 mod secret;
 mod recall;
@@ -240,6 +241,9 @@ struct Tab {
     workspace: usize,
     private: bool,
     burn_at: Option<Instant>,
+    /// Where its video stood: address, position, length. Used when the page was dropped and comes back.
+    spot: Option<(String, f64, f64)>,
+    dropped: bool,
     owner: String,
     owner_name: String,
     profile: String,
@@ -501,6 +505,8 @@ impl Tab {
             workspace: 0,
             private: false,
             burn_at: None,
+            spot: None,
+            dropped: false,
             owner: String::new(),
             owner_name: String::new(),
             profile: String::new(),
@@ -686,6 +692,7 @@ struct App {
     aria_poll: std::sync::Arc<aria::Poll>,
     upnp: upnp::Upnp,
     recall: recall::Recall,
+    progress: progress::Progress,
     agent_logs: agentkit::Logs,
     handoff: Option<(u64, String, String, std::sync::mpsc::Sender<Result<Value, String>>)>,
     consent: Option<(u64, String, String, String, std::sync::mpsc::Sender<Result<Value, String>>)>,
@@ -1101,6 +1108,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria_poll: aria::Poll::new(),
         upnp,
         recall: recall::Recall::start(&store::data_dir()),
+        progress: progress::Progress::load(),
         agent_logs: Default::default(),
         handoff: None,
         consent: None,
@@ -1396,6 +1404,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                 w.hide();
             }
             app.library.flush();
+            app.progress.save(true);
             app.clear_on_exit();
             app.save_session();
             app.upnp.release();
@@ -2412,6 +2421,7 @@ impl App {
                     None
                 },
                 suggestions: self.speed_dial_suggestions(),
+                spots: self.spots(),
                 mark: self.active_tab().filter(|t| !t.url.is_empty()).and_then(|t| self.library.mark_for_url(&t.url)).map(ui_mark),
                 bm_folders: self.library.folders(),
                 handoff: self.handoff.as_ref().map(|h| (h.1.clone(), h.2.clone())),
@@ -2971,6 +2981,7 @@ impl App {
             t.servo = None;
         }
         t.reader = None;
+        t.dropped = true;
         t.suspended = false;
         t.trimmed = false;
         t.loading = false;
@@ -4264,6 +4275,7 @@ impl App {
                     engine::answer_menu(&self.ctx, aid, None);
                 }
             }
+            Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
             Ev::Call(id, on) => {
                 if let Some(i) = self.idx(id) {
                     self.tabs[i].call = on;
@@ -5965,9 +5977,15 @@ impl App {
                 self.recall.forget(m["url"].as_str().unwrap_or(""));
                 self.push();
             }
+            "spotDrop" => {
+                self.progress.forget(m["key"].as_str().unwrap_or(""));
+                self.progress.save(true);
+                self.push();
+            }
             "clearHistory" => {
                 let since = m["since"].as_u64();
                 self.library.clear_history(since);
+                self.progress.clear(since);
                 self.forget_site_favs(since);
                 self.recall.clear(since);
                 self.library.flush();
@@ -5980,6 +5998,7 @@ impl App {
                 let since = m["since"].as_u64();
                 let more = m["more"].as_bool().unwrap_or(false);
                 self.library.clear_history(since);
+                self.progress.clear(since);
                 self.forget_site_favs(since);
                 self.recall.clear(since);
                 self.library.flush();
@@ -6588,6 +6607,7 @@ impl App {
         }
         if headless() && self.handoff.is_none() && !self.tabs.iter().any(|t| t.agent) && now - self.agent_last > agent_idle() {
             self.library.flush();
+            self.progress.save(true);
             self.clear_on_exit();
             self.save_session();
             self.upnp.release();
@@ -7938,6 +7958,41 @@ impl App {
         }
     }
 
+    fn on_spot(&mut self, id: u64, said: progress::Said, url: &str, pos: f64, len: f64) {
+        use progress::Said;
+        let Some(i) = self.idx(id) else { return };
+        if self.off_record(&self.tabs[i]) || !self.settings.keep_place {
+            return;
+        }
+        match said {
+            Said::Loaded => {
+                let dropped = std::mem::take(&mut self.tabs[i].dropped);
+                let mine = self.tabs[i].spot.take().filter(|_| dropped);
+                let to = mine.and_then(|m| progress::Progress::same_place(&m, url, len)).or_else(|| self.progress.resume(url, len));
+                if let (Some(to), Some(v)) = (to, &self.tabs[i].view) {
+                    let _ = v.evaluate_script(&progress::seek_js(to, len));
+                }
+            }
+            Said::Playing | Said::Stopped => {
+                self.tabs[i].spot = Some((url.to_string(), pos, len));
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let title = self.tabs[i].title.clone();
+                self.progress.note(url, &title, pos, len, now);
+                self.progress.save(said == Said::Stopped);
+            }
+            Said::Ended => {
+                self.tabs[i].spot = None;
+                self.progress.ended(url);
+                self.progress.save(true);
+            }
+        }
+    }
+
+    fn spots(&self) -> Vec<progress::Spot> {
+        let showing = self.panel == Panel::None && self.active_tab().is_some_and(|t| t.status() == "new" && !self.off_record(t));
+        if showing && self.settings.keep_place { self.progress.latest(3) } else { Vec::new() }
+    }
+
     fn speed_dial_suggestions(&self) -> Vec<store::Shortcut> {
         let showing = self.panel == Panel::None && self.active_tab().is_some_and(|t| t.status() == "new");
         if !showing || !self.settings.speed_dial || !self.settings.shortcuts.is_empty() {
@@ -8029,7 +8084,7 @@ impl App {
             return;
         }
         self.library.clear_history(None);
-        self.library.clear_history(None);
+        self.progress.clear(None);
         self.forget_site_favs(None);
         self.library.flush();
         if let Some(v) = self.plain_view() {

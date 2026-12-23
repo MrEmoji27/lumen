@@ -463,6 +463,14 @@ pub fn fake(s: &mut UiState) {
             UiDl { note: "Server said no".into(), ..d(9107, "broken-link.bin", "failed", "file", 0, 0) },
         ]);
     }
+    if fake_has("spots") {
+        let sp = |url: &str, title: &str, pos: f64, len: f64| crate::progress::Spot { key: url.into(), url: url.into(), title: title.into(), pos, len, at: 0 };
+        s.spots = vec![
+            sp("https://www.youtube.com/watch?v=a", "My neighbour thought the shared driveway was his, so I read the deed out loud", 1390.0, 3482.0),
+            sp("https://www.youtube.com/watch?v=b", "Three hours of stories to sleep to", 6723.0, 11021.0),
+            sp("https://pod.example/12", "Episode 12: the lighthouse", 312.0, 2710.0),
+        ];
+    }
     if fake_has("hist") {
         let v = |url: &str, title: &str, day: &str, time: &str| UiVisit { url: url.into(), title: title.into(), day: day.into(), time: time.into() };
         s.history.extend([
