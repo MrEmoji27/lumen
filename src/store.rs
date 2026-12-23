@@ -103,6 +103,8 @@ pub struct Settings {
     pub dns: String,
     #[serde(default)]
     pub dns_url: String,
+    #[serde(default = "quarter")]
+    pub burn_after_min: u32,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -213,6 +215,7 @@ impl Default for Settings {
             video_buffer_mb: 0,
             dns: auto(),
             dns_url: String::new(),
+            burn_after_min: quarter(),
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
@@ -350,6 +353,10 @@ fn auto() -> String {
     "auto".into()
 }
 
+fn quarter() -> u32 {
+    15
+}
+
 fn yes() -> bool {
     true
 }
@@ -409,6 +416,7 @@ impl Settings {
         clean_font(&mut self.mono_font, "cascadia");
         self.font_scale = self.font_scale.clamp(90, 130);
         self.video_buffer_mb = if self.video_buffer_mb == 0 { 0 } else { self.video_buffer_mb.clamp(20, 1000) };
+        self.burn_after_min = self.burn_after_min.clamp(1, 240);
         self.dns_url = self.dns_url.trim().to_string();
         if !crate::dns::CHOICES.iter().any(|(k, _)| *k == self.dns) {
             self.dns = auto();

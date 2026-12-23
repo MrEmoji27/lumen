@@ -239,6 +239,7 @@ struct Tab {
     popup: bool,
     workspace: usize,
     private: bool,
+    burn_at: Option<Instant>,
     owner: String,
     owner_name: String,
     profile: String,
@@ -499,6 +500,7 @@ impl Tab {
             popup: false,
             workspace: 0,
             private: false,
+            burn_at: None,
             owner: String::new(),
             owner_name: String::new(),
             profile: String::new(),
@@ -643,6 +645,7 @@ struct App {
     born: Instant,
     next_tick: Instant,
     next_archive: Instant,
+    next_burn: Option<Instant>,
     next_mem: Instant,
     journal_at: Instant,
     minimized: bool,
@@ -1057,6 +1060,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         born: Instant::now(),
         next_tick: Instant::now() + TICK,
         next_archive: Instant::now() + ARCHIVE_TICK,
+        next_burn: None,
         next_mem: Instant::now() + MEM_TICK,
         journal_at: Instant::now() + journal::period(),
         minimized: false,
@@ -1616,6 +1620,13 @@ fn classify_input(raw: &str, search: &str) -> Option<(String, bool)> {
 
 fn same_page(a: &str, b: &str) -> bool {
     a.trim_end_matches('/').eq_ignore_ascii_case(b.trim_end_matches('/'))
+}
+
+// Minutes left, rounded up, and when that number next changes. None: it is time to go.
+fn burn_left(at: Instant, now: Instant) -> Option<(u32, Instant)> {
+    let left = at.checked_duration_since(now).filter(|d| !d.is_zero())?;
+    let mins = left.as_millis().div_ceil(60_000) as u32;
+    Some((mins, at - Duration::from_secs(60 * (mins as u64 - 1))))
 }
 
 fn opens_private(setting: bool, asked: bool, agent: bool) -> bool {
@@ -2290,6 +2301,7 @@ impl App {
                         veiled: t.veiled(),
                         reader: t.reader.is_some(),
                         private: t.private,
+                        burn: t.burn_at.map(|at| burn_left(at, Instant::now()).map_or(0, |(m, _)| m)),
                         split: self.split.is_some() && self.on_stage(t.id),
                         translated: t.translated.is_some(),
                         translating: t.translating,
@@ -2760,6 +2772,37 @@ impl App {
 
     fn new_private_tab(&mut self) -> u64 {
         self.open_tab(None, None, true)
+    }
+
+    fn new_burn_tab(&mut self) {
+        let id = self.new_private_tab();
+        self.set_burn(id, true);
+        journal::feature("burn_tab", false);
+    }
+
+    fn set_burn(&mut self, id: u64, on: bool) {
+        let Some(i) = self.idx(id).filter(|i| self.tabs[*i].private) else { return };
+        let after = Duration::from_secs(60 * self.settings.burn_after_min as u64);
+        self.tabs[i].burn_at = on.then(|| Instant::now() + after);
+        self.plan_burn();
+        self.push();
+    }
+
+    fn plan_burn(&mut self) {
+        let now = Instant::now();
+        self.next_burn = self.tabs.iter().filter_map(|t| t.burn_at).map(|at| burn_left(at, now).map_or(now, |(_, next)| next)).min();
+    }
+
+    fn burn_due(&mut self, now: Instant) {
+        if self.next_burn.is_none_or(|t| t > now) {
+            return;
+        }
+        let due: Vec<u64> = self.tabs.iter().filter(|t| t.burn_at.is_some_and(|at| at <= now)).map(|t| t.id).collect();
+        for id in due {
+            self.close(id);
+        }
+        self.plan_burn();
+        self.push();
     }
 
     fn open_tab(&mut self, url: Option<String>, after: Option<usize>, asked: bool) -> u64 {
@@ -4938,6 +4981,7 @@ impl App {
             Ev::Popup(id, parent) => {
                 let agent = self.idx(parent).is_some_and(|i| self.tabs[i].agent);
                 let parent_private = self.idx(parent).is_some_and(|i| self.tabs[i].private);
+                let burn_at = self.idx(parent).and_then(|i| self.tabs[i].burn_at);
                 let private = opens_private(self.settings.private_tabs, parent_private, agent);
                 let (owner, owner_name, profile, downloads, own_env) = self
                     .idx(parent)
@@ -4954,6 +4998,7 @@ impl App {
                     let mut t = Tab::new(id, String::new());
                     t.agent = agent;
                     t.private = private;
+                    t.burn_at = burn_at;
                     t.owner = owner;
                     t.owner_name = owner_name;
                     t.profile = profile;
@@ -4984,6 +5029,7 @@ impl App {
             Action::NewPrivate => {
                 self.new_private_tab();
             }
+            Action::NewBurn => self.new_burn_tab(),
             Action::CloseTab => self.close(self.active),
             Action::Reopen => {
                 if let Some(t) = self.closed.pop() {
@@ -5226,6 +5272,13 @@ impl App {
             }
             "newPrivate" => {
                 self.new_private_tab();
+            }
+            "newBurn" => self.new_burn_tab(),
+            "burn" => {
+                if let Some(i) = m["id"].as_u64().and_then(|id| self.idx(id)) {
+                    let (id, on) = (self.tabs[i].id, self.tabs[i].burn_at.is_none());
+                    self.set_burn(id, on);
+                }
             }
             "pageAnswer" => {
                 let aid = m["aid"].as_u64().unwrap_or(0);
@@ -6362,7 +6415,7 @@ impl App {
         if self.dirty || self.dl_dirty || self.agent_seen.is_some() || self.settings.ram_limit {
             return true;
         }
-        if now >= self.next_archive {
+        if now >= self.next_archive || self.next_burn.is_some_and(|t| t <= now) {
             return true;
         }
         if !self.pending_own.is_empty() {
@@ -6387,7 +6440,7 @@ impl App {
         }
         let mem = self.mem_due();
         let lent = self.lent.as_ref().map(|l| l.at + LENT_SHOW);
-        for t in [self.next_sample, self.next_tab_mem, mem, lent].into_iter().flatten() {
+        for t in [self.next_sample, self.next_tab_mem, mem, lent, self.next_burn].into_iter().flatten() {
             if t < at {
                 at = t;
             }
@@ -6527,6 +6580,7 @@ impl App {
             self.next_archive = now + ARCHIVE_TICK;
             self.archive_idle(now);
         }
+        self.burn_due(now);
         self.poll_own_envs();
         self.blocker.refresh_if_due(now);
         if self.drive.is_some() && now >= self.next_drive {
@@ -8037,6 +8091,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::{Instant, burn_left};
     use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, low_memory_victim, away_kind, Away, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
     use std::time::Duration;
 
@@ -8215,6 +8270,18 @@ mod tests {
         assert_eq!(due_sleep_step(&st(true, false, false, false), hours, sleep, discard), Some(SleepStep::Trim));
         assert_eq!(next_sleep_step_after(&st(true, true, false, false), sleep, discard), None);
         assert_eq!(next_sleep_step_after(&st(true, false, false, false), sleep, discard), Some(TRIM_AFTER));
+    }
+
+    #[test]
+    fn a_self_closing_tab_counts_whole_minutes_down() {
+        let now = Instant::now();
+        let s = Duration::from_secs;
+        assert_eq!(burn_left(now + s(900), now), Some((15, now + s(60))));
+        assert_eq!(burn_left(now + s(841), now), Some((15, now + s(1))));
+        assert_eq!(burn_left(now + s(840), now), Some((14, now + s(60))));
+        assert_eq!(burn_left(now + s(5), now), Some((1, now + s(5))));
+        assert_eq!(burn_left(now, now), None);
+        assert_eq!(burn_left(now, now + s(5)), None);
     }
 
     #[test]

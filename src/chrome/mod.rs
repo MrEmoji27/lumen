@@ -94,6 +94,7 @@ pub struct UiTab {
     pub veiled: bool,
     pub reader: bool,
     pub private: bool,
+    pub burn: Option<u32>,
     pub split: bool,
     pub translated: bool,
     pub translating: bool,
@@ -135,6 +136,13 @@ pub const WORKSPACE_COLOURS: [(&str, f32); 8] = [
 ];
 
 pub const HEAVY_TAB: u64 = 500 * 1024 * 1024;
+
+fn private_line(burn: Option<u32>) -> String {
+    match burn {
+        Some(m) => format!("Private tab. It closes itself in {m} min and leaves no history. Cookies go with the last private tab."),
+        None => "Private tab. Nothing you do here is saved: no history, no cookies after the last private tab closes.".into(),
+    }
+}
 
 fn mem_label(b: u64) -> String {
     let mb = b as f64 / (1024.0 * 1024.0);
@@ -947,6 +955,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
     let actions = [
         ("New tab", PalRun::Msg(json!({"t": "newtab"}))),
         ("New private tab", PalRun::Msg(json!({"t": "newPrivate"}))),
+        ("New private tab that closes itself", PalRun::Msg(json!({"t": "newBurn"}))),
         ("Close tab", PalRun::Msg(json!({"t": "close", "id": active}))),
         ("Reload", PalRun::Msg(json!({"t": "reload"}))),
         ("Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
@@ -4138,7 +4147,9 @@ impl Inner {
         if t.agent_ok {
             right = tag(self, "AI OK", right);
         }
-        if t.private {
+        if let Some(m) = t.burn {
+            right = tag(self, &format!("{m} MIN"), right);
+        } else if t.private {
             right = tag(self, "PRIVATE", right);
         }
         if t.split {
@@ -4335,6 +4346,13 @@ impl Inner {
             self.gfx.icon("pip", b.x + 3.0, b.y + 3.0, 14.0, ink(th.dim));
             self.hit(b, Hit::TabPip(t.id));
             right = b.x - 2.0;
+        }
+        if let Some(m) = t.burn.filter(|_| r.w >= 110.0) {
+            let f = lo.font(11.0, 500);
+            let text = format!("{m} min");
+            let w = self.gfx.measure(&text, f) + 4.0;
+            self.gfx.text(&text, R::new(right - w, r.y, w, r.h), f.align(Align::Right), ink(th.faint));
+            right -= w + 4.0;
         }
         if t.split {
             let b = R::new(right - 16.0, r.y + (r.h - 16.0) / 2.0, 16.0, 16.0);
@@ -4584,10 +4602,10 @@ impl Inner {
                 }
             }
         }
-        if s.active_tab().is_some_and(|t| t.private) {
+        if let Some(t) = s.active_tab().filter(|t| t.private) {
             let mark = style::private_mark(th.dark);
             self.gfx.text(
-                "Private tab. Nothing you do here is saved: no history, no cookies after the last private tab closes.",
+                &private_line(t.burn),
                 R::new(x0 + 4.0, field.y - 22.0, field.w, 18.0),
                 lo.font(12.0, 450),
                 mark.alpha(t2),
@@ -5453,7 +5471,11 @@ impl Inner {
                 if !t.pinned && t.id != s.active && (t.status == "live" || t.status == "asleep") {
                     items.push((4, "Unload now".into()));
                 }
+                if t.private {
+                    items.push((28, if t.burn.is_some() { "Keep this tab open".into() } else { format!("Close by itself in {} min", s.settings.burn_after_min) }));
+                }
                 items.push((11, "New private tab\tCtrl+Shift+N".into()));
+                items.push((29, "New private tab that closes itself\tCtrl+Shift+E".into()));
                 items.push((0, String::new()));
                 items.push((5, "Close other tabs".into()));
                 items.push((6, if t.pinned { "Unload, keep the pin\tCtrl+W".into() } else { "Close\tCtrl+W".into() }));
@@ -5471,6 +5493,8 @@ impl Inner {
                         90 => "audio",
                         9 => "darksite",
                         11 => "newPrivate",
+                        28 => "burn",
+                        29 => "newBurn",
                         12 => "split",
                         13 => "translate",
                         14 => "webview2",
@@ -6375,6 +6399,7 @@ mod tests {
             veiled: false,
             reader: false,
             private,
+            burn: None,
             split: false,
             translated: false,
             translating: false,

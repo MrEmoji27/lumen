@@ -34,6 +34,9 @@ Built from two weeks of the usage journal: what Lumen did on this PC while it wa
 - **The journal says more**: how many tabs are playing, whether you are away, and the heaviest
   site with its size. Private and agent tabs are never named.
 - **The start page clock** repaints once a minute, on the minute, not every 10 s.
+- **A private tab that closes itself.** Ctrl+Shift+E. It counts its minutes down in the tab list
+  and goes when they are up, 15 unless you pick another time in Settings > Privacy. A page it
+  opens goes with it. Right-click it to keep it, or to put a clock on a plain private tab.
 - **Encrypted DNS.** Settings > Privacy: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own
   server. Pages only; downloads still ask Windows. If the server is down no page opens, and the
   error page says so.

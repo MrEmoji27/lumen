@@ -177,6 +177,7 @@ pub(super) enum Item {
 const RAM: &[u32] = &[512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768];
 const NET: &[u32] = &[32, 64, 128, 256, 512, 1024, 2048, 5120, 10240, 25600, 51200, 102400];
 const VIDEO_BUFFER: &[u32] = &[0, 30, 60, 100, 150, 250, 400];
+const BURN_STOPS: &[u32] = &[5, 10, 15, 30, 60, 120];
 const DL_SPEEDS: &[u32] = &[0, 1024, 5120, 10240];
 const FREEZE_STOPS: &[u32] = &[1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 0];
 const UNLOAD_STOPS: &[u32] = &[5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 0];
@@ -189,9 +190,10 @@ const ENGINES: [(&str, &str); 5] = [
     ("Bing", "https://www.bing.com/search?q=%s"),
     ("Startpage", "https://www.startpage.com/do/search?q=%s"),
 ];
-const KEYS: [(&str, &str); 31] = [
+const KEYS: [(&str, &str); 32] = [
     ("New tab", "Ctrl+T"),
     ("New private tab", "Ctrl+Shift+N"),
+    ("New private tab that closes itself", "Ctrl+Shift+E"),
     ("Reopen closed tab", "Ctrl+Shift+T"),
     ("Close tab", "Ctrl+W"),
     ("Address bar", "Ctrl+L"),
@@ -346,6 +348,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Button("Clear browsing data", "Lumen history, page text and WebView2's own browsing history and downloads. Passwords and bookmarks are never touched.", "Clear…", PageHit::ClearData),
             Toggle("clear_on_exit", "Clear history when Lumen closes", "Lumen history, the words of pages and WebView2's own browsing history go when the browser closes. Private tabs leave nothing anyway."),
             Toggle("journal", "Keep a usage journal", "Speed, memory, crashes and errors, kept on this PC only, with sites by name and never a full address. Nothing is sent anywhere unless you send a report yourself."),
+            Range("burn_after_min", "Self-closing private tab", "Ctrl+Shift+E opens a private tab that closes itself after this long. Right-click it to keep it open.", Scale::Steps(BURN_STOPS), "min"),
             Toggle("private_tabs", "Open new tabs as private", "Every new tab you open leaves nothing behind: no history, no cookies that outlive it, no saved session. Agent tabs and tabs restored from your last session are not affected."),
         ]),
         ("Keys", vec![Keys]),

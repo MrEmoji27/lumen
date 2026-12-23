@@ -162,6 +162,7 @@ pub struct Dl {
 pub enum Action {
     NewTab,
     NewPrivate,
+    NewBurn,
     CloseTab,
     Reopen,
     NextTab,
@@ -1270,6 +1271,7 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
     Some(match (ctrl, shift, alt, vk) {
         (true, false, false, v) if v == k('T') => NewTab,
         (true, true, false, v) if v == k('N') => NewPrivate,
+        (true, true, false, v) if v == k('E') => NewBurn,
         (true, true, false, v) if v == k('T') => Reopen,
         (true, false, false, v) if v == k('W') => CloseTab,
         (true, false, false, v) if v == k('L') => Omnibox,

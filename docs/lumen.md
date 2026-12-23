@@ -252,6 +252,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Secret downloads: a finished download can move to a hidden folder that opens with Windows Hello.
   Hidden, not encrypted.
 - New tabs can open private by default (Settings > Privacy).
+- Ctrl+Shift+E opens a private tab that closes itself, after 15 minutes or the time you pick.
 - Encrypted DNS for pages: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own server.
 - Reader view, dark pages, translation on the PC, read aloud.
 - Downloads through aria2, torrents, saving the video or just the sound on a page (right-click
