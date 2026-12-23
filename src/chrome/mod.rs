@@ -4600,7 +4600,7 @@ impl Inner {
                         "Lumen",
                         mem.map(|m| format!("{}", m.round())).unwrap_or_else(|| "—".into()),
                         if mem.is_some() { "MB".into() } else { String::new() },
-                        format!("{open} tabs · {asleep} asleep"),
+                        format!("{open} tab{} · {asleep} asleep", if open == 1 { "" } else { "s" }),
                     ),
                 ];
                 for (n, (cap, num, unit, sub)) in cards.iter().enumerate() {

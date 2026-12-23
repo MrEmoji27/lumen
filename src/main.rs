@@ -2414,7 +2414,7 @@ impl App {
                 } else {
                     Vec::new()
                 },
-                privacy_today: (self.panel == Panel::Dashboard).then(privacy_stats::today),
+                privacy_today: (self.panel == Panel::Dashboard || self.start_page()).then(privacy_stats::today),
                 report: if self.panel == Panel::Report {
                     Some(privacy_stats::snapshot(&self.report_range, self.report_site.as_deref()))
                 } else {
@@ -7988,14 +7988,17 @@ impl App {
         }
     }
 
+    fn start_page(&self) -> bool {
+        self.panel == Panel::None && self.active_tab().is_some_and(|t| t.status() == "new")
+    }
+
     fn spots(&self) -> Vec<progress::Spot> {
-        let showing = self.panel == Panel::None && self.active_tab().is_some_and(|t| t.status() == "new" && !self.off_record(t));
+        let showing = self.start_page() && self.active_tab().is_some_and(|t| !self.off_record(t));
         if showing && self.settings.keep_place { self.progress.latest(3) } else { Vec::new() }
     }
 
     fn speed_dial_suggestions(&self) -> Vec<store::Shortcut> {
-        let showing = self.panel == Panel::None && self.active_tab().is_some_and(|t| t.status() == "new");
-        if !showing || !self.settings.speed_dial || !self.settings.shortcuts.is_empty() {
+        if !self.start_page() || !self.settings.speed_dial || !self.settings.shortcuts.is_empty() {
             return Vec::new();
         }
         let seen: Vec<speeddial::Seen> =

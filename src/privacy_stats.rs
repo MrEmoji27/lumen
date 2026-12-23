@@ -640,7 +640,14 @@ pub fn snapshot(range: &str, site: Option<&str>) -> Snapshot {
 }
 
 pub fn today() -> Counts {
-    snapshot("today", None).today
+    let day = local_date(now_secs());
+    let mut now = Counts::default();
+    with(|s| {
+        if let Some(d) = s.file.days.get(&day) {
+            now = d.counts;
+        }
+    });
+    now
 }
 
 pub fn reset() {
