@@ -1,59 +1,97 @@
-# lumen
+<h1 align="center">lumen</h1>
 
-a small shell around webview2 for windows. it exists to use as little RAM as it can and to keep browsing simple.
-
-rust, with every bit of interface (sidebar, tabs, menus, settings, file pickers) drawn by hand with direct2d. the pages themselves are rendered by microsoft's webview2, the same engine edge uses.
+<p align="center"><b>a windows browser that gets out of your RAM.</b><br>
+20 tabs in 124 MB. written in rust. your ai agent can drive it too.</p>
 
 <p align="center">
-  <img src="docs/img/readme-signal-dark.png" width="860" alt="lumen, signal dark">
+  <a href="../../releases/latest"><b>download for windows</b></a>
+  &nbsp;·&nbsp; <a href="#the-numbers">the numbers</a>
+  &nbsp;·&nbsp; <a href="#whats-in-it">what's in it</a>
+  &nbsp;·&nbsp; <a href="#agents">agents</a>
+  &nbsp;·&nbsp; <a href="docs/lumen.md">the long read</a>
 </p>
 
-> [!WARNING]
-> **lumen is not a full browser, and it isn't trying to compete with brave, edge, chrome or firefox.** those are built by large teams, with security reviews, extensions, sync and years of work behind them. lumen is one person's project. if you need any of that, use them.
+<p align="center">
+  <img src="docs/img/readme-signal-dark.png" width="860" alt="lumen's start page: tabs down the left, a big clock, a search bar, and 35 MB of memory in use">
+</p>
 
-> [!CAUTION]
-> the ui is unfinished. some screens are rough, some settings are missing, and things will move around or break between versions. it's my daily driver, but expect sharp edges.
+lumen is a small rust shell around webview2, the chromium engine windows already has. pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
 
-## why it exists
+## the numbers
 
-i used a youtube music desktop client built the same way, rust around webview2, and it glitched constantly. fixing that itch turned into this.
-
-so it's for two things: low memory, and a quiet place to read the web. hidden tabs freeze and then unload, the interface is one process, and nothing runs that you didn't ask for.
-
-brave was my daily driver before this, so that's what i measured against. same laptop, fresh profiles, whole process tree:
+same laptop, fresh profiles, whole process tree, against the browser i used every day before this:
 
 | | lumen | brave |
 |---|---|---|
-| nothing open | 36 MB | 151 MB |
-| one wikipedia tab | 49 MB | 192 MB |
-| 20 tabs, 6 min later | 124 MB | 1111 MB |
+| nothing open | **36 MB** | 151 MB |
+| one wikipedia tab | **49 MB** | 192 MB |
+| 20 tabs, 6 min later | **124 MB** | 1111 MB |
 
-one machine, measured with `tools/vs_brave.py` on 0.6.7.2. brave does a lot more than lumen does, so this is what each costs on my laptop, not which is better.
+how: hidden tabs freeze, then unload, and come back when you click them. a tab that gets heavy goes sooner. a tab that is playing or in a call is left alone.
+
+one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). run it yourself. brave does a lot more than lumen does, so this is what each costs, not which is better.
 
 ## what's in it
 
-- ads and trackers blocked (adblock-rust, easylist, easyprivacy, ublock lists), cookie banners hidden, pop-ups and sneaky redirects stopped
+**light**
+- tabs that sleep on their own and show what they cost
+- caps for memory, cpu, network and the video buffer, if you want them
+
+**quiet**
+- ads and trackers blocked with the full lists (easylist, easyprivacy, ublock), cookie banners hidden
+- pop-ups and sneaky redirects stopped, sponsors skipped on youtube
 - a privacy report that only shows things it actually counted
-- tabs that sleep, show what they cost on hover, and leave sooner when they get heavy
+
+**private**
+- private tabs, and private tabs that close themselves after a time you pick
+- encrypted dns: cloudflare, quad9, google, adguard, opendns or your own server
+- lock a tab, or all of lumen, with windows hello
+
+**useful**
 - downloads through aria2: many connections, resume, torrents
-- lock a tab, or all of lumen, with windows hello. a secret downloads folder too
-- offline translation, reader view, read aloud, split view, workspaces, pinned tabs
-- three looks: signal, glass, precise
+- save the video or the audio of a page
+- offline translation, reader view, read aloud
+- split view, workspaces, pinned tabs, a command palette, your own userscripts
+
+three looks: signal, glass, precise.
 
 <p align="center">
-  <img src="docs/img/readme-glass.png" width="420" alt="glass">
-  <img src="docs/img/readme-precise.png" width="420" alt="precise">
+  <img src="docs/img/readme-glass.png" width="420" alt="the glass look">
+  <img src="docs/img/readme-precise.png" width="420" alt="the precise look">
 </p>
 
+## agents
+
+lumen speaks MCP. point claude code, or any MCP client, at it and the model gets a real browser: its own tabs, its own profile, and none of yours unless you lend it one. you can watch it work and take over at any point. logins, payments and messages are handed back to you.
+
+```
+claude mcp add -s user lumen -- %LOCALAPPDATA%\Programs\Lumen\lumen-agent.exe mcp
+```
+
+it's experimental: a page can try to talk a model into things, so don't point agents at anything sensitive. more in [docs/agents.md](docs/agents.md).
+
+## install
+
+grab the installer from [releases](../../releases/latest). no admin needed. windows 10 and 11, 64-bit. webview2 is already on every windows 11 machine; the installer fetches it on windows 10 if it's missing.
+
+it isn't signed yet, so smartscreen will complain the first time: **more info**, then **run anyway**. the sha-256 of every file is in the release notes.
+
+if something's off, `lumen.exe --doctor` checks the install and tells you what to fix.
+
 ## what it isn't
+
+> [!WARNING]
+> lumen is one person's project, not a rival to brave, edge, chrome or firefox. it's my daily driver, but some screens are rough and things will move around between versions.
 
 - **not a security product.** pages run inside webview2, which windows keeps updated, but lumen's own code has never been audited. for banking and anything you can't afford to lose, use a mainstream browser.
 - **no extensions, no sync, no accounts.** there's a reader for a keepass file, but no password manager.
 - **the locks are a convenience.** a locked tab or the secret downloads keep things out of sight of someone using lumen. the secret folder is hidden, not encrypted; anyone signed in to windows as you can still find it.
-- **the ai agent side is experimental.** letting a model drive a browser has real risks: a page can try to talk the model into things. lumen hands logins, payments and messages back to you, but don't point agents at anything sensitive.
-- **windows 10 and 11, 64-bit only.** no mac, no linux.
-- **not signed**, so smartscreen will complain the first time.
+- **no mac, no linux.**
 - **built with a lot of ai help.** i wrote it with claude doing much of the typing. it's tested, but bugs will be there, and settings may not survive every update.
+
+## why it exists
+
+i used a youtube music desktop client built the same way, rust around webview2, and it glitched constantly. fixing that itch turned into this: low memory, and a quiet place to read the web.
 
 ## your data
 
@@ -63,22 +101,6 @@ lumen keeps a usage journal on your pc: how fast pages loaded, memory, cpu, cras
 - **help make lumen better:** settings > about > share your numbers. it builds a report from the journal with every address and site name scrubbed out, shows you all of it, and sends only when you press send (through a small form service to my inbox). you can copy or save it instead and send it however you like.
 - **found a bug:** settings > about > report a problem works the same way, or open an issue with the output of `lumen.exe --doctor`.
 
-## agents
-
-lumen speaks MCP. `lumen-agent.exe` is the bridge; each agent gets its own tabs and its own profile.
-
-```
-claude mcp add -s user lumen -- %LOCALAPPDATA%\Programs\Lumen\lumen-agent.exe mcp
-```
-
-more in [docs/agents.md](docs/agents.md).
-
-## install
-
-grab the installer from [releases](../../releases). webview2 is already on every windows 11 machine; the installer fetches it on windows 10 if it's missing.
-
-if something's off, `lumen.exe --doctor` checks the install and tells you what to fix.
-
 ## build
 
 ```
@@ -86,6 +108,8 @@ cargo build --release
 ```
 
 rust 1.98+, windows only. `cargo test` runs the unit tests; the live suites in `tests/` drive a headless lumen.
+
+if lumen is useful to you, a star helps other people find it. bugs and ideas go in [issues](../../issues).
 
 ## license
 
