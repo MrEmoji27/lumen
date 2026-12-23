@@ -210,12 +210,16 @@ fn smoke() {
     let (code, status_out) = run_agent(&dir, "smoke", "browser_status", &[]);
     assert_eq!(code, 0);
     let status: Value = serde_json::from_str(&status_out).expect("status json");
-    let person_tab = status["tabs"]
+    assert!(status["tabs"].as_array().expect("tabs").iter().all(|t| t["yours"] == true), "{status}");
+    let (code, all) = run_agent(&dir, "smoke", "browser_test_state", &[]);
+    assert_eq!(code, 0);
+    let all: Value = serde_json::from_str(&all).expect("state json");
+    let person_tab = all
         .as_array()
         .expect("tabs")
         .iter()
         .find(|t| t["agent"] == false)
-        .expect("the person's first tab")["tab"]
+        .expect("the person's first tab")["id"]
         .as_u64()
         .expect("tab id");
     let (code, out) = run_agent(&dir, "smoke", "browser_test_activate", &[&format!("tab={}", tab)]);

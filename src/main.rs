@@ -7461,9 +7461,16 @@ impl App {
                 self.push();
             }
             Op::Status => {
-                let tabs: Vec<Value> = self.tabs.iter().map(|t| json!({"tab": t.id, "title": t.title, "url": t.url, "agent": t.agent, "owner": t.owner, "crashed": t.crashed, "granted": self.agent_granted(t)})).collect();                let handoff = self.handoff.as_ref().map(|h| json!({"tab": h.0, "who": h.1, "message": h.2}));
-                let downloads: Vec<Value> = self.downloads.iter().filter(|d| !d.private).map(|d| json!({"url": d.url, "path": d.path, "state": d.state, "size": d.received})).collect();
-                let _ = reply.send(Ok(json!({"tabs": tabs, "handoff": handoff, "downloads": downloads})));
+                let tabs: Vec<Value> = self
+                    .tabs
+                    .iter()
+                    .filter(|t| access(self, t).is_some())
+                    .map(|t| json!({"tab": t.id, "title": t.title, "url": t.url, "yours": t.agent, "loading": t.loading, "crashed": t.crashed}))
+                    .collect();
+                let handoff = self.handoff.as_ref().map(|h| {
+                    if mine(self, h.0).is_some() { json!({"tab": h.0, "message": h.2}) } else { json!("the person is helping another agent") }
+                });
+                let _ = reply.send(Ok(json!({"tabs": tabs, "handoff": handoff, "downloads": self.agent_downloads(&who)})));
             }
             Op::Consent { tab, kind, message } => {
                 if mine(self, tab).is_none() {
@@ -7505,16 +7512,19 @@ impl App {
                 let _ = reply.send(Ok(Value::Null));
             }
             Op::Downloads => {
-                let dir = agent_policy::agent_downloads_dir_for(&who.downloads);
-                let list: Vec<Value> = self
-                    .downloads
-                    .iter()
-                    .filter(|d| !d.private && agent_policy::is_agent_download(&dir, &d.path, &d.url, |u| self.agent_dl.get(u) == Some(&who.downloads)))
-                    .map(|d| json!({"url": d.url, "path": d.path, "state": d.state, "size": d.received, "total": d.total, "note": d.note}))
-                    .collect();
-                let _ = reply.send(Ok(Value::Array(list)));
+                let _ = reply.send(Ok(Value::Array(self.agent_downloads(&who))));
             }
         }
+    }
+
+    /// What this agent fetched, never what the person did.
+    fn agent_downloads(&self, who: &agent::Who) -> Vec<Value> {
+        let dir = agent_policy::agent_downloads_dir_for(&who.downloads);
+        self.downloads
+            .iter()
+            .filter(|d| !d.private && agent_policy::is_agent_download(&dir, &d.path, &d.url, |u| self.agent_dl.get(u) == Some(&who.downloads)))
+            .map(|d| json!({"url": d.url, "path": d.path, "state": d.state, "size": d.received, "total": d.total, "note": d.note}))
+            .collect()
     }
 
     fn end_agent_session(&mut self, who: &agent::Who) {

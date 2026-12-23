@@ -859,7 +859,7 @@ pub fn tools() -> Value {
         t("browser_links", "The page's links as [text](url), deduped. match keeps those whose text or URL has it; same_site keeps this site's.",
           json!({"tab": tab, "match": {"type": "string"}, "same_site": {"type": "boolean"}, "max": {"type": "integer", "description": "Default 100, at most 1000"}}), &["tab"]),
         t("browser_help", "Short usage and examples. topic optional.", json!({"topic": {"type": "string", "description": "Tool name, e.g. browser_click"}}), &[]),
-        t("browser_status", "Session tabs, load state, running calls, pending handoff, downloads.", json!({}), &[]),
+        t("browser_status", "Your tabs and their load state, a pending handoff, your downloads.", json!({}), &[]),
         t("browser_doctor", "Lumen's check-up, as plain text: WebView2, the data folder, filter lists, pinned helpers, Windows Hello, the agent door, the bridge and MCP clients, recent crashes. One line each, with what to do. No addresses or paths.", json!({}), &[]),
         t("browser_whoami", "Who this session is: label, short id, profile, granted tabs, limiting settings.", json!({}), &[]),
         t("browser_consent", "Ask the person to approve a side effect. Blocks until approved/declined/timeout.", json!({"tab": tab, "kind": {"type": "string", "enum": ["download","submit","upload","other"]}, "message": {"type": "string"}, "timeout_ms": {"type": "integer"}}), &["tab"])

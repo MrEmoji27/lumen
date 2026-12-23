@@ -496,6 +496,10 @@ fn the_agent_door() {
         assert!(d.has_tab(&a, a_tab));
         assert!(!d.has_tab(&b, a_tab), "B lists A's tab");
         assert_eq!(d.tabs(&b).len(), 0);
+        let own: Value = serde_json::from_str(&d.tool(&a, "browser_status", json!({})).unwrap()).unwrap();
+        assert_eq!(own["tabs"].as_array().map(|t| t.iter().map(|t| t["tab"].clone()).collect::<Vec<_>>()), Some(vec![json!(a_tab)]), "{own}");
+        let other: Value = serde_json::from_str(&d.tool(&b, "browser_status", json!({})).unwrap()).unwrap();
+        assert_eq!(other, json!({"tabs": [], "handoff": null, "downloads": []}), "B's status shows only B's things");
         for (tool, args) in [
             ("browser_snapshot", json!({"tab": a_tab})),
             ("browser_read", json!({"tab": a_tab})),
@@ -852,6 +856,7 @@ fn the_agent_door() {
         let n = person["id"].as_u64().unwrap();
         let e = d.tool(&a, "browser_snapshot", json!({"tab": n})).expect_err("not granted yet");
         assert!(e.contains("no tab"), "{e}");
+        assert!(!d.tool(&a, "browser_status", json!({})).unwrap().contains("role=normal"), "the person's tab shows in an agent's status");
         let g = d.tool(&a, "browser_test_grant", json!({"tab": n})).expect("grant");
         assert!(g.contains("\"granted\":true"), "{g}");
         let snap = d.tool(&a, "browser_snapshot", json!({"tab": n})).expect("a granted tab can be read");
