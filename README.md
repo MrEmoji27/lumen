@@ -15,7 +15,9 @@
   <img src="docs/img/readme-signal-dark.png" width="860" alt="lumen's start page: tabs down the left, a big clock, a search bar, and 35 MB of memory in use">
 </p>
 
-lumen is a small rust shell around webview2, the chromium engine windows already has. pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
+**a light alternative to the big chromium browsers, for the basics:** browsing, video, downloads, reading. if that's most of your day, you don't need the rest of it in memory.
+
+lumen is a small rust shell around webview2, the chromium engine windows already has. same engine, so pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
 
 ## the numbers
 
@@ -50,6 +52,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 **useful**
 - downloads through aria2: many connections, resume, torrents
 - save the video or the audio of a page
+- long videos pick up at the second you stopped, even after a restart
 - offline translation, reader view, read aloud
 - split view, workspaces, pinned tabs, a command palette, your own userscripts
 
@@ -81,7 +84,7 @@ if something's off, `lumen.exe --doctor` checks the install and tells you what t
 ## what it isn't
 
 > [!WARNING]
-> lumen is one person's project, not a rival to brave, edge, chrome or firefox. it's my daily driver, but some screens are rough and things will move around between versions.
+> lumen covers the basics, not everything brave, edge, chrome or firefox do. it's one person's project and my daily driver, but some screens are rough and things will move around between versions.
 
 - **not a security product.** pages run inside webview2, which windows keeps updated, but lumen's own code has never been audited. for banking and anything you can't afford to lose, use a mainstream browser.
 - **no extensions, no sync, no accounts.** there's a reader for a keepass file, but no password manager.
