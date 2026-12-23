@@ -1,4 +1,5 @@
-param()
+# -Jobs 1 when the PC is short of memory.
+param([int]$Jobs = 2)
 $ErrorActionPreference = "Stop"
 
 # 1. clean tree
@@ -19,11 +20,11 @@ if (-not ($changelog -match ("## " + [regex]::Escape($version) + "\s*[-—]"))) 
 }
 
 # 3. tests
-cargo test -j 2
+cargo test -j $Jobs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 4. smoke
-cargo test -j 2 --test agent_smoke -- --ignored
+cargo test -j $Jobs --test agent_smoke -- --ignored
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 5. keep the old exes, named by the version they carry: lumen-0.6.7.2.exe, lumen-agent-0.6.7.2.exe.
@@ -47,10 +48,10 @@ foreach ($name in @("lumen.exe","lumen-agent.exe")) {
 }
 
 # 6. release build. embed_resource sometimes cannot find RC.EXE; a second try passes.
-cargo build --release -j 2
+cargo build --release -j $Jobs
 if ($LASTEXITCODE -ne 0) {
     Write-Host "release build failed; trying once more"
-    cargo build --release -j 2
+    cargo build --release -j $Jobs
     if ($LASTEXITCODE -ne 0) {
         $code = $LASTEXITCODE
         foreach ($name in $kept.Keys) {
