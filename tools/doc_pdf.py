@@ -21,10 +21,10 @@ EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
 # The cover's figures: each one is a measurement the doc itself states.
 FIGURES = [
-    ("19.9 MB", "idle, Lumen itself"),
-    ("91 MB", "one Wikipedia tab"),
+    ("36 MB", "nothing open"),
+    ("49 MB", "one Wikipedia tab, you away"),
     ("1.1 GB", "forty heavy tabs, asleep"),
-    ("48", "tools for AI agents"),
+    ("49", "tools for AI agents"),
 ]
 
 CSS = """

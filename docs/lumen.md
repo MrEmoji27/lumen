@@ -80,7 +80,7 @@ The design was drawn first, as a page of mockups, and approved before a line of 
 | Binaries | `lumen.exe` 16.8 MB, `lumen-agent.exe` 2.1 MB (release, stripped); installer 7.6 MB |
 | Tests | 470 unit tests, plus live suites that drive a real headless Lumen |
 | Content blocker | adblock-rust 0.13, EasyList, EasyPrivacy, uBlock lists; about 1.7 µs a request |
-| Agent interface | MCP: an HTTP endpoint on localhost behind a token, and a stdio bridge; 48 tools |
+| Agent interface | MCP: an HTTP endpoint on localhost behind a token, and a stdio bridge; 49 tools |
 | Scripts | Luau (sandboxed, through mlua), for scripts the person writes and agents run |
 | Data | `%APPDATA%\Lumen`: settings, session, filters, history, the WebView2 profile |
 

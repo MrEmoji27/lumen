@@ -1,7 +1,7 @@
 <h1 align="center">lumen</h1>
 
 <p align="center"><b>a windows browser that gets out of your RAM.</b><br>
-20 tabs in 124 MB. written in rust. your ai agent can drive it too.</p>
+ten sites left open, 124 MB. written in rust. your ai agent can drive it too.</p>
 
 <p align="center">
   <a href="../../releases/latest"><b>download for windows</b></a>
@@ -19,19 +19,27 @@
 
 lumen is a small rust shell around webview2, the chromium engine windows already has. same engine, so pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
 
+<p align="center">
+  <img src="docs/img/readme-demo.webp" width="860" alt="half a minute of lumen: memory next to brave, a video that picks up where it stopped, an ai agent in its own tabs, the three looks">
+</p>
+
+<p align="center"><sub>film: <a href="https://studio.blender.org/films/spring/">spring</a>, blender studio, CC BY 4.0. pages: wikipedia, CC BY-SA 4.0.</sub></p>
+
 ## the numbers
 
 same laptop, fresh profiles, whole process tree, against the browser i used every day before this:
 
-| | lumen | brave |
-|---|---|---|
-| nothing open | **36 MB** | 151 MB |
-| one wikipedia tab | **49 MB** | 192 MB |
-| 20 tabs, 6 min later | **124 MB** | 1111 MB |
+| | lumen, you look away | lumen, you use it | brave |
+|---|---|---|---|
+| nothing open | **36 MB** | 37 MB | 151 MB |
+| one wikipedia tab | **49 MB** | 218 MB | 192 MB |
+| ten sites, 6 min later | **124 MB** | 311 MB | 1111 MB |
+
+the page you are reading costs what it costs in any chromium. lumen wins on everything you're not looking at: 15 seconds after your last click, or once another window is in front, the page on screen gives its memory back too.
 
 how: hidden tabs freeze, then unload, and come back when you click them. a tab that gets heavy goes sooner. a tab that is playing or in a call is left alone.
 
-one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). run it yourself. brave does a lot more than lumen does, so this is what each costs, not which is better.
+one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). on 0.8.0 i checked the wikipedia tab again: 50 MB once you look away, 171 to 218 while you read, brave 210 to 222. run it yourself. brave does a lot more than lumen does, so this is what each costs, not which is better.
 
 ## what's in it
 
