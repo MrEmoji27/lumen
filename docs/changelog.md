@@ -23,6 +23,8 @@ a batch of features bumps the middle one, a fix the last.
 - **`browser_status` shows an agent its own things only.** It used to list every open tab, private
   ones too, and every download, by title and address. Now it follows the same rule as the other
   tools: the agent's own tabs, a tab you lent it, and what it downloaded itself.
+- **Quitting does not crash.** After you had watched an agent work, Lumen could crash as it closed.
+  Your session was already saved by then, but Windows wrote it down as a crash.
 - **"Blocked today" counts.** The number on the start page was always 0 unless the dashboard was
   open.
 - **Agents hear what went wrong.** A ref that is gone answers in 0.3 s, not 5. A failed load says

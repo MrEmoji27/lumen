@@ -1,6 +1,7 @@
 //! Watching an agent's tab.
 
 use std::cell::{Cell, RefCell};
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -52,7 +53,8 @@ struct Kit {
 }
 
 thread_local! {
-    static KIT: RefCell<Option<Rc<Kit>>> = const { RefCell::new(None) };
+    // Never dropped: thread-locals go inside ExitProcess, and DXGI raises 0x87A when released there.
+    static KIT: RefCell<Option<ManuallyDrop<Rc<Kit>>>> = const { RefCell::new(None) };
     static CURSOR: RefCell<Option<Rc<RefCell<Cursor>>>> = const { RefCell::new(None) };
     static PILL: RefCell<Option<Rc<RefCell<Pill>>>> = const { RefCell::new(None) };
 }
@@ -74,11 +76,11 @@ fn kit() -> Option<Rc<Kit>> {
                 let dc = d2d.CreateDCRenderTarget(&props).ok()?;
                 dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
                 let rt: ID2D1RenderTarget = dc.cast().ok()?;
-                Some(Rc::new(Kit { d2d, dw, rt, dc: Some(dc) }))
+                Some(ManuallyDrop::new(Rc::new(Kit { d2d, dw, rt, dc: Some(dc) })))
             };
             *k.borrow_mut() = made;
         }
-        k.borrow().clone()
+        k.borrow().as_deref().cloned()
     })
 }
 
@@ -697,7 +699,7 @@ mod tests {
             let rt = d2d.CreateWicBitmapRenderTarget(&bmp, &props).unwrap();
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let kit = Kit { d2d, dw, rt: rt.clone(), dc: None };
-            KIT.with(|x| *x.borrow_mut() = Some(Rc::new(Kit { d2d: kit.d2d.clone(), dw: kit.dw.clone(), rt: rt.clone(), dc: None })));
+            KIT.with(|x| *x.borrow_mut() = Some(ManuallyDrop::new(Rc::new(Kit { d2d: kit.d2d.clone(), dw: kit.dw.clone(), rt: rt.clone(), dc: None }))));
             rt.BeginDraw();
             let half = w as f32 / k / 2.0;
             let full_h = h as f32 / k;
@@ -768,5 +770,24 @@ mod tests {
             enc.Commit().unwrap();
             eprintln!("wrote {}", path.display());
         }
+    }
+
+    #[test]
+    #[ignore = "run by quitting_after_drawing_is_clean, in a process of its own"]
+    fn draw_then_quit() {
+        present(HWND::default(), 0, 0, 200, 80, 1.0, |k| {
+            text(k, "agent", 10.0, 10.0, 150.0, 30.0, 13.0, 600, rgba(1.0, 1.0, 1.0, 1.0), false);
+        });
+        assert!(KIT.with(|k| k.borrow().is_some()), "nothing was drawn");
+        std::process::exit(42);
+    }
+
+    #[test]
+    fn quitting_after_drawing_is_clean() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "watch::tests::draw_then_quit", "--ignored"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(42), "{}", String::from_utf8_lossy(&out.stdout));
     }
 }
