@@ -52,12 +52,16 @@ pub struct Ask {
     pub target: String,
     pub sign_in: bool,
     pub popup_rule: bool,
+    /// Opened with no address: the page sends it somewhere afterwards.
+    pub empty: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
     Deny,
+    /// Open, but where it goes first decides if it stays.
+    Trial,
 }
 
 pub fn decide(ask: &Ask, block: bool, trusted: &[String]) -> Verdict {
@@ -79,7 +83,19 @@ pub fn decide(ask: &Ask, block: bool, trusted: &[String]) -> Verdict {
     if same_site(&ask.opener, &ask.target) {
         return Verdict::Allow;
     }
+    if ask.empty {
+        return Verdict::Trial;
+    }
     Verdict::Deny
+}
+
+pub fn empty(url: &str) -> bool {
+    url.is_empty() || url.eq_ignore_ascii_case("about:blank")
+}
+
+/// The first page of a window that opened empty: the rules a window with an address had to pass.
+pub fn passes_trial(opener: &str, to: &str) -> bool {
+    !crate::blocker::popup_rule(to) && (sign_in(to) || same_site(opener, &crate::privacy_stats::host(to)))
 }
 
 const SIGN_IN: &[(&str, &str)] = &[
@@ -108,6 +124,16 @@ const SIGN_IN: &[(&str, &str)] = &[
     ("api.login.yahoo.com", "/oauth2/"),
 ];
 
+const SERVICES: &[(&str, &str)] = &[
+    (".auth0.com", "/authorize"),
+    (".okta.com", "/oauth2/"),
+    (".oktapreview.com", "/oauth2/"),
+    (".b2clogin.com", "/"),
+    (".ciamlogin.com", "/"),
+    (".amazoncognito.com", "/oauth2/"),
+    (".amazoncognito.com", "/login"),
+];
+
 pub fn sign_in(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
@@ -115,6 +141,10 @@ pub fn sign_in(url: &str) -> bool {
     // Firebase keeps /__/ for itself: a site hosted there cannot put its own page under it.
     if host.ends_with(".firebaseapp.com") {
         return path.starts_with("/__/auth/");
+    }
+    // Login services: each customer has a name there, and only these paths are the service's own.
+    if SERVICES.iter().any(|(h, p)| host.ends_with(h) && path.starts_with(p)) {
+        return true;
     }
     // Facebook puts a version in front: /v21.0/dialog/oauth
     let path = match path.strip_prefix("/v").and_then(|p| p.split_once('/')) {
@@ -148,6 +178,8 @@ pub struct Page {
     pub at: Option<Instant>,
     pub keyed: Option<Instant>,
     pub opened: Option<(String, Instant)>,
+    /// This page is a window on trial: the tab and the site that opened it.
+    pub trial: Option<(u64, String)>,
 }
 
 pub fn clicked_magnet(page: &Page, url: &str) -> bool {
@@ -242,7 +274,7 @@ mod tests {
     use super::*;
 
     fn ask(opener: &str, target: &str) -> Ask {
-        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), sign_in: false, popup_rule: false }
+        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), sign_in: false, popup_rule: false, empty: false }
     }
 
     fn trusted() -> Vec<String> {
@@ -302,6 +334,21 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_window_is_judged_by_where_it_goes() {
+        let mut a = ask("news.example", "");
+        a.empty = true;
+        assert_eq!(decide(&a, true, &[]), Verdict::Trial);
+        assert_eq!(decide(&a, true, &["news.example".into()]), Verdict::Allow);
+        a.gesture = false;
+        assert_eq!(decide(&a, true, &[]), Verdict::Deny);
+        assert!(empty("") && empty("about:blank") && !empty("https://ads.example/"));
+        assert!(passes_trial("news.example", "https://accounts.google.com/o/oauth2/auth"));
+        assert!(passes_trial("news.example", "https://login.news.example/start"));
+        assert!(!passes_trial("news.example", "https://ads.example.net/win"));
+        assert!(!passes_trial("", "https://ads.example.net/win"));
+    }
+
+    #[test]
     fn sign_in_pages_are_known_by_host_and_path() {
         for u in [
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=x",
@@ -314,6 +361,10 @@ mod tests {
             "https://www.facebook.com/v21.0/dialog/oauth?client_id=x",
             "https://www.facebook.com/dialog/oauth?client_id=x",
             "https://my-app.firebaseapp.com/__/auth/handler?apiKey=x",
+            "https://shop.eu.auth0.com/authorize?client_id=x",
+            "https://acme.okta.com/oauth2/default/v1/authorize",
+            "https://acme.b2clogin.com/acme.onmicrosoft.com/oauth2/v2.0/authorize",
+            "https://acme.auth.us-east-1.amazoncognito.com/oauth2/authorize",
         ] {
             assert!(sign_in(u), "{u}");
         }
@@ -338,6 +389,10 @@ mod tests {
             "https://ads.firebaseapp.com/",
             "https://ads.firebaseapp.com/x/__/auth/",
             "https://firebaseapp.com.evil.test/__/auth/handler",
+            "https://auth0.com/authorize",
+            "https://evilauth0.com/authorize",
+            "https://ads.auth0.com/promo",
+            "https://x.auth0.com.evil.test/authorize",
         ] {
             assert!(!sign_in(u), "{u}");
         }
@@ -375,7 +430,7 @@ mod tests {
 
     #[test]
     fn the_link_must_go_where_the_window_went() {
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now()), keyed: None, opened: None };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now()), keyed: None, opened: None, trial: None };
         assert!(link_click(&page, "other.example.org"));
         assert!(!link_click(&page, "ads.example.net"));
     }
@@ -389,6 +444,7 @@ mod tests {
             at: Some(now),
             keyed: None,
             opened: Some(("https://other.example.org/ad".into(), now + Duration::from_millis(1))),
+            trial: None,
         };
         assert!(!link_click(&page, "other.example.org"));
     }
@@ -396,13 +452,13 @@ mod tests {
     #[test]
     fn a_script_that_opened_something_else_leaves_the_link_alone() {
         let now = Instant::now();
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(now), keyed: None, opened: Some((String::new(), now + Duration::from_millis(1))) };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(now), keyed: None, opened: Some((String::new(), now + Duration::from_millis(1))), trial: None };
         assert!(link_click(&page, "other.example.org"));
     }
 
     #[test]
     fn an_old_click_is_not_the_one_that_asked() {
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, trial: None };
         assert!(!link_click(&page, "other.example.org"));
     }
 
@@ -484,16 +540,16 @@ mod tests {
     #[test]
     fn a_magnet_is_the_persons_only_when_they_clicked_it() {
         let m = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
-        let page = Page { link: false, url: m.into(), at: Some(Instant::now()), keyed: None, opened: None };
+        let page = Page { link: false, url: m.into(), at: Some(Instant::now()), keyed: None, opened: None, trial: None };
         assert!(clicked_magnet(&page, m));
         assert!(!clicked_magnet(&page, "magnet:?xt=urn:btih:0000"));
-        let old = Page { link: false, url: m.into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None };
+        let old = Page { link: false, url: m.into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, trial: None };
         assert!(!clicked_magnet(&old, m));
         assert!(!clicked_magnet(&Page::default(), m));
     }
 
     fn person(url: &str, ago: Duration) -> Page {
-        Page { link: false, url: url.into(), at: Some(Instant::now() - ago), keyed: None, opened: None }
+        Page { link: false, url: url.into(), at: Some(Instant::now() - ago), keyed: None, opened: None, trial: None }
     }
 
     #[test]

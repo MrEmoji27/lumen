@@ -732,6 +732,8 @@ struct App {
     dl_meta: HashMap<u64, (String, Vec<String>, Option<String>)>,
     parked: Vec<(u64, WebView)>,
     cut_off: HashMap<u64, Instant>,
+    /// Windows on trial, which nobody sees yet, and the tab that opened each.
+    on_trial: HashMap<u64, u64>,
     test_magnet: bool,
     test_pending: bool,
     test_dl: Option<(String, Instant)>,
@@ -1193,6 +1195,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         dl_meta: HashMap::new(),
         parked: Vec::new(),
         cut_off: HashMap::new(),
+        on_trial: HashMap::new(),
         test_magnet: false,
         test_pending: false,
         test_dl: None,
@@ -1800,6 +1803,8 @@ const ERR_ABORTED: i32 = 9;
 /// A link to a file ends its page load as "aborted", and only then says it is a download. An
 /// answer with nothing to show (204) does the same, and leaves the page as it was.
 const CUT_OFF_WAIT: Duration = Duration::from_millis(800);
+/// A window that opened empty is out of sight until its first page passes. This long, then it goes.
+const TRIAL_WAIT: Duration = Duration::from_secs(10);
 
 fn typed_verdict(started: bool, ok: bool, err: i32) -> TypedVerdict {
     if !started || (!ok && err == ERR_CANCELED) {
@@ -4600,6 +4605,11 @@ impl App {
                 }
             }
             Ev::NavStart(id, url) => {
+                if popup::web_page(&url)
+                    && let Some(parent) = self.on_trial.remove(&id)
+                {
+                    self.show_popup(id, parent);
+                }
                 self.cut_off.remove(&id);
                 if self.block_notes.remove(&id).is_some() {
                     self.push();
@@ -4837,6 +4847,7 @@ impl App {
                     self.set_fullscreen();
                 }
             }
+            Ev::CloseMe(id) if self.on_trial.remove(&id).is_some() => self.drop_popup(id),
             Ev::CloseMe(id) => self.close(id),
             Ev::Usage(procs) => self.on_usage(procs),
             Ev::Download(mut d) => {
@@ -5503,44 +5514,79 @@ impl App {
                     self.push();
                 }
             }
-            Ev::Popup(id, parent) => {
-                let agent = self.idx(parent).is_some_and(|i| self.tabs[i].agent);
-                let parent_private = self.idx(parent).is_some_and(|i| self.tabs[i].private);
-                let burn_at = self.idx(parent).and_then(|i| self.tabs[i].burn_at);
-                let private = opens_private(self.settings.private_tabs, parent_private, agent);
-                let (owner, owner_name, profile, downloads, own_env) = self
-                    .idx(parent)
-                    .map(|i| {
-                        let t = &self.tabs[i];
-                        (t.owner.clone(), t.owner_name.clone(), t.profile.clone(), t.downloads.clone(), t.own_env)
-                    })
-                    .unwrap_or_default();
-                let found = {
-                    let mut p = self.ctx.popups.borrow_mut();
-                    p.iter().position(|(pid, _)| *pid == id).map(|k| p.remove(k).1)
-                };
-                if let Some(v) = found {
-                    let mut t = Tab::new(id, String::new());
-                    t.agent = agent;
-                    t.private = private;
-                    t.burn_at = burn_at;
-                    t.owner = owner;
-                    t.owner_name = owner_name;
-                    t.profile = profile;
-                    t.downloads = downloads;
-                    t.own_env = own_env;
-                    t.popup = true;
-                    if agent {
-                        agentkit::watch(&v, id, &self.agent_logs);
-                    }
-                    t.view = Some(v);
-                    t.title = "Loading…".into();
-                    let at = (self.active_idx() + 1).max(self.pinned_count()).min(self.tabs.len());
-                    self.tabs.insert(at, t);
-                    self.limit_tab(at);
-                    self.activate(id);
+            Ev::PopupStray(id, opener, target, site) => {
+                if self.on_trial.remove(&id).is_some() {
+                    self.drop_popup(id);
+                } else {
+                    self.close(id);
                 }
+                self.on_event(Ev::PopupBlocked(opener, target, site));
             }
+            Ev::PopupWaited(id) => {
+                let Some(parent) = self.on_trial.remove(&id) else { return };
+                self.drop_popup(id);
+                let Some(i) = self.idx(parent) else { return };
+                let (site, t) = (host_of(&self.tabs[i].url), &self.tabs[i]);
+                privacy_stats::popup(&site, privacy_stats::Who { tab: parent, private: t.private, agent: t.agent });
+                self.on_event(Ev::PopupBlocked(parent, String::new(), site));
+            }
+            Ev::Popup(id, parent) if self.ctx.clicks.borrow().get(&id).is_some_and(|p| p.trial.is_some()) => {
+                self.on_trial.insert(id, parent);
+                let proxy = self.ctx.proxy.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(TRIAL_WAIT);
+                    let _ = proxy.send_event(Ev::PopupWaited(id));
+                });
+            }
+            Ev::Popup(id, parent) => self.show_popup(id, parent),
+        }
+    }
+
+    fn drop_popup(&mut self, id: u64) {
+        self.ctx.popups.borrow_mut().retain(|(p, _)| *p != id);
+        self.ctx.clicks.borrow_mut().remove(&id);
+    }
+
+    fn show_popup(&mut self, id: u64, parent: u64) {
+        if self.idx(parent).is_none() {
+            self.drop_popup(id);
+            return;
+        }
+        let agent = self.idx(parent).is_some_and(|i| self.tabs[i].agent);
+        let parent_private = self.idx(parent).is_some_and(|i| self.tabs[i].private);
+        let burn_at = self.idx(parent).and_then(|i| self.tabs[i].burn_at);
+        let private = opens_private(self.settings.private_tabs, parent_private, agent);
+        let (owner, owner_name, profile, downloads, own_env) = self
+            .idx(parent)
+            .map(|i| {
+                let t = &self.tabs[i];
+                (t.owner.clone(), t.owner_name.clone(), t.profile.clone(), t.downloads.clone(), t.own_env)
+            })
+            .unwrap_or_default();
+        let found = {
+            let mut p = self.ctx.popups.borrow_mut();
+            p.iter().position(|(pid, _)| *pid == id).map(|k| p.remove(k).1)
+        };
+        if let Some(v) = found {
+            let mut t = Tab::new(id, String::new());
+            t.agent = agent;
+            t.private = private;
+            t.burn_at = burn_at;
+            t.owner = owner;
+            t.owner_name = owner_name;
+            t.profile = profile;
+            t.downloads = downloads;
+            t.own_env = own_env;
+            t.popup = true;
+            if agent {
+                agentkit::watch(&v, id, &self.agent_logs);
+            }
+            t.view = Some(v);
+            t.title = "Loading…".into();
+            let at = (self.active_idx() + 1).max(self.pinned_count()).min(self.tabs.len());
+            self.tabs.insert(at, t);
+            self.limit_tab(at);
+            self.activate(id);
         }
     }
 

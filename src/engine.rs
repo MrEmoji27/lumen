@@ -96,6 +96,9 @@ pub enum Ev {
     CloseMe(u64),
     Popup(u64, u64),
     PopupBlocked(u64, String, String),
+    /// A window on trial went to a place no pop-up may go: its tab, the opener's, where to, from where.
+    PopupStray(u64, u64, String, String),
+    PopupWaited(u64),
     Hello(&'static str, u64, crate::hello::Verdict),
     HelloReady(bool),
     Update(crate::update::News),
@@ -473,12 +476,14 @@ fn build_tab_in(
                 target: target.clone(),
                 sign_in: crate::popup::sign_in(&uri),
                 popup_rule: crate::blocker::popup_rule(&uri),
+                empty: crate::popup::empty(&uri),
             };
             let (block, trusted) = {
                 let p = ctx.popup_policy.borrow();
                 (p.block, p.trusted.clone())
             };
-            if crate::popup::decide(&ask, block, &trusted) == crate::popup::Verdict::Deny {
+            let verdict = crate::popup::decide(&ask, block, &trusted);
+            if verdict == crate::popup::Verdict::Deny {
                 if !site.is_empty() {
                     crate::privacy_stats::popup(&site, who);
                 }
@@ -486,6 +491,9 @@ fn build_tab_in(
                 return NewWindowResponse::Deny;
             }
             let new_id = ctx.alloc_id();
+            if verdict == crate::popup::Verdict::Trial {
+                ctx.clicks.borrow_mut().entry(new_id).or_default().trial = Some((tab, site));
+            }
             let bounds = content_bounds_now(ctx);
             match build_tab_in(ctx, new_id, None, bounds, Some(features.opener.environment.clone()), &popup_profile, private, agent_tab) {
                 Ok(wv) => {
@@ -494,7 +502,10 @@ fn build_tab_in(
                     let _ = ctx.proxy.send_event(Ev::Popup(new_id, id));
                     NewWindowResponse::Create { webview: core }
                 }
-                Err(_) => NewWindowResponse::Deny,
+                Err(_) => {
+                    ctx.clicks.borrow_mut().remove(&new_id);
+                    NewWindowResponse::Deny
+                }
             }
         });
     for js in &user_js {
@@ -917,6 +928,18 @@ fn hook_page(
                 let from = crate::privacy_stats::host(&doc.url);
                 let person = clicks.borrow().get(&id).cloned().unwrap_or_default();
                 let ours = api_nav.borrow_mut().remove(&id).is_some_and(|t| t.elapsed() <= API_NAV);
+                let web = crate::popup::web_page(&u);
+                // Keeps the page out, not the request: a new window's first one is on the wire by now (WebView2 159).
+                if let Some((opener, site)) = person.trial.clone().filter(|_| web)
+                    && !ours
+                    && !crate::popup::asked_nav(&person, &u)
+                    && !crate::popup::passes_trial(&site, &u)
+                {
+                    args.SetCancel(true)?;
+                    crate::privacy_stats::popup(&site, who);
+                    let _ = p.send_event(Ev::PopupStray(id, opener, crate::privacy_stats::host(&u), site));
+                    return Ok(());
+                }
                 let step = crate::popup::Step {
                     gesture: ours || history_nav(&args) || crate::popup::asked_nav(&person, &u),
                     redirected: served.as_bool(),
@@ -949,6 +972,9 @@ fn hook_page(
                 }
                 let _ = p.send_event(Ev::NavStart(id, u.clone()));
                 clicks.borrow_mut().remove(&id);
+                if let Some(trial) = person.trial.filter(|_| !web) {
+                    clicks.borrow_mut().entry(id).or_default().trial = Some(trial);
+                }
                 let clean = clean_url(&u);
                 let listed = rewrite.as_ref().and_then(|f| f(clean.as_deref().unwrap_or(&u), who));
                 if let Some(clean) = listed.or(clean) {
