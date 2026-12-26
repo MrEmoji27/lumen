@@ -785,6 +785,7 @@ const TIMER_SPIN: usize = 1;
 const TIMER_CLOCK: usize = 2;
 const TIMER_ANIM: usize = 3;
 const TIMER_MEM: usize = 5;
+const TIMER_COPIED: usize = 6;
 #[cfg(debug_assertions)]
 const TIMER_SHOT: usize = 4;
 
@@ -5844,7 +5845,7 @@ impl Inner {
     }
 }
 
-pub(crate) fn copy_text(hwnd: HWND, text: &str) {
+pub(crate) fn copy_text(hwnd: HWND, text: &str) -> bool {
     use windows::Win32::{
         Foundation::HANDLE,
         System::{
@@ -5854,9 +5855,10 @@ pub(crate) fn copy_text(hwnd: HWND, text: &str) {
     };
     const CF_UNICODETEXT: u32 = 13;
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut done = false;
     unsafe {
         if OpenClipboard(Some(hwnd)).is_err() {
-            return;
+            return false;
         }
         let _ = EmptyClipboard();
         if let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
@@ -5864,11 +5866,12 @@ pub(crate) fn copy_text(hwnd: HWND, text: &str) {
             if !p.is_null() {
                 std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
                 let _ = GlobalUnlock(h);
-                let _ = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(h.0)));
+                done = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(h.0))).is_ok();
             }
         }
         let _ = CloseClipboard();
     }
+    done
 }
 
 pub(crate) fn read_clipboard(hwnd: HWND) -> String {
@@ -6052,6 +6055,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             }
             WM_TIMER => {
                 if wp.0 == TIMER_SPIN || wp.0 == TIMER_CLOCK || wp.0 == TIMER_ANIM || wp.0 == TIMER_MEM {
+                    i.invalidate();
+                }
+                if wp.0 == TIMER_COPIED {
+                    let _ = KillTimer(Some(hwnd), TIMER_COPIED);
+                    i.page.copied = None;
                     i.invalidate();
                 }
                 if wp.0 == TIMER_CLOCK && i.clock_period == 60_000 {

@@ -119,6 +119,7 @@ pub struct Page {
     sections: Vec<f32>,
     view: R,
     pub(super) flash: Option<(String, std::time::Instant)>,
+    pub(super) copied: Option<bool>,
     pub(super) bm_collapsed: std::collections::HashSet<String>,
     bm_drag: Option<BmDrag>,
     bm_rows: Vec<DropRow>,
@@ -1313,7 +1314,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let hint = if on { "Claude Code, opencode, Codex, Cursor: run lumen-agent.exe mcp. Copy gives the Claude Code line." } else { "Turn the agent on first." };
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Connect an AI agent", hint, if on { 180.0 } else { 0.0 });
             if on {
-                draw_button(i, right, r.y + h / 2.0, "Copy setup command", PageHit::CopyAgent);
+                draw_copy_button(i, right, r.y + h / 2.0, "Copy setup command", PageHit::CopyAgent);
             }
             h
         }
@@ -1444,6 +1445,24 @@ fn draw_button(i: &mut Inner, right: f32, cy: f32, label: &str, hit: PageHit) {
     i.gfx.round_stroke(r, rad, th.line, 1.0);
     i.gfx.text(label, r, f, th.text);
     i.hit(r, h);
+}
+
+// The answer goes on the button itself, at the same width, so nothing moves under the pointer.
+fn draw_copy_button(i: &mut Inner, right: f32, cy: f32, label: &str, hit: PageHit) {
+    let Some(ok) = i.page.copied else { return draw_button(i, right, cy, label, hit) };
+    let th = i.theme;
+    let f = i.look.font(13.0, 600);
+    let w = i.gfx.measure(label, i.look.font(13.0, 450).align(Align::Center)) + 26.0;
+    let r = R::new(right - w, cy - 15.0, w, 30.0);
+    let rad = i.look.round(30.0);
+    i.gfx.round(r, rad, th.hover);
+    i.gfx.round_stroke(r, rad, th.text, 1.0);
+    let (icon, said) = if ok { ("check", "Copied") } else { ("alert", "Not copied") };
+    let tw = i.gfx.measure(said, f);
+    let x = r.x + ((r.w - tw - 20.0) / 2.0).max(8.0);
+    i.gfx.icon(icon, x, cy - 7.0, 14.0, th.text);
+    i.gfx.text(said, R::new(x + 20.0, r.y, r.right() - x - 20.0, r.h), f, th.text);
+    i.hit(r, Hit::Page(hit));
 }
 
 pub(super) fn fmt_bytes(b: i64) -> String {
@@ -3124,7 +3143,13 @@ pub fn click(i: &mut Inner, p: PageHit) {
             super::files::open(i, super::files::FileWhat::Kdbx);
         }
         PageHit::KdbxLock => send(&i.proxy, json!({"t": "kdbxLock"})),
-        PageHit::CopyAgent => super::copy_text(i.hwnd_raw(), &s.agent_cmd),
+        PageHit::CopyAgent => {
+            i.page.copied = Some(super::copy_text(i.hwnd_raw(), &s.agent_cmd));
+            unsafe {
+                windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(i.hwnd), super::TIMER_COPIED, 2_000, None);
+            }
+            i.invalidate();
+        }
         PageHit::Dl(a, id) => send(&i.proxy, json!({"t": "dl", "a": a, "id": id})),
         PageHit::DlClear => send(&i.proxy, json!({"t": "dl", "a": "clear"})),
         PageHit::DlOpenFolder => send(&i.proxy, json!({"t": "dl", "a": "openFolder"})),
@@ -3294,8 +3319,8 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::BugCopy => {
             if let Some(report) = s.bug_report.as_deref() {
                 let text = crate::bugreport::with_story(report, &super::wide_text(i.bug_edit));
-                super::copy_text(i.hwnd, &text);
-                i.page.flash = Some(("Copied. Paste it wherever you report it.".into(), std::time::Instant::now()));
+                let note = if super::copy_text(i.hwnd, &text) { "Copied. Paste it wherever you report it." } else { "Not copied: another app holds the clipboard. Try again." };
+                i.page.flash = Some((note.into(), std::time::Instant::now()));
                 i.invalidate();
             }
         }
