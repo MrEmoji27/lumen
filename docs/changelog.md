@@ -5,11 +5,26 @@ that commit's date: `lumen-agent --version`, the Settings page under its title, 
 door's server info all say it. `+dev` means the build had changes nobody committed.
 
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
-a batch of features bumps the middle one, a fix the last.
+a big batch of features bumps the middle one, everything else the last.
 
-## 0.9.0 — 2026-12-26
+## 0.8.5 — 2026-12-26
 
-Your passwords come with you, Lumen speaks four languages, and it tells you when there is a new Lumen.
+Downloads you can trust. Your passwords come with you, Lumen speaks four languages, and it tells you when there is a new Lumen.
+
+- **A download no longer says the connection was cut.** You clicked a file, and Lumen put its error page over
+  the site. The file came anyway, but who would know. Now the page stays where it is.
+- **Two engines, one download.** aria2 is still first, with up to 16 connections. But the page's own download now
+  waits until aria2 has the first bytes of the same file. If aria2 cannot get it (a one-time link, a form, a login,
+  an antivirus that ate aria2), the page's own goes on from where it was. One folder, one list, one row.
+- **It shows at once.** The row is there when you click, not when aria2 is ready. On a new PC aria2 had to
+  be fetched first, and for up to 20 seconds nothing moved.
+- **Cancel means gone.** The half file goes too. A download goes on when you close its tab. If aria2 is stopped from
+  outside, Lumen starts it again and picks the file up.
+- **Windows checks what aria2 brings.** Files from aria2 did not carry the "from the internet" mark, so Windows
+  never warned about a program it does not know. Now they do, like in any browser.
+- **A slow line no longer ends a download.** aria2 was told to give up under 10 KB/s for each connection. On weak Wi-Fi,
+  with many connections, that is every one of them, and the download died after 11 seconds. Now it goes on.
+- **A failed download says why:** the disk is full, the connection was lost, the site refused it.
 
 - **Bring your passwords.** Settings > Passwords > Import passwords takes the .csv file your old browser
   or password manager writes. Your pages close for a moment and come back. A login you already have stays
