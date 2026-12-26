@@ -125,6 +125,7 @@ pub struct Page {
     pub(super) which: &'static str,
     pub(super) max: f32,
     pub usage: Option<Value>,
+    vals: Value,
     slide: Option<Slide>,
     sliders: Vec<(&'static str, R, Scale)>,
     sections: Vec<f32>,
@@ -395,6 +396,10 @@ fn limit_toggle(key: &str) -> Option<&'static str> {
     }
 }
 
+fn val<'a>(i: &'a Inner, k: &str) -> &'a Value {
+    &i.page.vals[k]
+}
+
 fn get(s: &Settings, k: &str) -> Value {
     serde_json::to_value(s).ok().and_then(|v| v.get(k).cloned()).unwrap_or(Value::Null)
 }
@@ -528,6 +533,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
     if s.panel == "settings" && i.page.themes.is_none() {
         i.page.themes = Some(style::saved_themes());
     }
+    i.page.vals = serde_json::to_value(&s.settings).unwrap_or(Value::Null);
     let first = i.hits.len();
     draw_page(i, st, s);
     if i.page.scroll > i.page.max {
@@ -537,6 +543,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
         draw_page(i, st, s);
     }
     draw_picker(i, st, s);
+    i.page.vals = Value::Null;
 }
 
 fn draw_page(i: &mut Inner, st: R, s: &UiState) {
@@ -721,7 +728,7 @@ fn row_label(i: &Inner, r: R, label: &str, hint: &str, control_w: f32) -> f32 {
         return 54.0;
     }
     i.gfx.text(label, R::new(r.x, r.y + 8.0, avail, 20.0), i.look.font(13.0, 500), th.text);
-    let lines = ((i.gfx.measure(hint, i.look.small) / (avail * 0.94)).ceil() as usize).clamp(1, 3);
+    let lines = i.gfx.lines(hint, i.look.small, avail).min(3);
     if lines == 1 {
         i.gfx.text(hint, R::new(r.x, r.y + 27.0, avail, 18.0), i.look.small, th.faint);
     } else {
@@ -803,9 +810,8 @@ fn font_default_key(key: &str) -> &'static str {
     }
 }
 
-fn role_color(i: &Inner, k: &str, s: &UiState) -> Color {
-    let custom = get(&s.settings, k).as_str().unwrap_or("").to_string();
-    if let Some(c) = Color::from_hex(&custom) {
+fn role_color(i: &Inner, k: &str, custom: &str) -> Color {
+    if let Some(c) = Color::from_hex(custom) {
         return c;
     }
     let th = i.theme;
@@ -852,12 +858,12 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
         ("dim_color", "Dim text"),
     ];
     for (k, label) in ROLES {
-        let custom = get(&s.settings, k).as_str().unwrap_or("").to_string();
+        let custom = val(i, k).as_str().unwrap_or("").to_string();
         let hint = if custom.is_empty() { "The palette's own".to_string() } else { custom.clone() };
         let h = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, 120.0);
         let cy = y + h / 2.0;
         let chip = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
-        let c = role_color(i, k, s);
+        let c = role_color(i, k, &custom);
         let hh = self_hover(i, PageHit::Color(k));
         i.gfx.round(chip, i.look.r_md, c);
         i.gfx.round_stroke(chip, i.look.r_md, if hh { th.accent } else { th.line }, 1.0);
@@ -1176,7 +1182,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         Item::Themes => draw_themes(i, r, s),
         Item::Layout => draw_layout(i, r, s),
         Item::Fonts(k, label, hint) => {
-            let cur = get(&s.settings, k).as_str().unwrap_or("").to_string();
+            let cur = val(i, k).as_str().unwrap_or("").to_string();
             let bw = i.gfx.measure("Choose…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
             let cy = r.y + h / 2.0;
@@ -1187,7 +1193,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             h
         }
         Item::Text(k, label, hint) => {
-            let cur = get(&s.settings, k).as_str().unwrap_or("").to_string();
+            let cur = val(i, k).as_str().unwrap_or("").to_string();
             let bw = i.gfx.measure("Edit…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
             let cy = r.y + h / 2.0;
@@ -1216,14 +1222,14 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Seg(k, label, hint, opts) => {
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, seg_width(i, opts));
-            let cur = get(&s.settings, k).as_str().unwrap_or("").to_string();
+            let cur = val(i, k).as_str().unwrap_or("").to_string();
             draw_seg(i, right, r.y + h / 2.0, k, opts, &cur);
             h
         }
         Item::Pick(k, label, hint, opts) => {
             let f = i.look.font(12.5, 450).align(Align::Center);
-            let cur = get(&s.settings, k).as_str().unwrap_or("").to_string();
-            let mut y = r.y;
+            let cur = val(i, k).as_str().unwrap_or("").to_string();
+            let mut y = r.y + 8.0;
             i.gfx.text(label, R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 20.0;
             if !hint.is_empty() {
@@ -1256,7 +1262,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Toggle(k, label, hint) => {
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 34.0);
-            let on = get(&s.settings, k).as_bool().unwrap_or(false);
+            let on = val(i, k).as_bool().unwrap_or(false);
             draw_toggle(i, right, r.y + h / 2.0, k, on, true);
             h
         }
@@ -1264,11 +1270,11 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let limited = limit_toggle(k).is_some();
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, if limited { 290.0 } else { 240.0 });
             let cy = r.y + h / 2.0;
-            let v = get(&s.settings, k).as_f64().unwrap_or(0.0) as f32;
+            let v = val(i, k).as_f64().unwrap_or(0.0) as f32;
             match limit_toggle(k) {
                 Some(t) => {
                     let enabled = *k != "cpu_limit_pct" || s.cpu_cap;
-                    let on = get(&s.settings, t).as_bool().unwrap_or(false) && enabled;
+                    let on = val(i, t).as_bool().unwrap_or(false) && enabled;
                     draw_toggle(i, right, cy, t, on, enabled);
                     draw_slider(i, right - 50.0, cy, k, *scale, unit, v, !on);
                 }
@@ -2715,9 +2721,9 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
         "%",
     );
     let mark = i.hits.len();
-    i.gfx.clip(R::new(-10.0, -10.0, 1.0, 1.0));
-    let h = draw_item(i, &range, R::new(inner(col).x, -2000.0, inner(col).w, 54.0), s);
-    i.gfx.unclip();
+    i.gfx.measure_only(true);
+    let h = draw_item(i, &range, R::new(inner(col).x, 0.0, inner(col).w, 54.0), s);
+    i.gfx.measure_only(false);
     i.hits.truncate(mark);
     rows_card(i, col, y, 1, h + 10.0);
     draw_item(i, &range, R::new(inner(col).x, y + 5.0, inner(col).w, 54.0), s);
@@ -3087,8 +3093,8 @@ pub fn click(i: &mut Inner, p: PageHit) {
             super::color::open(i, "accent", s.settings.accent.clone(), i.theme.accent, anchor);
         }
         PageHit::Color(k) => {
-            let start = role_color(i, k, &s);
             let was = get(&s.settings, k).as_str().unwrap_or("").to_string();
+            let start = role_color(i, k, &was);
             let anchor = i.hits.iter().find(|(_, h)| *h == Hit::Page(PageHit::Color(k))).map(|(r, _)| *r);
             super::color::open(i, k, was, start, anchor);
         }

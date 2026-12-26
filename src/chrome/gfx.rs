@@ -99,6 +99,8 @@ pub struct Gfx {
     brush: Option<ID2D1SolidColorBrush>,
     round: Option<ID2D1StrokeStyle>,
     formats: RefCell<HashMap<Font, IDWriteTextFormat>>,
+    sizes: RefCell<HashMap<(Font, u32), HashMap<String, f32>>>,
+    quiet: std::cell::Cell<bool>,
     ellipsis: RefCell<HashMap<Font, IDWriteInlineObject>>,
     pub bitmaps: HashMap<u64, ID2D1Bitmap>,
     icon_masks: RefCell<HashMap<(usize, u32, u32), ID2D1Bitmap>>,
@@ -174,6 +176,8 @@ impl Gfx {
                 brush: None,
                 round,
                 formats: RefCell::new(HashMap::new()),
+                sizes: RefCell::new(HashMap::new()),
+                quiet: std::cell::Cell::new(false),
                 ellipsis: RefCell::new(HashMap::new()),
                 bitmaps: HashMap::new(),
                 icon_masks: RefCell::new(HashMap::new()),
@@ -263,21 +267,33 @@ impl Gfx {
 
     #[allow(dead_code)]
     pub fn fill(&self, r: R, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe { self.t().FillRectangle(&r.d2d(), self.b(c)) };
     }
 
     pub fn round(&self, r: R, radius: f32, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius };
         unsafe { self.t().FillRoundedRectangle(&rr, self.b(c)) };
     }
 
     pub fn round_stroke(&self, r: R, radius: f32, c: Color, width: f32) {
+        if self.quiet.get() {
+            return;
+        }
         let half = width / 2.0;
         let rr = D2D1_ROUNDED_RECT { rect: r.inset(half, half).d2d(), radiusX: radius, radiusY: radius };
         unsafe { self.t().DrawRoundedRectangle(&rr, self.b(c), width, None) };
     }
 
     pub fn grad(&self, r: R, radius: f32, stops: &[(f32, Color)], vertical: bool) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe {
             let t = self.t();
             let stops: Vec<D2D1_GRADIENT_STOP> = stops.iter().map(|&(p, c)| D2D1_GRADIENT_STOP { position: p, color: c.d2d() }).collect();
@@ -293,17 +309,26 @@ impl Gfx {
     }
 
     pub fn line(&self, x1: f32, y1: f32, x2: f32, y2: f32, c: Color, w: f32) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe {
             self.t().DrawLine(Vector2 { X: x1, Y: y1 }, Vector2 { X: x2, Y: y2 }, self.b(c), w, self.round.as_ref())
         };
     }
 
     pub fn circle(&self, cx: f32, cy: f32, r: f32, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
         unsafe { self.t().FillEllipse(&e, self.b(c)) };
     }
 
     pub fn bloom(&self, cx: f32, cy: f32, r: f32, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe {
             let t = self.t();
             let stops = [
@@ -325,6 +350,9 @@ impl Gfx {
     }
 
     pub fn ring(&self, cx: f32, cy: f32, rx: f32, ry: f32, c: Color, w: f32) {
+        if self.quiet.get() {
+            return;
+        }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: rx, radiusY: ry };
         unsafe { self.t().DrawEllipse(&e, self.b(c), w, self.round.as_ref()) };
     }
@@ -382,10 +410,16 @@ impl Gfx {
     }
 
     pub fn clip(&self, r: R) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe { self.t().PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_ALIASED) };
     }
 
     pub fn unclip(&self) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe { self.t().PopAxisAlignedClip() };
     }
 
@@ -422,6 +456,7 @@ impl Gfx {
             self.serif_family = serif.into();
             self.mono_family = mono.into();
             self.formats.borrow_mut().clear();
+            self.sizes.borrow_mut().clear();
             self.ellipsis.borrow_mut().clear();
         }
     }
@@ -516,6 +551,9 @@ impl Gfx {
     }
 
     pub fn text(&self, s: &str, r: R, f: Font, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         let Some(fmt) = self.format(f) else { return };
         let w = wide(s);
         unsafe {
@@ -531,6 +569,9 @@ impl Gfx {
     }
 
     pub fn text_wrap(&self, s: &str, r: R, f: Font, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         let Some(fmt) = self.format(f) else { return };
         let w = wide(s);
         unsafe {
@@ -547,6 +588,9 @@ impl Gfx {
     }
 
     pub fn text_tracked(&self, s: &str, r: R, f: Font, c: Color, track: f32) {
+        if self.quiet.get() {
+            return;
+        }
         let Some(fmt) = self.format(f) else { return };
         let w = wide(s);
         unsafe {
@@ -563,14 +607,48 @@ impl Gfx {
         self.measure(s, f) + track * s.chars().count() as f32
     }
 
-    pub fn measure(&self, s: &str, f: Font) -> f32 {
-        let Some(fmt) = self.format(f) else { return 0.0 };
-        let w = wide(s);
-        unsafe {
-            let Ok(layout) = self.dw.CreateTextLayout(&w, &fmt, 10_000.0, 1_000.0) else { return 0.0 };
-            let mut m = DWRITE_TEXT_METRICS::default();
-            if layout.GetMetrics(&mut m).is_ok() { m.widthIncludingTrailingWhitespace } else { 0.0 }
+    pub fn measure_only(&self, on: bool) {
+        self.quiet.set(on);
+    }
+
+    fn sized(&self, s: &str, f: Font, w: u32, find: impl FnOnce() -> Option<f32>) -> f32 {
+        if let Some(v) = self.sizes.borrow().get(&(f, w)).and_then(|m| m.get(s)) {
+            return *v;
         }
+        let Some(v) = find() else { return 0.0 };
+        let mut all = self.sizes.borrow_mut();
+        if all.values().map(|m| m.len()).sum::<usize>() >= SIZE_CACHE_MAX {
+            all.clear();
+        }
+        all.entry((f, w)).or_default().insert(s.to_string(), v);
+        v
+    }
+
+    pub fn measure(&self, s: &str, f: Font) -> f32 {
+        self.sized(s, f, 0, || {
+            let fmt = self.format(f)?;
+            unsafe {
+                let layout = self.dw.CreateTextLayout(&wide(s), &fmt, 10_000.0, 1_000.0).ok()?;
+                let mut m = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut m).ok()?;
+                Some(m.widthIncludingTrailingWhitespace)
+            }
+        })
+    }
+
+    pub fn lines(&self, s: &str, f: Font, w: f32) -> usize {
+        let w = w.max(1.0) as u32;
+        let n = self.sized(s, f, w, || {
+            let fmt = self.format(f)?;
+            unsafe {
+                let layout = self.dw.CreateTextLayout(&wide(s), &fmt, w as f32, 1_000.0).ok()?;
+                layout.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP).ok()?;
+                let mut m = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut m).ok()?;
+                Some(m.lineCount as f32)
+            }
+        });
+        (n as usize).max(1)
     }
 
     pub fn bitmap(&mut self, key: u64, png: &[u8]) -> Option<ID2D1Bitmap> {
@@ -594,6 +672,9 @@ impl Gfx {
     }
 
     pub fn draw_bitmap(&self, b: &ID2D1Bitmap, r: R, opacity: f32) {
+        if self.quiet.get() {
+            return;
+        }
         unsafe {
             self.t().DrawBitmap(b, Some(&r.d2d()), opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None)
         };
@@ -631,6 +712,9 @@ impl Gfx {
     }
 
     pub fn icon(&self, name: &str, x: f32, y: f32, s: f32, c: Color) {
+        if self.quiet.get() {
+            return;
+        }
         if self.lucide(name, x, y, s, c) {
             return;
         }
@@ -826,6 +910,7 @@ impl Gfx {
 }
 
 const ICON_CACHE_MAX: usize = 128;
+const SIZE_CACHE_MAX: usize = 600;
 
 const SYSTEM_UI: &str = "Segoe UI Variable Text";
 const SERIF_FALLBACK: &str = "Georgia";
