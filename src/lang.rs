@@ -145,6 +145,24 @@ mod tests {
     }
 
     #[test]
+    fn a_heading_with_a_count_is_translated() {
+        let w = Words::load(1);
+        let mut seen = 0;
+        for line in [include_str!("chrome/pages.rs"), include_str!("chrome/report.rs")].iter().flat_map(|f| f.lines()) {
+            let Some((_, call)) = line.split_once("= group_label(") else { continue };
+            let Some(text) = call.split('"').nth(1) else { continue };
+            if !call.ends_with(", 0);") {
+                assert!(w.find(&format!("{text}  12")).is_some(), "{text}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 5);
+        for group in ["Active", "Seeding", "Done", "Failed"] {
+            assert!(w.find(&format!("{group}  3")).is_some(), "{group}");
+        }
+    }
+
+    #[test]
     fn a_lost_letter_is_not_split() {
         assert_eq!(Words::load(2).find("é asks").as_deref(), Some("é pergunta"));
     }

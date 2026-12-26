@@ -28,6 +28,10 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
   address and cookies, until they were done. Now a private tab downloads by itself, without aria2. Only a torrent
   you open from a private tab still goes through aria2, and is off its list when Lumen closes.
 - **A button that answers nothing no longer brings up an error page.** Some sites do that for "log out" or "save".
+- **A download from last time is in the list.** Close Lumen half way, open it, and aria2 went on without a word: no row, no
+  Pause, no Cancel. Now the row is back.
+- **Close Lumen and open it again at once: it opens.** With aria2 running, Lumen needs a few seconds to leave. A start in
+  those seconds did nothing, and the link you clicked was lost. Now it waits its turn.
 - **A failed download says why:** the disk is full, the connection was lost, the site refused it.
 
 - **Bring your passwords.** Settings > Passwords > Import passwords takes the .csv file your old browser

@@ -166,7 +166,7 @@ Archive tabs I have not opened for|Archivar pestañas que no abro desde hace|Arq
 Tabs you have not looked at for this long close themselves into the archive, where the History page can open them again.|Las pestañas sin mirar durante este tiempo se cierran y van al archivo; el Historial puede abrirlas de nuevo.|Abas que você não olha há esse tempo se fecham e vão para o arquivo; o Histórico pode abri-las de novo.|Tab yang tidak dilihat selama ini menutup sendiri ke arsip; halaman Riwayat bisa membukanya lagi.
 Freeze hidden tabs after|Congelar pestañas ocultas tras|Congelar abas ocultas após|Bekukan tab tersembunyi setelah
 Frozen tabs stop running and wake instantly.|Las pestañas congeladas se detienen y despiertan al instante.|Abas congeladas param e acordam na hora.|Tab beku berhenti berjalan dan bangun seketika.
-Unload hidden tabs after|Descargar de memoria las pestañas ocultas tras|Descarregar abas ocultas após|Lepas tab tersembunyi setelah
+Unload hidden tabs after|Liberar las pestañas ocultas tras|Descarregar abas ocultas após|Lepas tab tersembunyi setelah
 Unloaded tabs free all memory and reload when opened. A tab over 500 MB goes after 5 minutes, unless this is Never.|Liberan toda la memoria y se recargan al abrirlas. Una pestaña de más de 500 MB se va a los 5 minutos, salvo en Nunca.|Liberam toda a memória e recarregam ao abrir. Uma aba com mais de 500 MB sai após 5 minutos, a menos que esteja em Nunca.|Membebaskan semua memori dan dimuat ulang saat dibuka. Tab di atas 500 MB dilepas setelah 5 menit, kecuali diatur Tidak pernah.
 Video buffer|Búfer de video|Buffer de vídeo|Penyangga video
 How much of a playing video each page may keep in memory. Smaller saves memory on long or high-quality video; skipping back past it loads again. Default is Chromium's own, 150 MB. Applies after restart.|Cuánto video puede guardar en memoria cada página. Menos ahorra memoria en videos largos o de alta calidad; retroceder más allá vuelve a cargar. Lo normal es 150 MB, de Chromium. Tras reiniciar.|Quanto do vídeo cada página pode manter na memória. Menos economiza em vídeos longos ou de alta qualidade; voltar além disso carrega de novo. O padrão do Chromium é 150 MB. Vale após reiniciar.|Berapa banyak video yang boleh disimpan tiap halaman di memori. Lebih kecil lebih hemat untuk video panjang atau berkualitas tinggi; mundur melewatinya memuat ulang. Bawaan Chromium 150 MB. Berlaku setelah dimulai ulang.
@@ -313,7 +313,7 @@ Blocked|Bloqueado|Bloqueado|Diblokir
 Allow|Permitir|Permitir|Izinkan
 Block|Bloquear|Bloquear|Blokir
 Ask|Preguntar|Perguntar|Tanya
-Over the limit, the hidden tab looked at longest ago unloads.|Al pasar el límite, se descarga la pestaña oculta que hace más que no miras.|Acima do limite, sai a aba oculta que você não vê há mais tempo.|Bila melewati batas, tab tersembunyi yang paling lama tidak dilihat dilepas.
+Over the limit, the hidden tab looked at longest ago unloads.|Al pasar el límite, se libera la pestaña oculta que hace más que no miras.|Acima do limite, sai a aba oculta que você não vê há mais tempo.|Bila melewati batas, tab tersembunyi yang paling lama tidak dilihat dilepas.
 Hard cap for the whole browser, share of all cores.|Tope para todo el navegador, parte de todos los núcleos.|Teto para o navegador inteiro, parte de todos os núcleos.|Batas keras untuk seluruh peramban, bagian dari semua inti.
 Network limit|Límite de red|Limite de rede|Batas jaringan
 Bandwidth cap for each tab. Downloads are not capped.|Tope de red por pestaña. Las descargas no se limitan.|Teto de rede por aba. Downloads não são limitados.|Batas jaringan tiap tab. Unduhan tidak dibatasi.
@@ -403,14 +403,14 @@ Tab|Pestaña|Aba|Tab
 Tabs|Pestañas|Abas|Tab
 Memory|Memoria|Memória|Memori
 Network|Red|Rede|Jaringan
-Unloaded|Descargada|Descarregada|Dilepas
+Unloaded|Liberada|Descarregada|Dilepas
 Frozen|Congelada|Congelada|Beku
 Crashed|Se bloqueó|Travou|Rusak
 Locked tab|Pestaña bloqueada|Aba bloqueada|Tab terkunci
 Start|Inicio|Início|Mulai
 Browser core|Núcleo del navegador|Núcleo do navegador|Inti peramban
 Helpers|Auxiliares|Auxiliares|Pembantu
-Unload|Descargar|Descarregar|Lepas
+Unload|Liberar|Descarregar|Lepas
 Total|Total|Total|Total
 Limits|Límites|Limites|Batas
 Name|Nombre|Nome|Nama
@@ -512,11 +512,11 @@ Remove the lock|Quitar el bloqueo|Remover o bloqueio|Lepas kunci
 Lock this tab|Bloquear esta pestaña|Bloquear esta aba|Kunci tab ini
 Stop letting agents use this tab|No dejar que los agentes usen esta pestaña|Não deixar mais agentes usarem esta aba|Jangan izinkan agen memakai tab ini
 Let agents use this tab|Dejar que los agentes usen esta pestaña|Deixar agentes usarem esta aba|Izinkan agen memakai tab ini
-Unload now|Descargar ahora|Descarregar agora|Lepas sekarang
+Unload now|Liberar ahora|Descarregar agora|Lepas sekarang
 Keep this tab open|Mantener abierta esta pestaña|Manter esta aba aberta|Biarkan tab ini terbuka
 Close by itself in {n} min|Cerrar sola en {} min|Fechar sozinha em {} min|Tutup sendiri dalam {} mnt
 Close other tabs|Cerrar las otras pestañas|Fechar as outras abas|Tutup tab lain
-Unload, keep the pin|Descargar, conservar fijada|Descarregar, manter fixada|Lepas, tetap disematkan
+Unload, keep the pin|Liberar, conservar fijada|Descarregar, manter fixada|Lepas, tetap disematkan
 Close|Cerrar|Fechar|Tutup
 Rename|Cambiar nombre|Renomear|Ganti nama
 Rename…|Cambiar nombre…|Renomear…|Ganti nama…
@@ -597,7 +597,7 @@ Recent|Recientes|Recentes|Terbaru
 Free memory|Liberar memoria|Liberar memória|Bebaskan memori
 Open Control|Abrir Control|Abrir Controle|Buka Kontrol
 Agents|Agentes|Agentes|Agen
-{n} live · {n} asleep · {n} unloaded|{} vivas · {} dormidas · {} descargadas|{} ativas · {} dormindo · {} descarregadas|{} hidup · {} tidur · {} dilepas
+{n} live · {n} asleep · {n} unloaded|{} vivas · {} dormidas · {} liberadas|{} ativas · {} dormindo · {} descarregadas|{} hidup · {} tidur · {} dilepas
 nothing running|nada en marcha|nada em andamento|tidak ada yang berjalan
 {n} tab|{} pestaña|{} aba|{} tab
 {n} tabs|{} pestañas|{} abas|{} tab
@@ -699,14 +699,14 @@ Something went wrong between this PC and the site.|Algo falló entre este PC y e
 {n} sites with answers|{} sitios con respuesta|{} sites com resposta|{} situs dengan jawaban
 {n} at their own zoom|{} con su propio zoom|{} com zoom próprio|{} dengan zoom sendiri
 A blocked request is one your PC never downloaded and the page never waited for.|Una petición bloqueada es algo que tu PC nunca descargó y la página nunca esperó.|Um pedido bloqueado é algo que seu PC nunca baixou e a página nunca esperou.|Permintaan yang diblokir tidak pernah diunduh PC-mu dan tidak pernah ditunggu halaman.
-Active {n}|Activas {}|Ativos {}|Aktif {}
-Seeding {n}|Compartiendo {}|Semeando {}|Berbagi {}
-Done {n}|Listas {}|Prontos {}|Selesai {}
-Failed {n}|Fallidas {}|Com falha {}|Gagal {}
-Answers remembered {n}|Respuestas guardadas {}|Respostas guardadas {}|Jawaban tersimpan {}
-Blocked most often {n}|Lo más bloqueado {}|Mais bloqueados {}|Paling sering diblokir {}
-Sites {n}|Sitios {}|Sites {}|Situs {}
-Zoom by site {n}|Zoom por sitio {}|Zoom por site {}|Zoom per situs {}
+Active  {n}|Activas  {}|Ativos  {}|Aktif  {}
+Seeding  {n}|Compartiendo  {}|Semeando  {}|Berbagi  {}
+Done  {n}|Listas  {}|Prontos  {}|Selesai  {}
+Failed  {n}|Fallidas  {}|Com falha  {}|Gagal  {}
+Answers remembered  {n}|Respuestas guardadas  {}|Respostas guardadas  {}|Jawaban tersimpan  {}
+Blocked most often  {n}|Lo más bloqueado  {}|Mais bloqueados  {}|Paling sering diblokir  {}
+Sites  {n}|Sitios  {}|Sites  {}|Situs  {}
+Zoom by site  {n}|Zoom por sitio  {}|Zoom por site  {}|Zoom per situs  {}
 BLOCKED TODAY|BLOQUEADO HOY|BLOQUEADO HOJE|DIBLOKIR HARI INI
 DOWNLOADS|DESCARGAS|DOWNLOADS|UNDUHAN
 MEMORY|MEMORIA|MEMÓRIA|MEMORI
@@ -783,3 +783,9 @@ the site refused it|el sitio lo rechazó|o site recusou|situs menolaknya
 cancelled|cancelado|cancelado|dibatalkan
 starting|empezando|começando|memulai
 Wait until the downloads are done, then import again.|Espera a que terminen las descargas y vuelve a importar.|Espere os downloads terminarem e importe de novo.|Tunggu sampai unduhan selesai, lalu impor lagi.
+Secret  {n}|Secreto  {}|Secreto  {}|Rahasia  {}
+May stay on plain http  {n}|Pueden seguir en http  {}|Podem ficar em http  {}|Boleh tetap di http  {}
+Ads allowed on  {n}|Anuncios permitidos en  {}|Anúncios permitidos em  {}|Iklan diizinkan di  {}
+Archived  {n}|Archivadas  {}|Arquivadas  {}|Diarsipkan  {}
+1 bookmark. Ctrl+Shift+O opens this page.|1 marcador. Ctrl+Shift+O abre esta página.|1 favorito. Ctrl+Shift+O abre esta página.|1 markah. Ctrl+Shift+O membuka halaman ini.
+{n} bookmarks. Ctrl+Shift+O opens this page.|{} marcadores. Ctrl+Shift+O abre esta página.|{} favoritos. Ctrl+Shift+O abre esta página.|{} markah. Ctrl+Shift+O membuka halaman ini.
