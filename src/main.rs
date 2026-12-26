@@ -698,6 +698,8 @@ struct App {
     aria: std::sync::Arc<aria::Aria>,
     aria_ids: HashMap<String, u64>,
     aria_adopted: bool,
+    /// aria2 has work from last time and has not answered yet.
+    aria_left: bool,
     aria_poll: std::sync::Arc<aria::Poll>,
     upnp: upnp::Upnp,
     recall: recall::Recall,
@@ -1134,6 +1136,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria: aria::Aria::idle(&store::data_dir(), &store::download_dir(), keep_seeding, dl_limit, bt_port),
         aria_ids: HashMap::new(),
         aria_adopted: false,
+        aria_left: false,
         aria_poll: aria::Poll::new(),
         upnp,
         recall: recall::Recall::start(&store::data_dir()),
@@ -1193,7 +1196,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         });
     }
     if aria::Aria::has_session(&store::data_dir()) {
+        app.aria_left = true;
         app.aria.wake();
+        app.aria_poll.store(true);
     }
     app.ctx.aria_on.set(app.settings.accelerate_downloads);
     {
@@ -5153,7 +5158,10 @@ impl App {
                         }
                     }
                 }
-                let mut busy = busy_pending;
+                let mut busy = busy_pending || self.aria_left;
+                if self.aria_adopted || self.aria.ready() || self.aria.failed() {
+                    self.aria_left = false;
+                }
                 let mut torrent_active = false;
                 for j in jobs {
                     let Some(&id) = self.aria_ids.get(&j.gid) else { continue };
