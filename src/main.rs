@@ -761,18 +761,42 @@ fn agent_idle() -> Duration {
 
 static HEADLESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn claim_instance(opens: &[launch::Open]) -> Option<windows::Win32::Foundation::HANDLE> {
-    use windows::Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
-        System::Threading::{CreateEventW, SetEvent},
-        UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
-    };
+/// One Lumen for each data folder: "" is the one that runs, "-closing" says it is on its way out.
+fn instance_name(end: &str) -> windows::core::HSTRING {
     let dir = store::data_dir().to_string_lossy().to_lowercase();
     let h = dir.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-    let name = windows::core::HSTRING::from(format!("Local\\Lumen-{h:016x}"));
+    windows::core::HSTRING::from(format!("Local\\Lumen-{h:016x}{end}"))
+}
+
+/// aria2 takes 3 s to stop, and Lumen has no window by then. A start in that time waits for the end.
+fn mark_closing() {
+    use windows::Win32::System::Threading::CreateEventW;
+    let _ = unsafe { CreateEventW(None, false, false, &instance_name("-closing")) };
+}
+
+fn claim_instance(opens: &[launch::Open]) -> Option<windows::Win32::Foundation::HANDLE> {
+    use windows::Win32::{
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError},
+        System::Threading::{CreateEventW, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE, SetEvent},
+        UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
+    };
+    let (name, closing) = (instance_name(""), instance_name("-closing"));
+    let until = Instant::now() + Duration::from_secs(15);
     unsafe {
-        let ev = CreateEventW(None, false, false, &name).ok()?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        loop {
+            let ev = CreateEventW(None, false, false, &name).ok()?;
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return Some(ev);
+            }
+            match OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, &closing) {
+                Ok(mark) if Instant::now() < until => {
+                    let _ = CloseHandle(mark);
+                    let _ = CloseHandle(ev);
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
+                _ => {}
+            }
             let sent = !opens.is_empty() && launch::forward(opens, !headless());
             if !headless() || sent {
                 if !headless() {
@@ -782,7 +806,6 @@ fn claim_instance(opens: &[launch::Open]) -> Option<windows::Win32::Foundation::
             }
             return None;
         }
-        Some(ev)
     }
 }
 
@@ -1447,6 +1470,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             _ => {}
         }
         if app.exit {
+            mark_closing();
             hide_window(&app.ctx.window);
             app.chrome.set_visible(false);
             if let Some(w) = &app.watch {
