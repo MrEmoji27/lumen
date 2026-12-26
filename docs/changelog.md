@@ -24,6 +24,9 @@ Lumen tells you when there is a new Lumen.
 - **"Sign in with Google" opens.** The pop-up blocker took the sign-in window for an ad, on every
   site, until you allowed that site. Now the windows of Google, Apple, Microsoft, GitHub, Discord,
   Facebook and a dozen more open when you click for them. Ad windows stay shut.
+- **A wallpaper costs about half.** A 4K picture was kept whole behind the start page. Now Lumen keeps
+  what your screen can show: 39 MB with one, not 72, on a 1920 x 1080 screen. And each picture you
+  tried stayed in memory until you closed Lumen, 32 MB a time. Now the old one goes.
 
 ## 0.8.2 — 2026-12-26
 

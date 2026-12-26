@@ -680,15 +680,16 @@ impl Gfx {
         };
     }
 
-    pub fn bitmap_scaled(&mut self, key: u64, bytes: &[u8], max_px: u32) -> Option<ID2D1Bitmap> {
+    pub fn bitmap_scaled(&mut self, key: u64, path: &str, scale: impl Fn(f32, f32) -> f32) -> Option<ID2D1Bitmap> {
         if let Some(b) = self.bitmaps.get(&key) {
             return Some(b.clone());
         }
+        let bytes = std::fs::read(path).ok().filter(|b| !b.is_empty())?;
         let wic = self.wic.as_ref()?;
         let t = self.target.as_ref()?;
         unsafe {
             let stream = wic.CreateStream().ok()?;
-            stream.InitializeFromMemory(bytes).ok()?;
+            stream.InitializeFromMemory(&bytes).ok()?;
             let dec = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand).ok()?;
             let frame = dec.GetFrame(0).ok()?;
             let conv = wic.CreateFormatConverter().ok()?;
@@ -696,11 +697,11 @@ impl Gfx {
                 .ok()?;
             let (mut w, mut h) = (0u32, 0u32);
             conv.GetSize(&mut w, &mut h).ok()?;
-            let bmp = if w > max_px || h > max_px {
-                let k = max_px as f32 / w.max(h).max(1) as f32;
+            let k = scale(w as f32, h as f32);
+            let bmp = if k < 1.0 {
                 let scaler = wic.CreateBitmapScaler().ok()?;
                 scaler
-                    .Initialize(&conv, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), WICBitmapInterpolationModeFant)
+                    .Initialize(&conv, ((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1), WICBitmapInterpolationModeFant)
                     .ok()?;
                 t.CreateBitmapFromWicBitmap(&scaler, None).ok()?
             } else {

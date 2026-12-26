@@ -681,7 +681,9 @@ pub(crate) struct Inner {
     closing: Vec<Closing>,
     seen_tabs: std::collections::HashSet<u64>,
     last_ws: usize,
-    wallpaper: Option<(String, Vec<u8>)>,
+    wallpaper: Option<String>,
+    wall_key: Option<u64>,
+    wall_bad: Option<Instant>,
     fonts: Rc<Vec<String>>,
     clock_period: u32,
     site_open: bool,
@@ -1480,6 +1482,8 @@ impl Chrome {
                 seen_tabs: std::collections::HashSet::new(),
                 last_ws: 0,
                 wallpaper: None,
+                wall_key: None,
+                wall_bad: None,
                 fonts,
                 clock_period: 0,
                 site_open: false,
@@ -1957,13 +1961,10 @@ impl Inner {
             self.make_brushes();
         }
         let want_wp = s.settings.ntp_bg == "wallpaper" && !s.settings.wallpaper.is_empty();
-        let held = self.wallpaper.as_ref().map(|(p, _)| p.clone());
-        if !want_wp {
-            self.wallpaper = None;
-        } else if held.as_deref() != Some(s.settings.wallpaper.as_str()) {
-            let path = s.settings.wallpaper.clone();
-            self.gfx.bitmaps.remove(&wallpaper_key(&path));
-            self.wallpaper = std::fs::read(&path).ok().filter(|b| !b.is_empty()).map(|bytes| (path, bytes));
+        let wallpaper = want_wp.then(|| s.settings.wallpaper.clone());
+        if self.wallpaper != wallpaper {
+            self.wallpaper = wallpaper;
+            self.hold_wallpaper(None);
         }
         let before: Vec<UiTab> = self.state.as_ref().map(|o| o.tabs.clone()).unwrap_or_default();
         let now: std::collections::HashSet<u64> = s.tabs.iter().map(|t| t.id).collect();
@@ -4543,26 +4544,38 @@ impl Inner {
         });
     }
 
+    fn hold_wallpaper(&mut self, key: Option<u64>) {
+        if let Some(old) = std::mem::replace(&mut self.wall_key, key) {
+            self.gfx.bitmaps.remove(&old);
+        }
+        self.wall_bad = None;
+    }
+
     fn draw_wallpaper(&mut self, st: R) {
         let lo = self.look.clone();
         if lo.ntp_bg != style::NtpBg::Wallpaper {
             return;
         }
-        let Some((path, _)) = &self.wallpaper else { return };
-        let key = wallpaper_key(path) ^ if lo.wallpaper_blur { 0x9e37 } else { 0 };
-        let max_px = if lo.wallpaper_blur { 72 } else { 4096 };
-        let bmp = match self.wallpaper.as_ref().map(|(_, b)| b) {
-            Some(bytes) => self.gfx.bitmap_scaled(key, bytes, max_px),
-            None => None,
+        let Some(path) = self.wallpaper.clone() else { return };
+        let (blur, screen) = (lo.wallpaper_blur, screen_px(self.hwnd));
+        let key = wallpaper_key(&path, blur, screen);
+        if self.wall_key != Some(key) {
+            self.hold_wallpaper(Some(key));
+        }
+        // A file that will not open is not read again on every frame.
+        if self.wall_bad.is_some_and(|t| t.elapsed().as_secs() < 5) {
+            return;
+        }
+        let Some(b) = self.gfx.bitmap_scaled(key, &path, |w, h| wallpaper_scale(w, h, blur, screen)) else {
+            self.wall_bad = Some(Instant::now());
+            return;
         };
-        if let Some(b) = bmp {
-            let size = unsafe { b.GetSize() };
-            if size.width > 0.0 && size.height > 0.0 {
-                let k = (st.w / size.width).max(st.h / size.height);
-                let (dw, dh) = (size.width * k, size.height * k);
-                let dest = R::new(st.x + (st.w - dw) / 2.0, st.y + (st.h - dh) / 2.0, dw, dh);
-                self.gfx.draw_bitmap(&b, dest, 1.0);
-            }
+        let size = unsafe { b.GetSize() };
+        if size.width > 0.0 && size.height > 0.0 {
+            let k = (st.w / size.width).max(st.h / size.height);
+            let (dw, dh) = (size.width * k, size.height * k);
+            let dest = R::new(st.x + (st.w - dw) / 2.0, st.y + (st.h - dh) / 2.0, dw, dh);
+            self.gfx.draw_bitmap(&b, dest, 1.0);
         }
         if lo.wallpaper_dim > 0 {
             self.gfx.fill(st, theme::Color(0.0, 0.0, 0.0, lo.wallpaper_dim as f32 / 100.0));
@@ -5982,11 +5995,30 @@ fn local_now() -> Now {
     Now { h: t.wHour, m: t.wMinute, s: t.wSecond, dow: t.wDayOfWeek as usize % 7, day: t.wDay, month: t.wMonth, year: t.wYear }
 }
 
-fn wallpaper_key(path: &str) -> u64 {
+fn wallpaper_key(path: &str, blur: bool, screen: (u32, u32)) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut h);
+    (path, blur, screen).hash(&mut h);
     (h.finish() | (1 << 62)) & !(1 << 63)
+}
+
+fn wallpaper_scale(w: f32, h: f32, blur: bool, screen: (u32, u32)) -> f32 {
+    let long = w.max(h).max(1.0);
+    if blur {
+        return (72.0 / long).min(1.0);
+    }
+    (screen.0 as f32 / w.max(1.0)).max(screen.1 as f32 / h.max(1.0)).min(4096.0 / long).min(1.0)
+}
+
+/// The whole screen, not the window: a resize never reads the picture again.
+fn screen_px(hwnd: HWND) -> (u32, u32) {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() {
+        let r = mi.rcMonitor;
+        return ((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32);
+    }
+    (4096, 4096)
 }
 
 fn inner_of(hwnd: HWND) -> Option<&'static RefCell<Inner>> {
@@ -6499,6 +6531,30 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wallpaper_is_kept_no_bigger_than_the_screen_needs() {
+        let at = |w: f32, h: f32, blur, screen| {
+            let k = wallpaper_scale(w, h, blur, screen);
+            ((w * k).round() as u32, (h * k).round() as u32)
+        };
+        assert_eq!(at(3840.0, 2160.0, false, (1920, 1080)), (1920, 1080));
+        assert_eq!(at(3840.0, 2160.0, false, (1920, 1200)), (2133, 1200));
+        assert_eq!(at(2160.0, 3840.0, false, (1920, 1080)), (1920, 3413));
+        assert_eq!(at(1280.0, 720.0, false, (1920, 1080)), (1280, 720));
+        assert_eq!(at(12000.0, 1500.0, false, (1920, 1080)), (4096, 512));
+        assert_eq!(at(3840.0, 2160.0, true, (1920, 1080)), (72, 41));
+        assert_eq!(at(40.0, 20.0, true, (1920, 1080)), (40, 20));
+    }
+
+    #[test]
+    fn a_wallpaper_is_read_again_when_the_picture_the_blur_or_the_screen_changes() {
+        let k = wallpaper_key("a.jpg", false, (1920, 1080));
+        assert_eq!(k, wallpaper_key("a.jpg", false, (1920, 1080)));
+        assert_ne!(k, wallpaper_key("b.jpg", false, (1920, 1080)));
+        assert_ne!(k, wallpaper_key("a.jpg", true, (1920, 1080)));
+        assert_ne!(k, wallpaper_key("a.jpg", false, (2560, 1440)));
+    }
 
     fn s(kind: SuggKind, label: &str) -> Sugg {
         Sugg { kind, label: label.to_string(), detail: String::new() }
