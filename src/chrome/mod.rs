@@ -928,6 +928,14 @@ enum PalRun {
     Open(String),
 }
 
+fn on_start_page(s: &UiState) -> bool {
+    s.full && s.panel == "none" && s.active_tab().is_some_and(|t| t.status == "new")
+}
+
+fn start_page_covered(s: &UiState) -> bool {
+    s.lock.is_some() || !s.settings.first_run_done
+}
+
 fn pal_words(row: &PalRow, q: &str) -> bool {
     let hay = format!("{} {}", row.label, row.detail).to_lowercase();
     q.split_whitespace().all(|w| hay.contains(w))
@@ -1964,6 +1972,7 @@ impl Inner {
             }
         }
         let was_ntp = self.ntp_visible();
+        let was_covered = self.state.as_ref().is_some_and(start_page_covered);
         let page_changed = self.state.as_ref().map_or("none", |o| o.panel) != s.panel;
         if page_changed {
             self.page.scroll = 0.0;
@@ -2015,6 +2024,9 @@ impl Inner {
                 if now_ntp {
                     SetWindowTextW(self.ntp_edit, &HSTRING::new()).ok();
                     self.clock_timer();
+                    if was_covered && GetFocus() == self.hwnd {
+                        let _ = SetFocus(Some(self.ntp_edit));
+                    }
                 } else {
                     let _ = KillTimer(Some(self.hwnd), TIMER_CLOCK);
                 }
@@ -2099,10 +2111,9 @@ impl Inner {
         self.invalidate();
     }
 
+    // The search box is a window of its own: it lies over whatever is drawn, so it needs the page to itself.
     fn ntp_visible(&self) -> bool {
-        self.state
-            .as_ref()
-            .is_some_and(|s| s.full && s.panel == "none" && s.active_tab().is_some_and(|t| t.status == "new"))
+        self.state.as_ref().is_some_and(|s| on_start_page(s) && !start_page_covered(s))
     }
 
     fn clock_wanted(&self) -> u32 {
@@ -2732,7 +2743,7 @@ impl Inner {
                 }
             } else if let Some(l) = &s.lock {
                 self.draw_lock(st, l);
-            } else if self.ntp_visible() && !s.settings.first_run_done {
+            } else if on_start_page(s) && !s.settings.first_run_done {
                 pages::draw_first_run(self, st, s);
             } else if self.ntp_visible() {
                 self.draw_ntp(st, s);
