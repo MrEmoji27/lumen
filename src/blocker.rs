@@ -741,18 +741,16 @@ fn build_engine_with(data_dir: &Path, tx: Sender<Built>, force: bool, send_cache
         let _ = fs::remove_file(dir.join(old));
     }
     load_danger(&dir);
-    refresh_danger(&dir);
-    load_popup_hosts(&dir);
-    let stale = stale_lists(&dir, SystemTime::now());
-    let fresh = !force && stale.is_empty();
+    let mut sent = false;
     if send_cached && let Ok(bytes) = fs::read(dir.join(ENGINE_FILE)) && !bytes.is_empty() && !force {
         let trackers = read_trackers(&dir.join(TRACKERS_FILE));
-        let _ = tx.send(Built { bytes, trackers });
-        if fresh {
-            return;
-        }
+        sent = tx.send(Built { bytes, trackers }).is_ok();
     }
-    if fresh && !send_cached {
+    // The first page waits for the matcher: nothing from the network may come before this line.
+    load_popup_hosts(&dir);
+    refresh_danger(&dir);
+    let stale = stale_lists(&dir, SystemTime::now());
+    if !force && stale.is_empty() && (sent || !send_cached) {
         return;
     }
     for (name, url) in LISTS {
