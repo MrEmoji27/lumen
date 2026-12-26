@@ -5014,6 +5014,7 @@ impl App {
                         return;
                     }
                     self.aria_ids.insert(gid.clone(), row);
+                    self.dl_dirty = true;
                 }
                 if person {
                     self.aria_person.insert(gid.clone());
@@ -5122,6 +5123,8 @@ impl App {
                         }
                         let id = self.next_dl(1);
                         self.aria_ids.insert(j.gid.clone(), id);
+                        let same = |p: &str| p.replace('/', "\\").eq_ignore_ascii_case(&j.path.replace('/', "\\"));
+                        self.downloads.retain(|d| d.state != "failed" || j.path.is_empty() || !same(&d.path));
                         let name = if !j.name.is_empty() {
                             j.name.clone()
                         } else {
