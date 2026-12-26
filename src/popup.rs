@@ -18,20 +18,28 @@ pub fn script(token: &str) -> String {
     const SCRIPT: &str = r#"try{(()=>{const W=window.chrome&&window.chrome.webview;if(!W)return;
 const T='__TOKEN__';
 const P=W.postMessage.bind(W);
-const say=(k,link,url)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url})}catch(_){}};
+const say=(k,link,url,alone)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0})}catch(_){}};
 const opens=t=>!!t&&t!=='_self'&&t!=='_top'&&t!=='_parent';
-const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='';
+const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;
  while(el&&el.nodeType===1){const tag=el.tagName;
-  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';if(opens(el.getAttribute('target')))link=1;break}
+  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';if(opens(el.getAttribute('target')))link=1;
+   const rel=el.getAttribute('rel')||'';
+   if(e.ctrlKey||e.metaKey||e.button===1||/(^|\s)no(opener|referrer)(\s|$)/i.test(rel)||(/^_blank$/i.test(el.getAttribute('target')||'')&&!/(^|\s)opener(\s|$)/i.test(rel)))alone=1;
+   break}
   if(tag==='FORM'){if(opens(el.getAttribute('target')))link=1;break}
   if(tag==='BUTTON'||tag==='INPUT'){if(opens(el.getAttribute('formtarget')))link=1;
    else if(el.form&&opens(el.form.getAttribute('target')))link=1;break}
   el=el.parentElement}
- say('click',link,url)};
+ say('click',link,url,alone)};
 window.addEventListener('click',onClick,true);
 window.addEventListener('auxclick',onClick,true);
 const onKey=e=>{if(!e.isTrusted)return;if(e.key==='Enter'||e.key===' '||e.key==='Spacebar')say('key',0,'')};
 window.addEventListener('keydown',onKey,true);
+let by=null;const attr=Element.prototype.getAttribute;
+window.addEventListener('submit',e=>{by=e.submitter},true);
+window.addEventListener('formdata',e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
+ const a=n=>(s&&attr.call(s,'form'+n))||attr.call(f,n)||'';
+ say('form',0,'',/^_blank$/i.test(a('target'))&&!/^(post|dialog)$/i.test(a('method'))?1:0)},true);
 const O=window.open;
 if(typeof O==='function')window.open=function(u){say('open',0,String(u||''));return O.apply(this,arguments)};
 })()}catch(e){}"#;
@@ -175,6 +183,10 @@ const CLICK_WINDOW: Duration = Duration::from_secs(10);
 pub struct Page {
     pub link: bool,
     pub url: String,
+    /// The link opens a window that knows nothing of this page: no `window.opener`.
+    pub alone: bool,
+    /// The last form sent, and if it was a plain GET into a window like that.
+    pub form: Option<(Instant, bool)>,
     pub at: Option<Instant>,
     pub keyed: Option<Instant>,
     pub opened: Option<(String, Instant)>,
@@ -184,6 +196,19 @@ pub struct Page {
 
 pub fn clicked_magnet(page: &Page, url: &str) -> bool {
     !page.url.is_empty() && page.url == url && page.at.is_some_and(|t| t.elapsed() <= CLICK_WINDOW)
+}
+
+/// A click that opens a plain GET in a window with no opener. Lumen may open that one itself, and nothing is lost.
+/// Not `window.open`, which wants its window back, and not a POST. A click on no link and no form is a link a script made.
+pub fn alone_click(page: &Page) -> bool {
+    let Some(at) = page.at.filter(|t| t.elapsed() <= CLICK_WINDOW) else { return false };
+    if page.opened.as_ref().is_some_and(|(_, opened)| *opened >= at) {
+        return false;
+    }
+    if let Some((_, alone)) = page.form.filter(|(sent, _)| *sent >= at) {
+        return alone;
+    }
+    if page.url.is_empty() { !page.link } else { page.alone }
 }
 
 pub fn link_click(page: &Page, target: &str) -> bool {
@@ -334,6 +359,24 @@ mod tests {
     }
 
     #[test]
+    fn only_a_plain_get_with_no_opener_is_opened_by_lumen_itself() {
+        let now = Instant::now();
+        let later = now + Duration::from_millis(1);
+        let link = Page { alone: true, link: true, url: "https://a.example/?utm_source=x".into(), at: Some(now), ..Page::default() };
+        assert!(alone_click(&link));
+        assert!(!alone_click(&Page { alone: false, ..link.clone() }), "a named window keeps its opener");
+        assert!(!alone_click(&Page { opened: Some((String::new(), later)), ..link.clone() }), "window.open wants its window");
+        assert!(alone_click(&Page { opened: Some((String::new(), now - Duration::from_secs(3))), ..link.clone() }));
+        assert!(!alone_click(&Page { at: Some(now - Duration::from_secs(60)), ..link.clone() }));
+        assert!(!alone_click(&Page::default()));
+        let button = Page { at: Some(now), ..Page::default() };
+        assert!(alone_click(&button), "a link a script made");
+        assert!(!alone_click(&Page { form: Some((later, false)), ..button.clone() }), "a POST keeps its body");
+        assert!(alone_click(&Page { form: Some((later, true)), link: true, ..button.clone() }));
+        assert!(!alone_click(&Page { link: true, ..button }), "a form nobody told us about");
+    }
+
+    #[test]
     fn an_empty_window_is_judged_by_where_it_goes() {
         let mut a = ask("news.example", "");
         a.empty = true;
@@ -430,7 +473,7 @@ mod tests {
 
     #[test]
     fn the_link_must_go_where_the_window_went() {
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now()), keyed: None, opened: None, trial: None };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now()), keyed: None, opened: None, ..Page::default() };
         assert!(link_click(&page, "other.example.org"));
         assert!(!link_click(&page, "ads.example.net"));
     }
@@ -444,7 +487,7 @@ mod tests {
             at: Some(now),
             keyed: None,
             opened: Some(("https://other.example.org/ad".into(), now + Duration::from_millis(1))),
-            trial: None,
+            ..Page::default()
         };
         assert!(!link_click(&page, "other.example.org"));
     }
@@ -452,13 +495,13 @@ mod tests {
     #[test]
     fn a_script_that_opened_something_else_leaves_the_link_alone() {
         let now = Instant::now();
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(now), keyed: None, opened: Some((String::new(), now + Duration::from_millis(1))), trial: None };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(now), keyed: None, opened: Some((String::new(), now + Duration::from_millis(1))), ..Page::default() };
         assert!(link_click(&page, "other.example.org"));
     }
 
     #[test]
     fn an_old_click_is_not_the_one_that_asked() {
-        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, trial: None };
+        let page = Page { link: true, url: "https://other.example.org/x".into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, ..Page::default() };
         assert!(!link_click(&page, "other.example.org"));
     }
 
@@ -540,16 +583,16 @@ mod tests {
     #[test]
     fn a_magnet_is_the_persons_only_when_they_clicked_it() {
         let m = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
-        let page = Page { link: false, url: m.into(), at: Some(Instant::now()), keyed: None, opened: None, trial: None };
+        let page = Page { link: false, url: m.into(), at: Some(Instant::now()), keyed: None, opened: None, ..Page::default() };
         assert!(clicked_magnet(&page, m));
         assert!(!clicked_magnet(&page, "magnet:?xt=urn:btih:0000"));
-        let old = Page { link: false, url: m.into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, trial: None };
+        let old = Page { link: false, url: m.into(), at: Some(Instant::now() - Duration::from_secs(60)), keyed: None, opened: None, ..Page::default() };
         assert!(!clicked_magnet(&old, m));
         assert!(!clicked_magnet(&Page::default(), m));
     }
 
     fn person(url: &str, ago: Duration) -> Page {
-        Page { link: false, url: url.into(), at: Some(Instant::now() - ago), keyed: None, opened: None, trial: None }
+        Page { link: false, url: url.into(), at: Some(Instant::now() - ago), keyed: None, opened: None, ..Page::default() }
     }
 
     #[test]

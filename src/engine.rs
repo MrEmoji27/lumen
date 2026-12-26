@@ -19,7 +19,7 @@ use webview2_com::{
     IsDocumentPlayingAudioChangedEventHandler, LaunchingExternalUriSchemeEventHandler, Microsoft::Web::WebView2::Win32::*,
     NewWindowRequestedEventHandler, SourceChangedEventHandler, TrySuspendCompletedHandler, WebMessageReceivedEventHandler,
     WindowCloseRequestedEventHandler, BasicAuthenticationRequestedEventHandler, ContextMenuRequestedEventHandler,
-    ScriptDialogOpeningEventHandler, StatusBarTextChangedEventHandler,
+    ScriptDialogOpeningEventHandler, StatusBarTextChangedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::{
     Win32::{
@@ -223,6 +223,9 @@ pub enum Action {
     Palette,
 }
 
+/// A click did it, the site, the tab, and if the page itself asked and not a frame in it.
+pub type PopupQueue = VecDeque<(bool, String, u64, bool)>;
+
 pub struct Ctx {
     pub window: Rc<Window>,
     pub proxy: EventLoopProxy<Ev>,
@@ -253,7 +256,7 @@ pub struct Ctx {
     pub https: Rc<RefCell<crate::sites::HttpsPolicy>>,
     pub gpc: Cell<bool>,
     pub userscripts: Cell<bool>,
-    pub popup_info: Rc<RefCell<VecDeque<(bool, String, u64)>>>,
+    pub popup_info: Rc<RefCell<PopupQueue>>,
     pub popup_policy: RefCell<crate::popup::Policy>,
     pub redirect_policy: Rc<RefCell<crate::popup::RedirectPolicy>>,
     pub docs: Rc<RefCell<HashMap<u64, Doc>>>,
@@ -466,7 +469,7 @@ fn build_tab_in(
         })
         .with_new_window_req_handler(move |uri, features| {
             let ctx = &popup_ctx;
-            let (gesture, site, tab) = ctx.popup_info.borrow_mut().pop_front().unwrap_or((false, String::new(), 0));
+            let (gesture, site, tab, top) = ctx.popup_info.borrow_mut().pop_front().unwrap_or((false, String::new(), 0, false));
             let target = crate::privacy_stats::host(&uri);
             let page = ctx.clicks.borrow().get(&tab).cloned().unwrap_or_default();
             let ask = crate::popup::Ask {
@@ -494,13 +497,23 @@ fn build_tab_in(
             if verdict == crate::popup::Verdict::Trial {
                 ctx.clicks.borrow_mut().entry(new_id).or_default().trial = Some((tab, site));
             }
+            // WebView2 never shows the first request of a window with no opener, so nobody could clean it later.
+            let own = if crate::blocker::danger_host(&uri) {
+                Some(uri.clone())
+            } else if top && !ask.sign_in && crate::popup::alone_click(&page) {
+                let clean = clean_url(&uri);
+                let listed = ctx.rewrite.borrow().as_ref().and_then(|f| f(clean.as_deref().unwrap_or(&uri), who));
+                listed.or(clean)
+            } else {
+                None
+            };
             let bounds = content_bounds_now(ctx);
-            match build_tab_in(ctx, new_id, None, bounds, Some(features.opener.environment.clone()), &popup_profile, private, agent_tab) {
+            match build_tab_in(ctx, new_id, own.as_deref(), bounds, Some(features.opener.environment.clone()), &popup_profile, private, agent_tab) {
                 Ok(wv) => {
                     let core = wv.webview();
                     ctx.popups.borrow_mut().push((new_id, wv));
                     let _ = ctx.proxy.send_event(Ev::Popup(new_id, id));
-                    NewWindowResponse::Create { webview: core }
+                    if own.is_some() { NewWindowResponse::Deny } else { NewWindowResponse::Create { webview: core } }
                 }
                 Err(_) => {
                     ctx.clicks.borrow_mut().remove(&new_id);
@@ -513,11 +526,6 @@ fn build_tab_in(
     }
     let agent_page = profile.agent();
     let dark_first = !agent_page && ctx.dark_js.borrow().is_some();
-    if let Some(u) = url
-        && !dark_first
-    {
-        b = b.with_url(u);
-    }
     let wv = b.build_as_child(&*ctx.window)?;
     clip_siblings(&wv);
     drop(wc);
@@ -536,6 +544,7 @@ fn build_tab_in(
             docs: ctx.docs.clone(),
             pass: ctx.redirect_pass.clone(),
             api_nav: ctx.api_nav.clone(),
+            fresh: url.is_some(),
         },
         ctx.clicks.clone(),
         who,
@@ -565,6 +574,10 @@ fn build_tab_in(
     }
     if let Some(f) = ctx.on_built.borrow().as_ref() {
         f(&wv, who);
+    }
+    // Last: a page that loads while its view is built is on the wire before any hook above can stop it.
+    if let Some(u) = url.filter(|_| !dark_first) {
+        let _ = wv.load_url(u);
     }
     Ok(wv)
 }
@@ -858,9 +871,65 @@ struct NavRules {
     docs: Rc<RefCell<HashMap<u64, Doc>>>,
     pass: Rc<RefCell<Option<(u64, String)>>>,
     api_nav: Rc<RefCell<HashMap<u64, Instant>>>,
+    fresh: bool,
 }
 
 const API_NAV: Duration = Duration::from_secs(2);
+
+/// A page load that gets its answer from Lumen. Cancelled in NavigationStarting, the first request of a new page view
+/// still reaches the server (measured, WebView2 159). Left alone, WebView2 shows it to us before it goes.
+struct Turn {
+    url: String,
+    posts: bool,
+    answer: Answer,
+}
+
+enum Answer {
+    Clean(String),
+    /// No page at all, and what to tell the app.
+    Refuse(Ev),
+}
+
+fn same_request(a: &str, b: &str) -> bool {
+    let bare = |u: &str| u.split('#').next().unwrap_or("").to_string();
+    bare(a) == bare(b)
+}
+
+fn posts(args: &ICoreWebView2NavigationStartingEventArgs) -> bool {
+    let mut has = windows::core::BOOL::default();
+    let asked = unsafe { args.RequestHeaders().and_then(|h| h.Contains(&HSTRING::from("Content-Type"), &mut has)) };
+    asked.is_ok() && has.as_bool()
+}
+
+/// Once for each load, so a site that puts its tags back cannot send us round in circles.
+fn answer_turns(wv: &WebView, turn: Rc<RefCell<Option<Turn>>>, refused: Rc<RefCell<Option<Ev>>>) {
+    let core = wv.webview();
+    let environment = wv.environment();
+    let mut token = 0i64;
+    unsafe {
+        let _ = core.AddWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT);
+        let _ = core.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args.filter(|_| turn.borrow().is_some()) else { return Ok(()) };
+                let mut u = PWSTR::null();
+                args.Request()?.Uri(&mut u)?;
+                let u = take(u);
+                let Some(t) = turn.borrow_mut().take_if(|t| same_request(&t.url, &u)) else { return Ok(()) };
+                let (code, reason, headers) = match &t.answer {
+                    Answer::Clean(to) => (307, "Temporary Redirect", format!("Location: {to}")),
+                    Answer::Refuse(_) => (204, "No Content", String::new()),
+                };
+                // Told when the load is over: a view dropped before that lets the request go after all.
+                if let Answer::Refuse(ev) = t.answer {
+                    refused.replace(Some(ev));
+                }
+                let reply = environment.CreateWebResourceResponse(None, code, &HSTRING::from(reason), &HSTRING::from(headers))?;
+                args.SetResponse(&reply)
+            })),
+            &mut token,
+        );
+    }
+}
 
 fn hook_page(
     wv: &WebView,
@@ -871,12 +940,16 @@ fn hook_page(
     clicks: Rc<RefCell<HashMap<u64, crate::popup::Page>>>,
     who: crate::privacy_stats::Who,
 ) {
-    let NavRules { https, redirect, docs, pass, api_nav } = rules;
+    let NavRules { https, redirect, docs, pass, api_nav, fresh } = rules;
     let core = wv.webview();
     let mut token = 0i64;
+    let turn = Rc::new(RefCell::new(None::<Turn>));
+    let refused = Rc::new(RefCell::new(None::<Ev>));
+    let fresh = Cell::new(fresh);
+    answer_turns(wv, turn.clone(), refused.clone());
     unsafe {
         let p = proxy.clone();
-        let (d_start, pass_start) = (docs.clone(), pass.clone());
+        let (d_start, pass_start, turn_start) = (docs.clone(), pass.clone(), turn.clone());
         let _ = core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
@@ -890,6 +963,7 @@ fn hook_page(
                 let mut u = PWSTR::null();
                 args.Uri(&mut u)?;
                 let u = take(u);
+                turn_start.replace(None);
                 if u.starts_with("magnet:") {
                     args.SetCancel(true)?;
                     let clicked = clicks.borrow().get(&id).is_some_and(|p| crate::popup::clicked_magnet(p, &u));
@@ -917,10 +991,17 @@ fn hook_page(
                     }
                     return Ok(());
                 }
+                let first = crate::popup::web_page(&u) && fresh.replace(false);
+                let refuse = |ev: Ev| {
+                    if first {
+                        turn_start.replace(Some(Turn { url: u.clone(), posts: false, answer: Answer::Refuse(ev) }));
+                        return Ok(());
+                    }
+                    let _ = p.send_event(ev);
+                    args.SetCancel(true)
+                };
                 if crate::blocker::danger_host(&u) {
-                    args.SetCancel(true)?;
-                    let _ = p.send_event(Ev::Danger(id, u));
-                    return Ok(());
+                    return refuse(Ev::Danger(id, u.clone()));
                 }
                 let mut served = windows::core::BOOL::default();
                 let _ = args.IsRedirected(&mut served);
@@ -929,15 +1010,14 @@ fn hook_page(
                 let person = clicks.borrow().get(&id).cloned().unwrap_or_default();
                 let ours = api_nav.borrow_mut().remove(&id).is_some_and(|t| t.elapsed() <= API_NAV);
                 let web = crate::popup::web_page(&u);
-                // Keeps the page out, not the request: a new window's first one is on the wire by now (WebView2 159).
                 if let Some((opener, site)) = person.trial.clone().filter(|_| web)
                     && !ours
                     && !crate::popup::asked_nav(&person, &u)
                     && !crate::popup::passes_trial(&site, &u)
                 {
-                    args.SetCancel(true)?;
                     crate::privacy_stats::popup(&site, who);
-                    let _ = p.send_event(Ev::PopupStray(id, opener, crate::privacy_stats::host(&u), site));
+                    let stray = Ev::PopupStray(id, opener, crate::privacy_stats::host(&u), site);
+                    turn_start.replace(Some(Turn { url: u, posts: false, answer: Answer::Refuse(stray) }));
                     return Ok(());
                 }
                 let step = crate::popup::Step {
@@ -965,10 +1045,8 @@ fn hook_page(
                     return Ok(());
                 }
                 if let Some(secure) = crate::sites::https_upgrade(&u, &https.borrow()) {
-                    args.SetCancel(true)?;
                     crate::privacy_stats::https_upgrade(&crate::privacy_stats::host(&u), who);
-                    let _ = p.send_event(Ev::Upgrade(id, secure, u));
-                    return Ok(());
+                    return refuse(Ev::Upgrade(id, secure, u.clone()));
                 }
                 let _ = p.send_event(Ev::NavStart(id, u.clone()));
                 clicks.borrow_mut().remove(&id);
@@ -978,8 +1056,7 @@ fn hook_page(
                 let clean = clean_url(&u);
                 let listed = rewrite.as_ref().and_then(|f| f(clean.as_deref().unwrap_or(&u), who));
                 if let Some(clean) = listed.or(clean) {
-                    args.SetCancel(true)?;
-                    let _ = p.send_event(Ev::Redirect(id, clean));
+                    turn_start.replace(Some(Turn { url: u, posts: posts(&args), answer: Answer::Clean(clean) }));
                 }
                 Ok(())
             })),
@@ -989,11 +1066,29 @@ fn hook_page(
         let p = proxy.clone();
         let d_src = docs.clone();
         let _ = core.add_SourceChanged(
-            &SourceChangedEventHandler::create(Box::new(move |w, _| {
+            &SourceChangedEventHandler::create(Box::new(move |w, args| {
                 if let Some(w) = w {
                     let mut s = PWSTR::null();
                     w.Source(&mut s)?;
                     let url = take(s);
+                    let mut fresh = windows::core::BOOL::default();
+                    if let Some(args) = args {
+                        let _ = args.IsNewDocument(&mut fresh);
+                    }
+                    if fresh.as_bool()
+                        && crate::popup::web_page(&url)
+                        && let Some(t) = turn.take()
+                    {
+                        match t.answer {
+                            Answer::Clean(to) if !t.posts && same_request(&t.url, &url) => {
+                                let _ = p.send_event(Ev::Redirect(id, to));
+                            }
+                            Answer::Clean(_) => {}
+                            Answer::Refuse(ev) => {
+                                let _ = p.send_event(ev);
+                            }
+                        }
+                    }
                     let mut d = d_src.borrow_mut();
                     let doc = d.entry(id).or_default();
                     doc.url = url.clone();
@@ -1014,6 +1109,10 @@ fn hook_page(
                 let _ = args.IsSuccess(&mut ok);
                 let mut err = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                 let _ = args.WebErrorStatus(&mut err);
+                let told = refused.take();
+                if told.is_some() {
+                    err = COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
+                }
                 let mut http = 0i32;
                 if let Ok(second) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
                     let _ = second.HttpStatusCode(&mut http);
@@ -1023,7 +1122,10 @@ fn hook_page(
                 {
                     doc.loaded = Some(Instant::now());
                 }
-                let _ = p.send_event(Ev::NavDone(id, ok.as_bool(), err.0, http));
+                let _ = p.send_event(Ev::NavDone(id, ok.as_bool() && told.is_none(), err.0, http));
+                if let Some(ev) = told {
+                    let _ = p.send_event(ev);
+                }
                 Ok(())
             })),
             &mut token,
@@ -1857,7 +1959,7 @@ pub fn answer_permission(ctx: &Ctx, pid: u64, allow: Option<bool>) {
     }
 }
 
-fn hook_popup_sensor(wv: &WebView, queue: Rc<RefCell<VecDeque<(bool, String, u64)>>>, id: u64) {
+fn hook_popup_sensor(wv: &WebView, queue: Rc<RefCell<PopupQueue>>, id: u64) {
     let core = wv.webview();
     let mut token = 0i64;
     unsafe {
@@ -1873,9 +1975,12 @@ fn hook_popup_sensor(wv: &WebView, queue: Rc<RefCell<VecDeque<(bool, String, u64
                         Some(crate::privacy_stats::host(&take(p)))
                     })
                     .unwrap_or_default();
+                let mut kind = COREWEBVIEW2_FRAME_KIND::default();
+                let frame = args.cast::<ICoreWebView2NewWindowRequestedEventArgs3>().and_then(|a| a.OriginalSourceFrameInfo()).and_then(|f| f.cast::<ICoreWebView2FrameInfo2>());
+                let top = frame.is_ok_and(|f| f.FrameKind(&mut kind).is_ok() && kind == COREWEBVIEW2_FRAME_KIND_MAIN_FRAME);
                 let mut q = queue.borrow_mut();
                 if q.len() < 32 {
-                    q.push_back((user.as_bool(), site, id));
+                    q.push_back((user.as_bool(), site, id, top));
                 }
                 Ok(())
             })),
@@ -1907,10 +2012,14 @@ fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
                     "click" => {
                         p.link = msg["link"].as_u64().unwrap_or(0) == 1;
                         p.url = msg["url"].as_str().unwrap_or("").to_string();
+                        p.alone = msg["alone"].as_u64().unwrap_or(0) == 1;
                         p.at = Some(Instant::now());
                     }
                     "key" => {
                         p.keyed = Some(Instant::now());
+                    }
+                    "form" => {
+                        p.form = Some((Instant::now(), msg["alone"].as_u64().unwrap_or(0) == 1));
                     }
                     "open" => {
                         p.opened = Some((msg["url"].as_str().unwrap_or("").to_string(), Instant::now()));
