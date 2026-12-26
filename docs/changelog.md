@@ -7,10 +7,16 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a batch of features bumps the middle one, a fix the last.
 
-## 0.8.3 — 2026-12-26
+## 0.9.0 — 2026-12-26
 
-Lumen tells you when there is a new Lumen.
+Your passwords come with you, Lumen speaks four languages, and it tells you when there is a new Lumen.
 
+- **Bring your passwords.** Settings > Passwords > Import passwords takes the .csv file your old browser
+  or password manager writes. Your pages close for a moment and come back. A login you already have stays
+  as it was. Then Lumen offers to delete the file, because anyone who opens it can read all of it.
+- **Lumen speaks Spanish, Portuguese and Indonesian.** It starts in the language Windows is in. Settings >
+  General > Language changes it. Pages stay as they are. The changelog, the check-up and the reports stay
+  in English. No native speaker has read the words yet. A bad one? Report it.
 - **It looks for updates.** Once a day it asks GitHub one question: what is the newest version. It
   says nothing about you. GitHub sees your IP address, as any site does. A newer one shows on the
   start page and in Settings > About.

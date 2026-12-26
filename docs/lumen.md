@@ -1,12 +1,12 @@
 # Lumen
 
-A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.8.3,
+A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.9.0,
 26 December 2026. Early, in daily use by one person, Windows only.
 
 ## Get it
 
-`lumen-0.8.3-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
-Or take `lumen-0.8.3-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
+`lumen-0.9.0-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
+Or take `lumen-0.9.0-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
 Windows 10 or 11, 64-bit. Lumen is not signed yet, so the first time Windows may say it protected
 your PC: click **More info**, then **Run anyway**. Lumen needs Microsoft WebView2, which Windows
 nearly always has; the installer fetches it if not, and Lumen says so if it is missing. Your
@@ -292,6 +292,10 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc or a second Ctrl+K puts it away.
+- Passwords come in from the `.csv` file another browser or password manager exports (Settings >
+  Passwords). They go into WebView2's own store, encrypted by Windows, and fill in by themselves.
+- Lumen's own words in English, Spanish, Portuguese and Indonesian (Settings > General). It starts
+  in the language Windows is in.
 - KeePass logins filled from a `.kdbx` file, kept in memory only, locked after 10 minutes.
 - Can be set as Windows' default for web links.
 - A usage journal on the PC (memory, CPU, slow sites, crashes) that sends nothing anywhere.
@@ -355,7 +359,7 @@ In order. Each step ships as its own version, with a line in the changelog (Sett
 7. **The comparison.** *Started in 0.6.7.2*: Lumen against Brave, above, with the method in
    `tools/vs_brave.py`. Chrome and Edge next.
 8. **An installer.** *Done in 0.6.7*: per user, no admin, WebView2 fetched when missing. Still
-   to come: signed, so Windows does not warn about an unknown publisher. Updates came in 0.8.3.
+   to come: signed, so Windows does not warn about an unknown publisher. Updates came in 0.9.0.
 9. **Source.** *Done*: public on GitHub, GPL-3.0, because uBlock's scriptlets are.
 
 Next to think through with the person, before anything is built: a scraping tool baked into

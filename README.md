@@ -61,10 +61,11 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - downloads through aria2: many connections, resume, torrents
 - save the video or the audio of a page
 - long videos pick up where you stopped, even after a restart
+- bring your passwords from another browser, in a .csv file
 - offline translation, reader view, read aloud
 - split view, workspaces, pinned tabs, a command palette, your own userscripts
 
-three looks: signal, glass, precise.
+three looks: signal, glass, precise. four languages: english, spanish, portuguese, indonesian.
 
 <p align="center">
   <img src="docs/img/readme-glass.png" width="420" alt="the glass look">
