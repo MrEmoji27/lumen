@@ -933,6 +933,7 @@ fn main() {
         .with_maximized(session.maximized)
         .build(&event_loop)
         .expect("window");
+    fill_maximized(HWND(window.hwnd() as _));
 
     let dark = resolve_dark(&settings, window.theme());
     let popup_token = popup::token();
@@ -1449,6 +1450,72 @@ unsafe extern "system" fn end_session_proc(
         journal::stop_for_windows(BORN.get().map_or(Duration::ZERO, |b| b.elapsed()));
     }
     unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+}
+
+// tao leaves an auto-hiding taskbar one row of a maximized window, and nobody paints that row:
+// what is behind Lumen shows through it. The page takes the row back; the property (the shell's
+// own name for "not full screen") is what lets the taskbar still come up over the window.
+fn fill_maximized(hwnd: HWND) {
+    use windows::Win32::UI::{
+        Shell::SetWindowSubclass,
+        WindowsAndMessaging::{SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos},
+    };
+    keep_taskbar(hwnd, true);
+    unsafe {
+        let _ = SetWindowSubclass(hwnd, Some(fill_maximized_proc), 0x4c45_4e46, 0);
+        let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+}
+
+fn keep_taskbar(hwnd: HWND, on: bool) {
+    use windows::Win32::{
+        Foundation::HANDLE,
+        UI::WindowsAndMessaging::{RemovePropW, SetPropW},
+    };
+    let name = windows::core::w!("NonRudeHWND");
+    unsafe {
+        if on {
+            let _ = SetPropW(hwnd, name, Some(HANDLE(1 as _)));
+        } else {
+            let _ = RemovePropW(hwnd, name);
+        }
+    }
+}
+
+unsafe extern "system" fn fill_maximized_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: windows::Win32::Foundation::WPARAM,
+    lp: windows::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect},
+        UI::{
+            Shell::DefSubclassProc,
+            WindowsAndMessaging::{IsZoomed, WM_NCCALCSIZE},
+        },
+    };
+    unsafe {
+        let done = DefSubclassProc(hwnd, msg, wp, lp);
+        if msg == WM_NCCALCSIZE && lp.0 != 0 && IsZoomed(hwnd).as_bool() {
+            // The new client rectangle is the first thing in both shapes this message comes in.
+            let client = &mut *(lp.0 as *mut RECT);
+            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if GetMonitorInfoW(MonitorFromRect(client, MONITOR_DEFAULTTONULL), &mut mi).as_bool() {
+                *client = without_taskbar_row(*client, mi.rcWork);
+            }
+        }
+        done
+    }
+}
+
+fn without_taskbar_row(client: windows::Win32::Foundation::RECT, work: windows::Win32::Foundation::RECT) -> windows::Win32::Foundation::RECT {
+    let near = |a: i32, b: i32| (a - b).abs() <= 1;
+    let same = near(client.left, work.left) && near(client.top, work.top) && near(client.right, work.right) && near(client.bottom, work.bottom);
+    if same { work } else { client }
 }
 
 const HANG_AFTER: Duration = Duration::from_secs(20);
@@ -3898,6 +3965,7 @@ impl App {
 
     fn set_fullscreen(&mut self) {
         let on = self.fullscreen();
+        keep_taskbar(HWND(self.ctx.window.hwnd() as _), !on);
         self.ctx.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
         self.rounded.clear();
         self.layout();
@@ -8312,6 +8380,17 @@ mod tests {
         assert_eq!(away_kind(s(20), s(20)), Ok(Away::Behind), "behind wins: input elsewhere must not bring it back");
         assert_eq!(away_kind(s(5), s(9)), Err(s(6)), "wake when the nearer of the two reaches 15 s");
         assert_eq!(away_kind(s(0), s(0)), Err(s(15)));
+    }
+
+    #[test]
+    fn a_maximized_window_takes_the_taskbar_row_back() {
+        use super::without_taskbar_row;
+        use windows::Win32::Foundation::RECT;
+        let rc = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let work = rc(0, 0, 1920, 1080);
+        assert_eq!(without_taskbar_row(rc(0, 0, 1920, 1079), work), work);
+        assert_eq!(without_taskbar_row(rc(1, 0, 1920, 1080), work), work);
+        assert_eq!(without_taskbar_row(rc(200, 100, 1500, 900), work), rc(200, 100, 1500, 900));
     }
 
     #[test]
