@@ -4,6 +4,8 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
     fs,
+    io::{BufRead, BufReader, Read, Write},
+    os::windows::fs::FileExt,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -15,7 +17,6 @@ use std::{
 };
 
 use crate::privacy_stats::{self, Cat, Who};
-use sha2::{Digest, Sha256};
 use webview2_com::{
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, Microsoft::Web::WebView2::Win32::*, WebMessageReceivedEventHandler,
     WebResourceRequestedEventHandler, WebResourceResponseReceivedEventHandler,
@@ -42,16 +43,15 @@ const TRUSTED: &[&str] = &["ublock.txt", "cookies-ublock.txt", "privacy-ublock.t
 const TRUST: u8 = 1;
 
 const MALICIOUS: &[(&str, &str)] = &[
-    ("malicious-urlhaus.txt", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt"),
-    ("malicious-phishing.txt", "https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt"),
+    ("danger-urlhaus.bin", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt"),
+    ("danger-phishing.bin", "https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt"),
 ];
 const MALICIOUS_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const MALICIOUS_MIN: usize = 500;
-const MALICIOUS_MAX_BODY: usize = 4 << 20;
+const MALICIOUS_MAX_BODY: u64 = 128 << 20;
 
 static POPUP_HOSTS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-static DANGER_HOSTS: Mutex<Option<Vec<u64>>> = Mutex::new(None);
-static DANGER_URLS: Mutex<Option<Vec<u64>>> = Mutex::new(None);
+static DANGER: Mutex<Danger> = Mutex::new(Danger { hosts: Vec::new(), link_hosts: Vec::new(), links: Vec::new() });
 static DANGER_PASS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 const SCRIPTLETS: &str = include_str!("../assets/ublock/scriptlets.json");
@@ -74,7 +74,7 @@ struct PageCos {
 }
 const ENGINE_FILE: &str = "engine4.dat";
 const TRACKERS_FILE: &str = "trackers4.bin";
-const OLD_FILES: &[&str] = &["engine.dat", "engine2.dat", "engine3.dat", "engine3.sources"];
+const OLD_FILES: &[&str] = &["engine.dat", "engine2.dat", "engine3.dat", "engine3.sources", "malicious-urlhaus.txt", "malicious-urlhaus.sha256", "malicious-phishing.txt", "malicious-phishing.sha256"];
 const COOKIE_FILE: &str = "cookie_selectors.txt";
 const MAX_AGE: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 const MIN_AGE: Duration = Duration::from_secs(6 * 60 * 60);
@@ -740,7 +740,8 @@ fn build_engine_with(data_dir: &Path, tx: Sender<Built>, force: bool, send_cache
     for old in OLD_FILES {
         let _ = fs::remove_file(dir.join(old));
     }
-    ensure_malicious(&dir);
+    load_danger(&dir);
+    refresh_danger(&dir);
     load_popup_hosts(&dir);
     let stale = stale_lists(&dir, SystemTime::now());
     let fresh = !force && stale.is_empty();
@@ -877,15 +878,29 @@ pub fn popup_rule(url: &str) -> bool {
     guard.as_ref().is_some_and(|set| host_matches(&host, set))
 }
 
-fn parse_malicious(text: &str) -> (HashSet<String>, Vec<u64>) {
-    let mut hosts = HashSet::new();
-    let mut urls = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
-            continue;
+/// One danger list as sorted hashes: whole hosts, single links, and the hosts those links are on.
+#[derive(Default)]
+struct DangerList {
+    hosts: Vec<u64>,
+    link_hosts: Vec<u64>,
+    links: Vec<u64>,
+}
+
+impl DangerList {
+    fn read(from: impl BufRead) -> Option<Self> {
+        let mut out = Self::default();
+        for line in from.split(b'\n') {
+            out.add(&String::from_utf8_lossy(&line.ok()?));
         }
-        let Some(rest) = line.strip_prefix("||") else { continue };
+        for v in [&mut out.hosts, &mut out.link_hosts, &mut out.links] {
+            v.sort_unstable();
+            v.dedup();
+        }
+        Some(out)
+    }
+
+    fn add(&mut self, line: &str) {
+        let Some(rest) = line.trim().strip_prefix("||") else { return };
         let rule = rest.split('$').next().unwrap_or("").trim_end_matches('^');
         let (host, path) = match rule.find(['/', '?']) {
             Some(at) => (&rule[..at], &rule[at..]),
@@ -893,19 +908,110 @@ fn parse_malicious(text: &str) -> (HashSet<String>, Vec<u64>) {
         };
         let host = host.trim().to_ascii_lowercase();
         if host.is_empty() || (!host.contains('.') && host.parse::<std::net::IpAddr>().is_err()) {
-            continue;
+            return;
         }
         if path.is_empty() || path == "/" {
-            hosts.insert(host);
-        } else {
-            let key = url_key(&format!("{host}{path}"));
-            if let Some((bare, _)) = key.split_once('?') {
-                urls.push(host_hash(bare.trim_end_matches('/')));
-            }
-            urls.push(host_hash(&key));
+            self.hosts.push(host_hash(&host));
+            return;
         }
+        let key = url_key(&format!("{host}{path}"));
+        if let Some((bare, _)) = key.split_once('?') {
+            self.links.push(host_hash(bare.trim_end_matches('/')));
+        }
+        self.links.push(host_hash(&key));
+        self.link_hosts.push(host_hash(&privacy_stats::host(&format!("http://{host}"))));
     }
-    (hosts, urls)
+
+    fn is_whole(&self) -> bool {
+        self.hosts.len() + self.links.len() >= MALICIOUS_MIN
+    }
+
+    fn save(&self, path: &Path) -> std::io::Result<()> {
+        let tmp = path.with_extension("part");
+        let mut f = std::io::BufWriter::new(fs::File::create(&tmp)?);
+        f.write_all(&(self.hosts.len() as u64).to_le_bytes())?;
+        f.write_all(&(self.link_hosts.len() as u64).to_le_bytes())?;
+        for h in self.hosts.iter().chain(&self.link_hosts).chain(&self.links) {
+            f.write_all(&h.to_le_bytes())?;
+        }
+        f.into_inner().map_err(|e| e.into_error())?;
+        fs::rename(&tmp, path)
+    }
+}
+
+// The links stay on disk: one list alone has 330,000 of them, 2.7 MB.
+struct Links {
+    file: fs::File,
+    at: u64,
+    n: u64,
+}
+
+impl Links {
+    fn has(&self, hash: u64) -> bool {
+        let (mut lo, mut hi) = (0, self.n);
+        let mut b = [0u8; 8];
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.file.seek_read(&mut b, self.at + mid * 8).ok() != Some(8) {
+                return false;
+            }
+            match u64::from_le_bytes(b).cmp(&hash) {
+                std::cmp::Ordering::Equal => return true,
+                std::cmp::Ordering::Less => lo = mid + 1,
+                std::cmp::Ordering::Greater => hi = mid,
+            }
+        }
+        false
+    }
+}
+
+struct Danger {
+    hosts: Vec<u64>,
+    link_hosts: Vec<u64>,
+    links: Vec<Links>,
+}
+
+impl Danger {
+    fn open(paths: impl Iterator<Item = PathBuf>) -> Self {
+        let mut d = Danger { hosts: Vec::new(), link_hosts: Vec::new(), links: Vec::new() };
+        for p in paths {
+            let _ = d.add(&p);
+        }
+        for v in [&mut d.hosts, &mut d.link_hosts] {
+            v.sort_unstable();
+            v.dedup();
+            v.shrink_to_fit();
+        }
+        d
+    }
+
+    fn add(&mut self, path: &Path) -> std::io::Result<()> {
+        let mut file = fs::File::open(path)?;
+        let words = file.metadata()?.len() / 8;
+        let mut head = [0u8; 16];
+        file.read_exact(&mut head)?;
+        let (h, l) = (u64::from_le_bytes(head[..8].try_into().unwrap_or_default()), u64::from_le_bytes(head[8..].try_into().unwrap_or_default()));
+        let at = h.checked_add(l).and_then(|n| n.checked_add(2)).filter(|n| *n <= words).ok_or(std::io::ErrorKind::InvalidData)?;
+        let mut held = vec![0u8; ((h + l) * 8) as usize];
+        file.read_exact(&mut held)?;
+        let mut held = held.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c));
+        self.hosts.extend(held.by_ref().take(h as usize));
+        self.link_hosts.extend(held);
+        self.links.push(Links { file, at: at * 8, n: words - at });
+        Ok(())
+    }
+
+    fn lists(&self, url: &str, host: &str) -> bool {
+        if host_matches_hashed(host, &self.hosts) {
+            return true;
+        }
+        if self.link_hosts.binary_search(&host_hash(host)).is_err() {
+            return false;
+        }
+        let key = url_key(url);
+        let bare = key.split('?').next().unwrap_or(&key).trim_end_matches('/');
+        self.links.iter().any(|l| l.has(host_hash(&key)) || l.has(host_hash(bare)))
+    }
 }
 
 fn url_key(url: &str) -> String {
@@ -914,40 +1020,11 @@ fn url_key(url: &str) -> String {
     rest.trim_end_matches('/').to_ascii_lowercase()
 }
 
-fn parse_malicious_checked(body: &str) -> Option<(HashSet<String>, Vec<u64>)> {
-    let (hosts, urls) = parse_malicious(body);
-    (hosts.len() + urls.len() >= MALICIOUS_MIN).then_some((hosts, urls))
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(bytes);
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn fetch_malicious(url: &str, path: &Path) -> Option<String> {
+fn fetch_danger(url: &str) -> Option<DangerList> {
     let config = ureq::config::Config::builder().timeout_global(Some(NET_TIMEOUT)).build();
-    let agent = ureq::Agent::new_with_config(config);
-    let mut reply = agent.get(url).call().ok()?;
-    let body = reply.body_mut().read_to_string().ok()?;
-    if body.is_empty() || body.len() > MALICIOUS_MAX_BODY {
-        return None;
-    }
-    let hash = sha256_hex(body.as_bytes());
-    let tmp = path.with_extension("part");
-    fs::write(&tmp, body.as_bytes()).ok()?;
-    fs::rename(&tmp, path).ok()?;
-    let _ = fs::write(path.with_extension("sha256"), &hash);
-    Some(body)
-}
-
-fn load_malicious_checked(path: &Path) -> Option<(HashSet<String>, Vec<u64>)> {
-    let body = fs::read_to_string(path).ok()?;
-    let want = fs::read_to_string(path.with_extension("sha256")).ok()?;
-    if sha256_hex(body.as_bytes()) != want.trim() {
-        return None;
-    }
-    parse_malicious_checked(&body)
+    let mut reply = ureq::Agent::new_with_config(config).get(url).call().ok()?;
+    let list = DangerList::read(BufReader::new(reply.body_mut().with_config().limit(MALICIOUS_MAX_BODY).reader()))?;
+    list.is_whole().then_some(list)
 }
 
 pub fn danger_host(url: &str) -> bool {
@@ -958,16 +1035,7 @@ pub fn danger_host(url: &str) -> bool {
     if DANGER_PASS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.contains(&host)) {
         return false;
     }
-    let listed = DANGER_HOSTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|hashes| host_matches_hashed(&host, hashes));
-    listed || danger_link(url)
-}
-
-fn danger_link(url: &str) -> bool {
-    let guard = DANGER_URLS.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(hashes) = guard.as_ref().filter(|h| !h.is_empty()) else { return false };
-    let key = url_key(url);
-    let bare = key.split('?').next().unwrap_or(&key).trim_end_matches('/');
-    hashes.binary_search(&host_hash(&key)).is_ok() || hashes.binary_search(&host_hash(bare)).is_ok()
+    DANGER.lock().unwrap_or_else(|e| e.into_inner()).lists(url, &host)
 }
 
 pub fn danger_pass(url: &str) {
@@ -1011,38 +1079,26 @@ fn host_matches_hashed(host: &str, hashes: &[u64]) -> bool {
     }
 }
 
-fn ensure_malicious(dir: &Path) {
-    let mut all: Vec<u64> = Vec::new();
-    let mut links: Vec<u64> = Vec::new();
-    let mut ok = false;
+fn load_danger(dir: &Path) {
+    let d = Danger::open(MALICIOUS.iter().map(|(name, _)| dir.join(name)));
+    *DANGER.lock().unwrap_or_else(|e| e.into_inner()) = d;
+}
+
+fn refresh_danger(dir: &Path) {
+    let mut new = false;
     for (name, url) in MALICIOUS {
         let path = dir.join(name);
-        let fresh = fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .ok()
-            .is_some_and(|t| SystemTime::now().duration_since(t).is_ok_and(|d| d <= MALICIOUS_MAX_AGE));
-        if !fresh
-            && let Some(body) = fetch_malicious(url, &path)
-            && let Some((hosts, urls)) = parse_malicious_checked(&body)
-        {
-            all.extend(hosts.iter().map(|h| host_hash(h)));
-            links.extend(urls);
-            ok = true;
-            continue;
-        }
-        if let Some((hosts, urls)) = load_malicious_checked(&path) {
-            all.extend(hosts.iter().map(|h| host_hash(h)));
-            links.extend(urls);
-            ok = true;
+        let stamp = fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if !cache_is_fresh(&[stamp], SystemTime::now(), MALICIOUS_MAX_AGE) {
+            let saved = fetch_danger(url).is_some_and(|l| l.save(&path).is_ok());
+            if !saved {
+                eprintln!("lumen: blocker: {name} did not download");
+            }
+            new |= saved;
         }
     }
-    all.sort_unstable();
-    all.dedup();
-    links.sort_unstable();
-    links.dedup();
-    if ok {
-        *DANGER_HOSTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(all);
-        *DANGER_URLS.lock().unwrap_or_else(|e| e.into_inner()) = Some(links);
+    if new {
+        load_danger(dir);
     }
 }
 
@@ -1329,67 +1385,81 @@ mod tests {
             "||\n",
             "\n",
         );
-        let (set, links) = parse_malicious(text);
-        assert!(set.contains("bad.example.com"));
-        assert!(set.contains("worse.example.org"));
-        assert!(set.contains("192.168.1.10"), "an address on the list is kept");
-        assert!(!set.contains("path.example.net"), "a link rule never lists its whole host");
-        assert_eq!(links, vec![host_hash("path.example.net/malware")], "it lists that one link");
-        assert!(!set.contains("nodot"), "a name with no dot is not a host");
-        assert_eq!(set.len(), 3, "junk never lands: {set:?}");
+        let list = DangerList::read(text.as_bytes()).unwrap();
+        let has = |h: &str| list.hosts.contains(&host_hash(h));
+        assert!(has("bad.example.com"));
+        assert!(has("worse.example.org"));
+        assert!(has("192.168.1.10"), "an address on the list is kept");
+        assert!(!has("path.example.net"), "a link rule never lists its whole host");
+        assert_eq!(list.links, vec![host_hash("path.example.net/malware")], "it lists that one link");
+        assert!(!has("nodot"), "a name with no dot is not a host");
+        assert_eq!(list.hosts.len(), 3, "junk never lands");
+    }
+
+    fn danger_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lumen-danger-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
     fn a_listed_link_does_not_take_its_site_down() {
-        let text = "||google.com/amp/lnkd.in/gGdeKNQk^$all\n||docs.google.com/forms/d/e/1FAIp/viewform?usp=sf_link^$all\n||evil.example^$all\n";
-        let (hosts, links) = parse_malicious(text);
-        assert_eq!(hosts.len(), 1);
-        *DANGER_HOSTS.lock().unwrap() = Some(hosts.iter().map(|h| host_hash(h)).collect());
-        let mut l = links;
-        l.sort_unstable();
-        *DANGER_URLS.lock().unwrap() = Some(l);
-        assert!(!danger_host("https://www.google.com/js/th/9p33isomN4Qopy3MPslGwbR6Aph0aF9ErFVaksMLY0k.js"));
-        assert!(!danger_host("https://accounts.google.com/ServiceLogin"));
-        assert!(!danger_host("https://docs.google.com/document/d/mine/edit"));
-        assert!(danger_host("https://google.com/amp/lnkd.in/gGdeKNQk"), "the listed link itself");
-        assert!(danger_host("https://docs.google.com/forms/d/e/1FAIp/viewform?usp=sf_link"));
-        assert!(danger_host("https://docs.google.com/forms/d/e/1FAIp/viewform?usp=other"), "the link with another query");
-        assert!(danger_host("https://sub.evil.example/x"), "a listed host and what is under it");
-        *DANGER_HOSTS.lock().unwrap() = None;
-        *DANGER_URLS.lock().unwrap() = None;
+        let dir = danger_dir("links");
+        let a = "||google.com/amp/lnkd.in/gGdeKNQk^$all\n||docs.google.com/forms/d/e/1FAIp/viewform?usp=sf_link^$all\n||evil.example^$all\n";
+        let b = "||203.0.113.9:8080/bin.sh^$all\n||www.shop.example/x.exe^$all\n";
+        for (name, text) in [("a.bin", a), ("b.bin", b)] {
+            DangerList::read(text.as_bytes()).unwrap().save(&dir.join(name)).unwrap();
+        }
+        let d = Danger::open(["a.bin", "b.bin", "missing.bin"].iter().map(|n| dir.join(n)));
+        assert_eq!(d.hosts.len(), 1);
+        let danger = |url: &str| d.lists(url, &privacy_stats::host(url));
+        assert!(!danger("https://www.google.com/js/th/9p33isomN4Qopy3MPslGwbR6Aph0aF9ErFVaksMLY0k.js"));
+        assert!(!danger("https://accounts.google.com/ServiceLogin"));
+        assert!(!danger("https://docs.google.com/document/d/mine/edit"));
+        assert!(danger("https://google.com/amp/lnkd.in/gGdeKNQk"), "the listed link itself");
+        assert!(danger("https://docs.google.com/forms/d/e/1FAIp/viewform?usp=sf_link"));
+        assert!(danger("https://docs.google.com/forms/d/e/1FAIp/viewform?usp=other"), "the link with another query");
+        assert!(danger("https://sub.evil.example/x"), "a listed host and what is under it");
+        assert!(danger("http://203.0.113.9:8080/bin.sh"), "a link on a port, from the second list");
+        assert!(!danger("http://203.0.113.9/other"));
+        assert!(danger("https://www.shop.example/x.exe"));
+        drop(d);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_stub_is_not_a_list() {
         let stub = "||only-one.example.com^$all\n";
-        assert!(parse_malicious_checked(stub).is_none(), "one host is not the list");
+        assert!(!DangerList::read(stub.as_bytes()).unwrap().is_whole(), "one host is not the list");
         let big: String = (0..MALICIOUS_MIN).map(|i| format!("||h{i}.example.com^$all\n")).collect();
-        assert!(parse_malicious_checked(&big).is_some());
+        assert!(DangerList::read(big.as_bytes()).unwrap().is_whole());
     }
 
     #[test]
-    fn the_sha_sidecar_catches_a_changed_file() {
-        let dir = std::env::temp_dir().join(format!("lumen-malicious-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("list.txt");
-        let body: String = (0..MALICIOUS_MIN).map(|i| format!("||h{i}.example.com^$all\n")).collect();
-        let hash = sha256_hex(body.as_bytes());
-        fs::write(&path, &body).unwrap();
-        fs::write(path.with_extension("sha256"), &hash).unwrap();
-        let set = load_malicious_checked(&path).expect("a verified list loads");
-        assert_eq!(set.0.len(), MALICIOUS_MIN);
-        fs::write(&path, format!("{body}||evil.example.com^$all\n")).unwrap();
-        assert!(load_malicious_checked(&path).is_none(), "a changed file fails the hash");
-        let _ = fs::remove_file(path.with_extension("sha256"));
-        assert!(load_malicious_checked(&path).is_none());
+    fn a_new_danger_list_replaces_one_in_use_and_a_cut_one_is_refused() {
+        let dir = danger_dir("swap");
+        let path = dir.join("list.bin");
+        let list = |text: &str| DangerList::read(text.as_bytes()).unwrap();
+        list("||a.example/one^$all\n").save(&path).unwrap();
+        let old = Danger::open([path.clone()].into_iter());
+        assert!(old.lists("https://a.example/one", "a.example"));
+        list("||a.example/two^$all\n").save(&path).expect("the file is open, and is still replaced");
+        let new = Danger::open([path.clone()].into_iter());
+        assert!(new.lists("https://a.example/two", "a.example"));
+        assert!(!new.lists("https://a.example/one", "a.example"));
+        drop((old, new));
+        fs::write(&path, [255u8; 40]).unwrap();
+        assert!(Danger::open([path.clone()].into_iter()).links.is_empty());
+        fs::write(&path, [1u8; 9]).unwrap();
+        assert!(Danger::open([path].into_iter()).links.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn the_public_doors_answer_for_hosts_and_passes() {
         *POPUP_HOSTS.lock().unwrap() = Some(["popup.example.com".to_string()].into_iter().collect());
-        *DANGER_HOSTS.lock().unwrap() = Some(vec![host_hash("evil.example.com")]);
+        DANGER.lock().unwrap().hosts = vec![host_hash("evil.example.com")];
         assert!(popup_rule("https://popup.example.com/"));
         assert!(popup_rule("https://sub.popup.example.com/"));
         assert!(!popup_rule("https://safe.example.com/"));
@@ -1400,7 +1470,7 @@ mod tests {
         assert!(!danger_host("https://evil.example.com/"), "the pass silences the host");
         assert!(danger_host("https://other.evil.example.com/"), "only that host, not its parent");
         *POPUP_HOSTS.lock().unwrap() = None;
-        *DANGER_HOSTS.lock().unwrap() = None;
+        DANGER.lock().unwrap().hosts = Vec::new();
         *DANGER_PASS.lock().unwrap() = None;
     }
 }
