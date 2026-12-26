@@ -7,6 +7,23 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a batch of features bumps the middle one, a fix the last.
 
+## 0.8.2 — 2026-12-26
+
+The Settings page. It was slow and it lied.
+
+- **Settings is smooth.** A frame took 20 ms, now 4. It drew every row twice, once only to see how
+  tall it was. You do not have to paint a thing to measure it.
+- **Click About, About lights up.** The page cannot scroll any further down there, so the menu kept
+  saying Keys. The row you click is the row that lights. In a search too.
+- **The wheel scrolls the font list.** It moved the page behind it, and most fonts were out of reach.
+- **Esc closes the font list,** not all of Settings.
+- **Empty boxes say what they are for.** Search settings, Search bookmarks and Report a problem had
+  a hint, and the text box lay on top of it.
+- **Messages show at the bottom of the page.** "Back to the defaults" turned up in the row about
+  your default browser.
+- **A slider lets go when you do,** also outside the window.
+- **The menu fits a small window.** About fell off the end.
+
 ## 0.8.1 — 2026-12-26
 
 Bugs, and the time they cost.
