@@ -3346,7 +3346,8 @@ impl Inner {
             }
         }
         if !s.kdbx.is_empty() {
-            self.chip(cx, y, right, "Fill from KeePass", Some("lock"), Hit::KdbxFill, false, a);
+            let wide = self.gfx.measure("Fill from KeePass", lo.font(12.5, 600)) + 44.0 <= right - cx;
+            self.chip(cx, y, right, if wide { "Fill from KeePass" } else { "KeePass" }, Some("lock"), Hit::KdbxFill, false, a);
         }
         let _ = th;
     }
