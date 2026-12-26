@@ -21,6 +21,9 @@ Lumen tells you when there is a new Lumen.
 - **You can turn it off:** Settings > About > Look for updates once a day. "Check now" works either way.
 - **Lumen starts on a clean Windows.** It needed Microsoft's Visual C++ files, and a fresh PC may not
   have them: no window, only an error. Now they are inside `lumen.exe`. Nothing else to install.
+- **"Sign in with Google" opens.** The pop-up blocker took the sign-in window for an ad, on every
+  site, until you allowed that site. Now the windows of Google, Apple, Microsoft, GitHub, Discord,
+  Facebook and a dozen more open when you click for them. Ad windows stay shut.
 
 ## 0.8.2 — 2026-12-26
 

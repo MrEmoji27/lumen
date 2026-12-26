@@ -365,7 +365,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("https_first", "Try https first", "A plain http address is tried over https first. When a site has no https at all, Lumen says so and lets you continue for this once or for good. Never happens for localhost, IP addresses or home-network names."),
             Toggle("gpc", "Tell sites not to sell or share my data", "Sends the Global Privacy Control signal (Sec-GPC: 1) and Do Not Track with every request, and tells the page itself through navigator.globalPrivacyControl. Sites that honour it must treat you as opted out."),
             Toggle("lock_app", "Lock Lumen with Windows Hello", "Lumen opens behind a lock until Windows Hello says it is you: face, finger or PIN. To lock one tab, right-click it."),
-            Toggle("block_popups", "Block pop-ups", "A window a page opens on its own is stopped. A link you clicked still opens one, and a site you trust may open as many as it likes."),
+            Toggle("block_popups", "Block pop-ups", "A window a page opens on its own is stopped. A link you clicked still opens one, so does a sign-in window you asked for, and a site you trust may open as many as it likes."),
             PopupSites,
             Toggle("block_redirects", "Block redirects", "A page that sends you to another site on its own is stopped, with a way through for this once or for that site. A link you clicked, a login's own redirects and a site's first moments of loading are left alone."),
             RedirectSites,

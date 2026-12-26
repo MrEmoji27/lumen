@@ -446,6 +446,7 @@ fn build_tab_in(
                 link: crate::popup::link_click(&page, &target),
                 opener: site.clone(),
                 target: target.clone(),
+                sign_in: crate::popup::sign_in(&uri),
                 popup_rule: crate::blocker::popup_rule(&uri),
             };
             let (block, trusted) = {

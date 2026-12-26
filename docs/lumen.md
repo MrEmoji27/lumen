@@ -243,7 +243,8 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   Site permissions lists every such site with a Reset on its row.
 - Userscripts: `*.user.js` files in Lumen's data folder, with Chrome-style `@match`
   patterns, run in your own tabs only.
-- Pop-ups blocked unless you clicked for them, and a page may not send you to another site on its
+- Pop-ups blocked unless you clicked for them. A "Sign in with Google" window, and those of about
+  twenty services like it, opens when you click. A page may not send you to another site on its
   own. A note says so, with **Allow** for that site; Settings > Privacy lists the sites you allow.
   Malware and phishing sites get a warning page.
 - A privacy report of what was blocked and what was done, with trends. Only counts, no estimates.

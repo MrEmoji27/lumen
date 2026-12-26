@@ -50,6 +50,7 @@ pub struct Ask {
     pub link: bool,
     pub opener: String,
     pub target: String,
+    pub sign_in: bool,
     pub popup_rule: bool,
 }
 
@@ -72,13 +73,55 @@ pub fn decide(ask: &Ask, block: bool, trusted: &[String]) -> Verdict {
     if trusted_site(trusted, &ask.opener) {
         return Verdict::Allow;
     }
-    if ask.link {
+    if ask.link || ask.sign_in {
         return Verdict::Allow;
     }
     if same_site(&ask.opener, &ask.target) {
         return Verdict::Allow;
     }
     Verdict::Deny
+}
+
+const SIGN_IN: &[(&str, &str)] = &[
+    ("accounts.google.com", "/"),
+    ("appleid.apple.com", "/"),
+    ("login.microsoftonline.com", "/"),
+    ("login.live.com", "/"),
+    ("github.com", "/login"),
+    ("gitlab.com", "/oauth/"),
+    ("discord.com", "/oauth2/"),
+    ("discord.com", "/api/oauth2/"),
+    ("www.facebook.com", "/login"),
+    ("www.facebook.com", "/dialog/oauth"),
+    ("x.com", "/i/oauth2/"),
+    ("twitter.com", "/i/oauth2/"),
+    ("api.x.com", "/oauth/"),
+    ("api.twitter.com", "/oauth/"),
+    ("www.linkedin.com", "/oauth/"),
+    ("www.amazon.com", "/ap/oa"),
+    ("slack.com", "/oauth"),
+    ("slack.com", "/openid/"),
+    ("id.twitch.tv", "/oauth2/"),
+    ("accounts.spotify.com", "/"),
+    ("steamcommunity.com", "/openid/"),
+    ("login.yahoo.com", "/"),
+    ("api.login.yahoo.com", "/oauth2/"),
+];
+
+pub fn sign_in(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = host.to_ascii_lowercase();
+    // Firebase keeps /__/ for itself: a site hosted there cannot put its own page under it.
+    if host.ends_with(".firebaseapp.com") {
+        return path.starts_with("/__/auth/");
+    }
+    // Facebook puts a version in front: /v21.0/dialog/oauth
+    let path = match path.strip_prefix("/v").and_then(|p| p.split_once('/')) {
+        Some((v, _)) if host == "www.facebook.com" && v.bytes().all(|b| b.is_ascii_digit() || b == b'.') => &path[v.len() + 2..],
+        _ => path,
+    };
+    SIGN_IN.iter().any(|(h, p)| *h == host && path.starts_with(p))
 }
 
 pub fn trusted_site(list: &[String], host: &str) -> bool {
@@ -199,7 +242,7 @@ mod tests {
     use super::*;
 
     fn ask(opener: &str, target: &str) -> Ask {
-        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), popup_rule: false }
+        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), sign_in: false, popup_rule: false }
     }
 
     fn trusted() -> Vec<String> {
@@ -244,6 +287,60 @@ mod tests {
         assert_eq!(decide(&a, true, &trusted()), Verdict::Allow);
         let a = ask("notexample.com", "accounts.google.com");
         assert_eq!(decide(&a, true, &trusted()), Verdict::Deny);
+    }
+
+    #[test]
+    fn a_sign_in_window_the_person_clicked_for_opens() {
+        let mut a = ask("news.example", "accounts.google.com");
+        a.sign_in = true;
+        assert_eq!(decide(&a, true, &[]), Verdict::Allow);
+        a.gesture = false;
+        assert_eq!(decide(&a, true, &[]), Verdict::Deny);
+        a.gesture = true;
+        a.popup_rule = true;
+        assert_eq!(decide(&a, true, &[]), Verdict::Deny);
+    }
+
+    #[test]
+    fn sign_in_pages_are_known_by_host_and_path() {
+        for u in [
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=x",
+            "https://accounts.google.com/gsi/select?client_id=x",
+            "https://appleid.apple.com/auth/authorize?client_id=x",
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            "https://github.com/login/oauth/authorize?client_id=x",
+            "https://discord.com/oauth2/authorize?client_id=x",
+            "https://discord.com/api/oauth2/authorize?client_id=x",
+            "https://www.facebook.com/v21.0/dialog/oauth?client_id=x",
+            "https://www.facebook.com/dialog/oauth?client_id=x",
+            "https://my-app.firebaseapp.com/__/auth/handler?apiKey=x",
+        ] {
+            assert!(sign_in(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn a_page_that_only_looks_like_a_sign_in_is_not_one() {
+        for u in [
+            "",
+            "about:blank",
+            "http://accounts.google.com/o/oauth2/auth",
+            "https://accounts.google.com.evil.test/o/oauth2/auth",
+            "https://accounts.google.com@evil.test/",
+            "https://accounts.google.com:pw@evil.test/",
+            "https://evil.test/accounts.google.com/",
+            "https://evil.test/?u=https://accounts.google.com/",
+            "https://notgithub.com/login/oauth/authorize",
+            "https://github.com/someone/ads",
+            "https://discord.com/invite/x",
+            "https://www.facebook.com/somepage",
+            "https://www.facebook.com/video/dialog/oauth",
+            "https://ads.firebaseapp.com/",
+            "https://ads.firebaseapp.com/x/__/auth/",
+            "https://firebaseapp.com.evil.test/__/auth/handler",
+        ] {
+            assert!(!sign_in(u), "{u}");
+        }
     }
 
     #[test]
