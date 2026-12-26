@@ -776,12 +776,13 @@ fn rpc_err(id: Value, code: i32, msg: &str) -> Value {
 }
 
 pub fn tools() -> Value {
-    let tab = json!({"type": "integer", "description": "Tab id from browser_open or browser_tabs"});
-    let r#ref = json!({"type": "string", "description": "Element ref from the last snapshot, e.g. \"e5\""});
+    // These two are in nearly every tool: a word here is sent 46 times to every agent.
+    let tab = json!({"type": "integer"});
+    let r#ref = json!({"type": "string"});
     let t = |name: &str, desc: &str, props: Value, req: &[&str]| json!({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": props, "required": req}});
     json!([
         t("browser_open", "Open a URL (or search words) in a new tab of yours. Waits for the page. Returns the tab id and a snapshot of the controls in view; browser_snapshot for the whole page.",
-          json!({"url": {"type": "string"}, "background": {"type": "boolean", "description": "Do not bring the tab to the front"}}), &["url"]),
+          json!({"url": {"type": "string"}}), &["url"]),
         t("browser_navigate", "Load a URL (or search words) in your tab and wait for it. Returns a snapshot.",
           json!({"tab": tab, "url": {"type": "string"}}), &["tab", "url"]),
         t("browser_back", "Go back in the tab's history.", json!({"tab": tab}), &["tab"]),
@@ -1199,9 +1200,10 @@ fn wait_network_idle(proxy: &EventLoopProxy<Ev>, who: &Who, tab: u64, ms: u64) {
     while start.elapsed() < Duration::from_millis(ms) {
         let Ok(left) = call(proxy, who, Op::NetIdle { tab }) else { return };
         match left.as_u64() {
+            Some(0) => return,
+            Some(ms) => thread::sleep(Duration::from_millis(ms)),
             None => thread::sleep(Duration::from_millis(30)),
         }
-        thread::sleep(Duration::from_millis(120));
     }
 }
 
