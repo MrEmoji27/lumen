@@ -2064,7 +2064,7 @@ impl Inner {
                 "mono_font" => "mono_font",
                 _ => "ui_font",
             };
-            self.page.font_pick = Some(pages::FontPick { key, filter: filter.to_string(), scroll: 0.0, shown: Vec::new() });
+            self.page.font_pick = Some(pages::FontPick::new(key, filter.to_string()));
         }
         #[cfg(debug_assertions)]
         if self.color.is_none() && self.form.is_none() && self.confirm.is_none() && self.files.is_none() && self.menu.is_none() {
@@ -5822,6 +5822,11 @@ impl Inner {
             self.close_search();
             self.site_open = false;
             self.close_palette();
+            self.invalidate();
+            return true;
+        }
+        if vk == VK_ESCAPE.0 as u32 && self.page.font_pick.take().is_some() {
+            self.layout_edits();
             self.invalidate();
             return true;
         }

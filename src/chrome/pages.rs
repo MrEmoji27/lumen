@@ -105,7 +105,18 @@ pub(super) struct FontPick {
     pub(super) key: &'static str,
     pub(super) filter: String,
     pub(super) scroll: f32,
+    pub(super) max: f32,
     pub(super) shown: Vec<String>,
+}
+
+impl FontPick {
+    pub(super) fn new(key: &'static str, filter: String) -> FontPick {
+        FontPick { key, filter, scroll: 0.0, max: 0.0, shown: Vec::new() }
+    }
+
+    fn scroll_by(&mut self, dy: f32) {
+        self.scroll = (self.scroll + dy).clamp(0.0, self.max);
+    }
 }
 
 #[derive(Default)]
@@ -1149,6 +1160,11 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
     }
     if let Some(p) = i.page.font_pick.as_mut() {
         p.shown = shown;
+        p.max = (y + scroll - list.bottom() + 4.0).max(0.0);
+        if p.scroll > p.max {
+            p.scroll = p.max;
+            i.invalidate();
+        }
     }
 }
 
@@ -3076,7 +3092,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
             super::form::open(i, "Edit", &[("Text", &cur)], super::form::FormAct::TextSetting { key: k.to_string() });
         }
         PageHit::Fonts(k) => {
-            i.page.font_pick = Some(FontPick { key: k, filter: String::new(), scroll: 0.0, shown: Vec::new() });
+            i.page.font_pick = Some(FontPick::new(k, String::new()));
             i.invalidate();
         }
         PageHit::FontPin(n) => {
@@ -3335,6 +3351,11 @@ pub fn wheel(i: &mut Inner, delta: i32) -> bool {
     if !over_page {
         return false;
     }
+    if let Some(p) = i.page.font_pick.as_mut() {
+        p.scroll_by(-delta as f32 / 120.0 * 78.0);
+        i.invalidate();
+        return true;
+    }
     let next = (i.page.scroll - delta as f32 / 120.0 * 60.0).clamp(0.0, i.page.max);
     if next != i.page.scroll {
         i.page.scroll = next;
@@ -3354,6 +3375,7 @@ pub fn key(i: &mut Inner, vk: u32) -> bool {
         v if v == VK_BACK.0 as u32 => {
             if let Some(p) = i.page.font_pick.as_mut() {
                 p.filter.pop();
+                p.scroll = 0.0;
             }
         }
         v if v == VK_RETURN.0 as u32 => {
@@ -3371,12 +3393,12 @@ pub fn key(i: &mut Inner, vk: u32) -> bool {
         }
         v if v == VK_DOWN.0 as u32 => {
             if let Some(p) = i.page.font_pick.as_mut() {
-                p.scroll += 26.0;
+                p.scroll_by(26.0);
             }
         }
         v if v == VK_UP.0 as u32 => {
             if let Some(p) = i.page.font_pick.as_mut() {
-                p.scroll = (p.scroll - 26.0).max(0.0);
+                p.scroll_by(-26.0);
             }
         }
         _ => {}
