@@ -7,6 +7,21 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a batch of features bumps the middle one, a fix the last.
 
+## 0.8.3 — 2026-12-26
+
+Lumen tells you when there is a new Lumen.
+
+- **It looks for updates.** Once a day it asks GitHub one question: what is the newest version. It
+  says nothing about you. GitHub sees your IP address, as any site does. A newer one shows on the
+  start page and in Settings > About.
+- **One click updates it.** Lumen gets the setup file, checks its SHA-256, closes, installs and opens
+  again with your tabs. Private tabs close for good, and it says so first. Nothing installs until you click.
+- **An agent keeps working through it.** Its bridge goes on with the old file and gets the new one next time.
+- **Not from the setup file?** Then this copy cannot replace itself, and the click opens the download page.
+- **You can turn it off:** Settings > About > Look for updates once a day. "Check now" works either way.
+- **Lumen starts on a clean Windows.** It needed Microsoft's Visual C++ files, and a fresh PC may not
+  have them: no window, only an error. Now they are inside `lumen.exe`. Nothing else to install.
+
 ## 0.8.2 — 2026-12-26
 
 The Settings page. It was slow and it lied.
