@@ -84,6 +84,9 @@ pub enum PageHit {
     BugSave,
     CrashSeen,
     SeenVersion,
+    UpdateAsk,
+    UpdateGet,
+    UpdateHide,
     BigC,
     DoctorRun,
 }
@@ -192,6 +195,7 @@ pub(super) enum Item {
     DefaultBrowser,
     PopupSites,
     RedirectSites,
+    Update,
 }
 
 const RAM: &[u32] = &[512, 768, 1024, 1536, 2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768];
@@ -375,6 +379,8 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
         ("Keys", vec![Keys]),
         ("About", vec![
             Button(concat!("Lumen ", env!("LUMEN_VERSION")), "What changed in this version and every one before it, from the changelog built into Lumen.", "What's new", PageHit::Panels("changes")),
+            Update,
+            Toggle("check_updates", "Look for updates once a day", "Lumen asks GitHub for the newest version number. It says nothing about you; GitHub sees your IP address, as any site does. Nothing installs until you click."),
             Button("Run a check-up", "What is wrong with this Lumen, and what to do about it: WebView2, the data folder, the filter lists, the helpers, Windows Hello, the default browser, the agent door, and the crashes. Nothing goes over the network.", "Open…", PageHit::Panels("doctor")),
             Button("Report a problem", "A plain-text report you read in full before it goes anywhere: version, Windows, your setup, recent crashes and stalls. No addresses, no page titles, nothing typed into pages.", "Make a report…", PageHit::Panels("bugreport")),
             Button("Share your numbers", "Lumen's speed, memory and crash counts from your journal, scrubbed of every address and site. You read all of it before it goes.", "Share…", PageHit::Panels("numbers")),
@@ -1342,6 +1348,13 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             }
             h
         }
+        Item::Update => {
+            let (label, hint, action, hit) = update_words(&s.update);
+            let bw = i.gfx.measure(&action, i.look.font(13.0, 450).align(Align::Center)) + 26.0;
+            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), &label, &hint, bw);
+            draw_button(i, right, r.y + h / 2.0, &action, hit);
+            h
+        }
         Item::DefaultBrowser => {
             use crate::defaultapp::Status;
             let st = crate::defaultapp::status();
@@ -1450,6 +1463,31 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             }
             y - r.y
         }
+    }
+}
+
+fn update_words(u: &crate::update::View) -> (String, String, String, PageHit) {
+    use crate::update::Step;
+    let looked = match &u.checked {
+        Some((day, time)) => format!("Last looked {} at {time}.", if day.ends_with("day") { day.to_lowercase() } else { day.clone() }),
+        None => "Lumen has not looked yet.".to_string(),
+    };
+    let Some(new) = &u.newer else {
+        let (label, hint) = match u.step {
+            Step::Asking => ("Updates", "Asking GitHub…".to_string()),
+            Step::NoAnswer => ("Updates", format!("GitHub did not answer. {looked}")),
+            _ if u.checked.is_some() => ("You have the newest Lumen", looked),
+            _ => ("Updates", looked),
+        };
+        return (label.into(), hint, "Check now".into(), PageHit::UpdateAsk);
+    };
+    let label = format!("Lumen {} is out", new.version);
+    let mb = new.size.div_ceil(1 << 20);
+    match u.step {
+        Step::Getting(p) => (label, "Getting it from GitHub. Lumen closes and opens again when it is here.".into(), format!("{p}%"), PageHit::BigC),
+        Step::Failed(why) => (label, format!("{why}. Nothing was changed."), "Try again…".into(), PageHit::UpdateGet),
+        _ if u.can_install => (label, format!("{mb} MB. Lumen gets it, closes, installs it and opens again with your tabs."), "Update…".into(), PageHit::UpdateGet),
+        _ => (label, "This copy did not come from the setup file, so it cannot replace itself. The new one is on the download page.".into(), "Open the page".into(), PageHit::UpdateGet),
     }
 }
 
@@ -2528,6 +2566,7 @@ fn item_words(it: &Item) -> String {
         DefaultBrowser => "default browser windows".into(),
         PopupSites => "pop-ups popups popup sites allowed trusted window".into(),
         RedirectSites => "redirects redirect sites allowed trusted away".into(),
+        Update => "check for updates update version newest upgrade".into(),
     }
 }
 
@@ -2553,6 +2592,7 @@ pub(super) fn pal_label(it: &Item) -> String {
         DefaultBrowser => "Default browser".into(),
         PopupSites => "Sites allowed to open pop-ups".into(),
         RedirectSites => "Sites allowed to redirect".into(),
+        Update => "Check for updates".into(),
     }
 }
 
@@ -3413,6 +3453,15 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::OpenTab(url) => send(&i.proxy, json!({"t": "openTab", "url": url})),
         PageHit::BigC => {}
         PageHit::OpenUrl(url) => send(&i.proxy, json!({"t": "openTab", "url": url})),
+        PageHit::UpdateAsk => send(&i.proxy, json!({"t": "updateAsk"})),
+        PageHit::UpdateHide => send(&i.proxy, json!({"t": "updateHide"})),
+        PageHit::UpdateGet => match &s.update.newer {
+            Some(new) if s.update.can_install => {
+                super::confirm::open(i, super::confirm::ConfirmKind::Update { version: new.version.clone() });
+            }
+            Some(_) => send(&i.proxy, json!({"t": "openTab", "url": crate::update::PAGE})),
+            None => {}
+        },
         PageHit::SeenVersion => set(i, "seen_version", json!(env!("LUMEN_VERSION"))),
         PageHit::BugSend => {
             if !s.bug_sent {

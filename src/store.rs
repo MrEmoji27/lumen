@@ -79,6 +79,7 @@ pub struct Settings {
     pub battery_saver: bool,
     pub lock_app: bool,
     pub show_credit: bool,
+    pub check_updates: bool,
     pub cosmetic: bool,
     pub privacy_stats: bool,
     #[serde(default = "yes")]
@@ -211,6 +212,7 @@ impl Default for Settings {
             battery_saver: true,
             lock_app: false,
             show_credit: true,
+            check_updates: true,
             show_memory: true,
             gpu_in_process: false,
             share_processes: true,

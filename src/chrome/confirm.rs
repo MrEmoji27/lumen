@@ -11,9 +11,11 @@ pub enum ConfirmKind {
     ResetStats,
     External { origin: String, uri: String, remember: bool, scheme: String },
     Replace { path: String, text: String },
+    Update { version: String },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
 
+const UPDATE: &str = "Lumen closes, installs it and comes back with your tabs. Private tabs close for good.";
 const STOP: &str = "Stop this page asking";
 
 fn page_words(text: &str) -> String {
@@ -40,6 +42,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
     match act {
         ConfirmKind::ResetStats => vec!["Reset".into(), "Cancel".into()],
         ConfirmKind::Replace { .. } => vec!["Replace".into(), "Cancel".into()],
+        ConfirmKind::Update { .. } => vec!["Update".into(), "Not now".into()],
         ConfirmKind::Page { ask, many, .. } => {
             use crate::engine::Ask;
             let mut b: Vec<String> = match ask {
@@ -86,6 +89,10 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
             let n = super::pages::wrap_lines(i, &page_words(t), i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
             n as f32 * LINE_H
         }
+        ConfirmKind::Update { .. } => {
+            let n = super::pages::wrap_lines(i, UPDATE, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
+            n as f32 * LINE_H
+        }
         _ => 36.0,
     };
     let h = PAD + 14.0 + 8.0 + text_h + 16.0 + BTN_H + PAD;
@@ -122,6 +129,7 @@ pub fn open_over(i: &mut Inner, act: ConfirmKind) {
             let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
             ("Replace the file?".into(), format!("{name} is already there. Replacing it cannot be taken back."))
         }
+        ConfirmKind::Update { version } => (format!("Update to Lumen {version}?"), UPDATE.into()),
         ConfirmKind::Page { host, ask, .. } => match ask {
             crate::engine::Ask::Leave => ("Leave this site?".into(), "Changes you made may not be saved.".into()),
             crate::engine::Ask::Alert(t) | crate::engine::Ask::Confirm(t) => (format!("{host} says"), page_words(t)),
@@ -167,6 +175,11 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::Replace { path, text } => {
             if n == 0 {
                 super::files::write_theme(i, std::path::Path::new(&path), &text);
+            }
+        }
+        ConfirmKind::Update { .. } => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "updateGet"}));
             }
         }
         ConfirmKind::Page { aid, ask, many, .. } => {

@@ -327,6 +327,15 @@ pub fn fake(s: &mut UiState) {
         s.tabs.append(&mut v);
         s.media = Some(9006);
     }
+    if fake_has("update") || fake_has("updateget") {
+        s.settings.seen_version = env!("LUMEN_VERSION").into();
+        s.update = crate::update::View {
+            newer: Some(crate::update::Release { version: "9.9.9".into(), size: 7_701_957, ..Default::default() }),
+            can_install: true,
+            step: if fake_has("updateget") { crate::update::Step::Getting(45) } else { Default::default() },
+            ..Default::default()
+        };
+    }
     if fake_has("battery") {
         s.battery = true;
     }

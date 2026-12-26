@@ -46,6 +46,7 @@ mod split;
 mod stage;
 mod watch;
 mod translate;
+mod update;
 mod upnp;
 mod userscripts;
 mod video;
@@ -648,6 +649,10 @@ struct App {
     bug_sent: bool,
     doctor: Option<doctor::Report>,
     unclean_last: bool,
+    update: update::Known,
+    update_step: update::Step,
+    update_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    run_setup: Option<(std::path::PathBuf, String)>,
     born: Instant,
     next_tick: Instant,
     next_archive: Instant,
@@ -1073,6 +1078,10 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         bug_sent: false,
         doctor: None,
         unclean_last: false,
+        update: update::Known::load(),
+        update_step: update::Step::Idle,
+        update_stop: Default::default(),
+        run_setup: None,
         born: Instant::now(),
         next_tick: Instant::now() + TICK,
         next_archive: Instant::now() + ARCHIVE_TICK,
@@ -1430,6 +1439,11 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             app.aria.shutdown();
             journal::stop(true, app.born.elapsed());
             privacy_stats::flush();
+            if let Some((setup, sha)) = app.run_setup.take()
+                && !update::run_setup(&setup, &sha, app.job.as_ref())
+            {
+                eprintln!("lumen: the update's setup did not start");
+            }
             *cf = ControlFlow::Exit;
         } else {
             let now = Instant::now();
@@ -1948,6 +1962,10 @@ fn local_day_time(secs: u64) -> (String, String) {
         format!("{} {} {}", DAYS[t.wDayOfWeek as usize % 7], t.wDay, MONTHS[(t.wMonth as usize).saturating_sub(1) % 12])
     };
     (day, format!("{:02}:{:02}", t.wHour, t.wMinute))
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn open_path(path: &str, folder: bool) {
@@ -2530,6 +2548,7 @@ impl App {
                 bug_sent: self.bug_sent,
                 bug_kind: self.bug_kind,
                 unclean_last: self.unclean_last && !headless(),
+                update: self.update_view(),
                 agent_cmd: self.agent.setup_command(self.settings.agent_port),
                 zoom: self.active_tab().map_or(100, |t| t.zoom),
                 zooms: self.zooms.iter().map(|(h, p)| (h.clone(), *p)).collect(),
@@ -5041,6 +5060,10 @@ impl App {
                 let clicked = self.ctx.clicks.borrow().get(&tab).is_some_and(|p| popup::clicked_magnet(p, &url));
                 self.start_magnet(tab, &url, clicked);
             }
+            Ev::Update(news) => {
+                self.on_update(news);
+                self.push();
+            }
             Ev::HelloReady(ok) => {
                 self.hello = Some(ok);
                 if !ok {
@@ -5312,6 +5335,21 @@ impl App {
                     self.chrome.flash(format!("Not sent: {why}. Copy it instead, or try again."));
                 }
                 journal::feature("report_send", false);
+                self.push();
+            }
+            "updateAsk" => {
+                self.ask_update();
+                self.push();
+            }
+            "updateGet" => {
+                self.get_update();
+                self.push();
+            }
+            "updateHide" => {
+                self.update.hidden = self.update.newer().map(|r| r.version.clone()).unwrap_or_default();
+                self.update_step = update::Step::Idle;
+                self.update_stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.update.save();
                 self.push();
             }
             "crashSeen" => {
@@ -6513,6 +6551,76 @@ impl App {
         }
     }
 
+    fn update_view(&self) -> update::View {
+        update::View {
+            newer: self.update.newer().cloned(),
+            hidden: self.update.newer().is_some_and(|r| r.version == self.update.hidden),
+            step: self.update_step.clone(),
+            checked: (self.update.checked_at > 0).then(|| local_day_time(self.update.checked_at)),
+            can_install: update::can_install(),
+        }
+    }
+
+    fn ask_update(&mut self) {
+        if !update::may_ask() || matches!(self.update_step, update::Step::Asking | update::Step::Getting(_)) {
+            return;
+        }
+        self.update.tried_at = unix_now();
+        self.update_step = update::Step::Asking;
+        let proxy = self.ctx.proxy.clone();
+        let asked = std::thread::Builder::new().name("lumen-update".into()).spawn(move || {
+            update::sweep();
+            let _ = proxy.send_event(Ev::Update(update::News::Latest(update::ask())));
+        });
+        if asked.is_err() {
+            self.update_step = update::Step::NoAnswer;
+        }
+    }
+
+    fn get_update(&mut self) {
+        let Some(new) = self.update.newer().cloned() else { return };
+        if !update::can_install() || matches!(self.update_step, update::Step::Asking | update::Step::Getting(_)) {
+            return;
+        }
+        self.update_step = update::Step::Getting(0);
+        self.update_stop = Default::default();
+        let (proxy, stop) = (self.ctx.proxy.clone(), self.update_stop.clone());
+        let started = std::thread::Builder::new().name("lumen-update".into()).spawn(move || {
+            let told = |p| {
+                let _ = proxy.send_event(Ev::Update(update::News::Got(p)));
+            };
+            let end = update::fetch(&new, &stop, told).map_or_else(update::News::Failed, update::News::Ready);
+            let _ = proxy.send_event(Ev::Update(end));
+        });
+        if started.is_err() {
+            self.update_step = update::Step::Failed("The download could not start");
+        }
+    }
+
+    fn on_update(&mut self, news: update::News) {
+        use update::{News, Step};
+        if !matches!(news, News::Latest(_)) && !matches!(self.update_step, Step::Getting(_)) {
+            return;
+        }
+        match news {
+            News::Latest(None) => self.update_step = Step::NoAnswer,
+            News::Latest(latest) => {
+                self.update_step = Step::Idle;
+                self.update.latest = latest;
+                self.update.checked_at = unix_now();
+                self.update.save();
+            }
+            News::Got(p) => self.update_step = Step::Getting(p),
+            News::Failed(why) => self.update_step = Step::Failed(why),
+            News::Ready(setup) => {
+                let Some(sha) = self.update.newer().map(|r| r.sha256.clone()) else { return };
+                journal::feature("update_install", false);
+                self.run_setup = Some((setup, sha));
+                self.exit = true;
+            }
+        }
+    }
+
     fn tick_due(&self, now: Instant) -> bool {
         self.next_tick <= now && self.tick_waiting(now)
     }
@@ -6685,6 +6793,9 @@ impl App {
         if now >= self.next_archive {
             self.next_archive = now + ARCHIVE_TICK;
             self.archive_idle(now);
+            if self.settings.check_updates && self.update.due(unix_now()) {
+                self.ask_update();
+            }
         }
         self.burn_due(now);
         self.poll_own_envs();

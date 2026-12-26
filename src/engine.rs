@@ -79,6 +79,7 @@ pub enum Ev {
     PopupBlocked(u64, String, String),
     Hello(&'static str, u64, crate::hello::Verdict),
     HelloReady(bool),
+    Update(crate::update::News),
     RedirectBlocked(u64, String, String),
     Download(Dl),
     Permission { pid: u64, tab: u64, origin: String, kind: &'static str },

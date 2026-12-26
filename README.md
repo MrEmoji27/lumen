@@ -106,9 +106,10 @@ i used a youtube music desktop client built the same way, rust around webview2, 
 
 ## your data
 
-lumen keeps a usage journal on your pc: how fast pages loaded, memory, cpu, crashes and errors. sites are kept by name only, never a full address, a page title or anything you typed. private tabs leave nothing in it. it lives in `%APPDATA%\Lumen\journal` and **never leaves your pc on its own**: there is no telemetry. what lumen does fetch on its own is for you, not about you: filter lists, site icons, sponsorblock segments, translation models and the helper tools (aria2, yt-dlp, ffmpeg) when first needed.
+lumen keeps a usage journal on your pc: how fast pages loaded, memory, cpu, crashes and errors. sites are kept by name only, never a full address, a page title or anything you typed. private tabs leave nothing in it. it lives in `%APPDATA%\Lumen\journal` and **never leaves your pc on its own**: there is no telemetry. what lumen does fetch on its own is for you, not about you: filter lists, the newest version number (once a day, from github), site icons, sponsorblock segments, translation models and the helper tools (aria2, yt-dlp, ffmpeg) when first needed.
 
 - **turn it off:** settings > privacy > keep a usage journal.
+- **don't want the update check:** settings > about > look for updates once a day.
 - **help make lumen better:** settings > about > share your numbers. it builds a report from the journal with every address and site name scrubbed out, shows you all of it, and sends only when you press send (through a small form service to my inbox). you can copy or save it instead and send it however you like.
 - **found a bug:** settings > about > report a problem works the same way, or open an issue with the output of `lumen.exe --doctor`.
 

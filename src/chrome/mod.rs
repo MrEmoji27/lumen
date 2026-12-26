@@ -255,6 +255,7 @@ pub struct UiState {
     pub bug_sent: bool,
     pub bug_kind: &'static str,
     pub unclean_last: bool,
+    pub update: crate::update::View,
     pub upnp_port_open: bool,
     pub zoom: u32,
     pub zooms: Vec<(String, u32)>,
@@ -4981,13 +4982,23 @@ impl Inner {
             return;
         }
         let crash = s.unclean_last || (shot && std::env::var("LUMEN_TEST_NOTE").is_ok_and(|v| v == "crash"));
-        if !crash && s.settings.seen_version == now {
+        let new = s.update.newer.as_ref().filter(|_| !s.update.hidden);
+        use crate::update::Step;
+        use pages::PageHit::*;
+        let (text, open, gone) = if crash {
+            ("Lumen did not close properly last time · send a report".to_string(), Panels("bugreport"), CrashSeen)
+        } else if s.settings.seen_version != now {
+            (format!("Lumen {now} is here · see what's new"), Panels("changes"), SeenVersion)
+        } else if let Some(v) = new.map(|r| &r.version) {
+            let (text, open) = match s.update.step {
+                Step::Getting(p) => (format!("Getting Lumen {v} · {p}%"), BigC),
+                Step::Failed(_) => (format!("Lumen {v} did not arrive · try again"), UpdateGet),
+                _ => (format!("Lumen {v} is out · {}", if s.update.can_install { "update" } else { "get it" }), UpdateGet),
+            };
+            (text, open, UpdateHide)
+        } else {
             return;
-        }
-        let page = if crash { "bugreport" } else { "changes" };
-        let open = pages::PageHit::Panels(page);
-        let gone = if crash { pages::PageHit::CrashSeen } else { pages::PageHit::SeenVersion };
-        let text = if crash { "Lumen did not close properly last time · send a report".to_string() } else { format!("Lumen {now} is here · see what's new") };
+        };
         let lo = self.look.clone();
         let th = lo.theme;
         let f = lo.font(12.5, 500);

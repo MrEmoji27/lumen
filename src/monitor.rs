@@ -19,7 +19,7 @@ use windows::{
             Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS},
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_CPU_RATE_CONTROL_ENABLE,
-                JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
                 JOBOBJECT_CPU_RATE_CONTROL_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
                 JobObjectCpuRateControlInformation, JobObjectExtendedLimitInformation,
                 SetInformationJobObject,
@@ -42,18 +42,23 @@ impl Job {
             let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
             let mut lim = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
             lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let _ = SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                &lim as *const _ as _,
-                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            );
+            set_limits(job, &lim);
             if AssignProcessToJobObject(job, GetCurrentProcess()).is_err() {
                 let _ = CloseHandle(job);
                 return None;
             }
             Some(Job(job))
         }
+    }
+
+    // The job kills what is in it when Lumen goes. An update's setup must outlive Lumen: it
+    // either breaks away, or, where Windows says no to that, the job stops killing.
+    pub fn let_out(&self, breakaway: bool) {
+        let mut lim = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        if breakaway {
+            lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        }
+        unsafe { set_limits(self.0, &lim) };
     }
 
     pub fn cap_cpu(&self, pct: Option<u32>) {
@@ -71,6 +76,17 @@ impl Job {
             );
         }
     }
+}
+
+unsafe fn set_limits(job: HANDLE, lim: &JOBOBJECT_EXTENDED_LIMIT_INFORMATION) {
+    let _ = unsafe {
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            lim as *const _ as _,
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )
+    };
 }
 
 pub fn private_ws(h: HANDLE) -> u64 {

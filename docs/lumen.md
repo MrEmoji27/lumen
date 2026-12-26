@@ -297,6 +297,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Settings > About: what's new (the changelog, built in, a card per version), a problem report
   you read in full and send with one press, and who made Lumen. After a crash, the start page
   offers that report once.
+- Updates: once a day Lumen asks GitHub for the newest version number, and says when there is one.
+  Your click gets the setup file, checks its SHA-256, installs it and opens Lumen again with your
+  tabs. The zip cannot replace itself: there the click opens the download page. Off in Settings > About.
 
 ## For AI agents
 
@@ -351,8 +354,7 @@ In order. Each step ships as its own version, with a line in the changelog (Sett
 7. **The comparison.** *Started in 0.6.7.2*: Lumen against Brave, above, with the method in
    `tools/vs_brave.py`. Chrome and Edge next.
 8. **An installer.** *Done in 0.6.7*: per user, no admin, WebView2 fetched when missing. Still
-   to come: signed, so Windows does not warn about an unknown publisher, and updates that arrive
-   by themselves.
+   to come: signed, so Windows does not warn about an unknown publisher. Updates came in 0.8.3.
 9. **Source.** *Done*: public on GitHub, GPL-3.0, because uBlock's scriptlets are.
 
 Next to think through with the person, before anything is built: a scraping tool baked into
