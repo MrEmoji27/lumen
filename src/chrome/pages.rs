@@ -32,6 +32,7 @@ pub enum PageHit {
     ResetGroup(&'static str),
     Engine(usize),
     Nav(usize),
+    Find,
     Done,
     Back,
     Unload(u64),
@@ -2280,6 +2281,7 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
     if q.is_empty() && !focused {
         i.gfx.text("Search bookmarks", R::new(sr.x + 34.0, sr.y, sr.w - 44.0, sr.h), i.look.body, th.faint);
     }
+    i.hit(sr, Hit::Page(PageHit::Find));
     let bf = i.look.body.align(Align::Center);
     let w_import = i.gfx.measure("Import…", bf) + 2.0 * i.look.s4;
     let w_folder = i.gfx.measure("New folder", bf) + 2.0 * i.look.s4;
@@ -2403,6 +2405,7 @@ fn draw_bugreport(i: &mut Inner, st: R, s: &UiState) {
         let hint = if numbers { "How you use Lumen, what feels slow, or nothing at all" } else { "What you did, what you expected, what Lumen did instead" };
         i.gfx.text(hint, R::new(field.x + 16.0, field.y, field.w - 32.0, field.h), lo.body, th.faint);
     }
+    i.hit(field, Hit::Page(PageHit::Find));
     y = field.bottom() + lo.s3;
     let mut x = col.x;
     let sent = s.bug_sent;
@@ -3020,6 +3023,10 @@ pub fn press(i: &mut Inner, p: PageHit, x: f32, y: f32) {
         }
         return;
     }
+    if p == PageHit::Find {
+        i.focus_find();
+        return;
+    }
     if let PageHit::Slider(key) = p
         && let Some((_, track, scale)) = i.page.sliders.iter().find(|(k, _, _)| *k == key).map(|t| (t.0, t.1, t.2))
     {
@@ -3165,6 +3172,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
                 i.invalidate();
             }
         }
+        PageHit::Find => {}
         PageHit::Done => send(&i.proxy, json!({"t": "panel", "open": false})),
         PageHit::Back => send(&i.proxy, json!({"t": "panel", "open": false, "back": true})),
         PageHit::Unload(id) => send(&i.proxy, json!({"t": "sleep", "id": id})),

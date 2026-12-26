@@ -2368,15 +2368,16 @@ impl Inner {
         let ntp_live = unsafe { GetFocus() } == self.ntp_edit || !wide_text(self.ntp_edit).is_empty();
         let box_on = self.ntp_visible() && self.look.ntp_search;
         place(self.ntp_edit, R::new(f.x + 52.0, f.y + (f.h - 22.0) / 2.0, f.w - 130.0, 22.0), box_on && ntp_live);
+        let live = |e: HWND| unsafe { GetFocus() } == e || !wide_text(e).is_empty();
         let b = pages::bm_search_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
-        place(self.bm_edit, R::new(b.x + 34.0, b.y + (b.h - 20.0) / 2.0, b.w - 46.0, 20.0), s.full && s.panel == "bookmarks");
+        place(self.bm_edit, R::new(b.x + 34.0, b.y + (b.h - 20.0) / 2.0, b.w - 46.0, 20.0), s.full && s.panel == "bookmarks" && live(self.bm_edit));
         let d = pages::drive_task_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
         let show = s.full && s.panel == "drive";
         place(self.drive_edit, R::new(d.x + 8.0, d.y + (d.h - 22.0) / 2.0, d.w - 16.0, 22.0), show);
         let q = pages::set_search_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
         place(self.set_edit, R::new(q.x + 34.0, q.y + (q.h - 20.0) / 2.0, q.w - 46.0, 20.0), s.full && s.panel == "settings" && self.page.font_pick.is_none());
         let b = pages::bug_story_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
-        place(self.bug_edit, R::new(b.x + 16.0, b.y + (b.h - 22.0) / 2.0, b.w - 32.0, 22.0), s.full && s.panel == "bugreport");
+        place(self.bug_edit, R::new(b.x + 16.0, b.y + (b.h - 22.0) / 2.0, b.w - 32.0, 22.0), s.full && s.panel == "bugreport" && live(self.bug_edit));
         match &self.color {
             Some(c) => place(self.color_edit, R::new(c.hex_box().x + 8.0, c.hex_box().y + 4.0, c.hex_box().w - 16.0, 18.0), true),
             None => place(self.color_edit, R::default(), false),
@@ -2442,6 +2443,21 @@ impl Inner {
         unsafe {
             let _ = ShowWindow(self.ntp_edit, SW_SHOWNA);
             let _ = SetFocus(Some(self.ntp_edit));
+        }
+        self.layout_edits();
+        self.invalidate();
+    }
+
+    fn focus_find(&mut self) {
+        let e = match self.state.as_ref().map_or("none", |s| s.panel) {
+            "settings" => self.set_edit,
+            "bookmarks" => self.bm_edit,
+            "bugreport" => self.bug_edit,
+            _ => return,
+        };
+        unsafe {
+            let _ = ShowWindow(e, SW_SHOWNA);
+            let _ = SetFocus(Some(e));
         }
         self.layout_edits();
         self.invalidate();
@@ -6139,15 +6155,18 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     if code == EN_CHANGE {
                         i.page.scroll = 0.0;
                     }
+                    i.layout_edits();
                     i.invalidate();
                 } else if id == ID_DRIVE && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
                     i.invalidate();
                 } else if id == ID_BUG && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
+                    i.layout_edits();
                     i.invalidate();
                 } else if id == ID_SET && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
                     if code == EN_CHANGE {
                         i.page.scroll = 0.0;
                     }
+                    i.layout_edits();
                     i.invalidate();
                 } else if id == ID_SRCH && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
                     if code == EN_CHANGE {
