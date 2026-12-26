@@ -293,7 +293,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   first (Settings > Performance), because a half-filled form is not noticed yet. Ten heavy sites
   went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
-  tab, a bookmark or a page from history. Esc or a second Ctrl+K puts it away.
+  tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
 - Passwords come in from the `.csv` file another browser or password manager exports (Settings >
   Passwords). They go into WebView2's own store, encrypted by Windows, and fill in by themselves.
 - Lumen's own words in English, Spanish, Portuguese and Indonesian (Settings > General). It starts

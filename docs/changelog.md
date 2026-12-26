@@ -56,6 +56,14 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
 - **A login that opens an empty window first works too.** Many sites open the window, then tell it where to go.
   Lumen saw no address and shut it. Now the window waits out of sight until it has one. A login: you see it.
   Anything else: it is gone, and you never saw it.
+- **Tracking tags do not leave at all.** A link that opens a new tab, or a link from a mail, went out once with its
+  `utm_` tags before Lumen asked again without them. One time is enough: the site had them. Now the first request is
+  the clean one. Same hole, same fix: the one try over plain http before https, and the one hit on a site from the danger list.
+- **A form sent to an address with tags arrives.** The site got an empty request, and what you wrote was lost.
+- **A click beside a menu closes it.** The search, the command palette, the site card, the colours and the fonts too.
+  Empty space, the page, or the same button again: gone. Escape still works. Words you typed in a form stay.
+- **Shift+click on a link shows it again.** The page opens in a card over the one you read. For some versions the card
+  could not be seen, and still took your keys. Click beside it and it goes.
 - **A wallpaper costs about half.** A 4K picture was kept whole behind the start page. Now Lumen keeps
   what your screen can show: 39 MB with one, not 72, on a 1920 x 1080 screen. And each picture you
   tried stayed in memory until you closed Lumen, 32 MB a time. Now the old one goes.
