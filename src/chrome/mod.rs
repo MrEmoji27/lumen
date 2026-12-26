@@ -786,6 +786,7 @@ const TIMER_CLOCK: usize = 2;
 const TIMER_ANIM: usize = 3;
 const TIMER_MEM: usize = 5;
 const TIMER_COPIED: usize = 6;
+const TIMER_FLASH: usize = 7;
 #[cfg(debug_assertions)]
 const TIMER_SHOT: usize = 4;
 
@@ -1982,7 +1983,7 @@ impl Inner {
         let was_covered = self.state.as_ref().is_some_and(start_page_covered);
         let page_changed = self.state.as_ref().map_or("none", |o| o.panel) != s.panel;
         if page_changed {
-            self.page.scroll = 0.0;
+            self.page.to_top();
             unsafe {
                 SetWindowTextW(self.bm_edit, &HSTRING::new()).ok();
                 SetWindowTextW(self.set_edit, &HSTRING::new()).ok();
@@ -2375,7 +2376,7 @@ impl Inner {
         let show = s.full && s.panel == "drive";
         place(self.drive_edit, R::new(d.x + 8.0, d.y + (d.h - 22.0) / 2.0, d.w - 16.0, 22.0), show);
         let q = pages::set_search_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
-        place(self.set_edit, R::new(q.x + 34.0, q.y + (q.h - 20.0) / 2.0, q.w - 46.0, 20.0), s.full && s.panel == "settings" && self.page.font_pick.is_none());
+        place(self.set_edit, R::new(q.x + 34.0, q.y + (q.h - 20.0) / 2.0, q.w - 46.0, 20.0), s.full && s.panel == "settings" && self.page.font_pick.is_none() && live(self.set_edit));
         let b = pages::bug_story_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
         place(self.bug_edit, R::new(b.x + 16.0, b.y + (b.h - 22.0) / 2.0, b.w - 32.0, 22.0), s.full && s.panel == "bugreport" && live(self.bug_edit));
         match &self.color {
@@ -6089,6 +6090,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     i.page.copied = None;
                     i.invalidate();
                 }
+                if wp.0 == TIMER_FLASH {
+                    let _ = KillTimer(Some(hwnd), TIMER_FLASH);
+                    i.invalidate();
+                }
                 if wp.0 == TIMER_CLOCK && i.clock_period == 60_000 {
                     i.clock_timer();
                 }
@@ -6153,7 +6158,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     i.invalidate();
                 } else if id == ID_BM && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
                     if code == EN_CHANGE {
-                        i.page.scroll = 0.0;
+                        i.page.to_top();
                     }
                     i.layout_edits();
                     i.invalidate();
@@ -6164,7 +6169,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     i.invalidate();
                 } else if id == ID_SET && (code == EN_SETFOCUS || code == EN_KILLFOCUS || code == EN_CHANGE) {
                     if code == EN_CHANGE {
-                        i.page.scroll = 0.0;
+                        i.page.to_top();
                     }
                     i.layout_edits();
                     i.invalidate();

@@ -127,9 +127,10 @@ pub struct Page {
     pub(super) max: f32,
     pub usage: Option<Value>,
     vals: Value,
+    nav_to: Option<usize>,
+    nav_at: Option<(usize, f32)>,
     slide: Option<Slide>,
     sliders: Vec<(&'static str, R, Scale)>,
-    sections: Vec<f32>,
     view: R,
     pub(super) flash: Option<(String, std::time::Instant)>,
     pub(super) copied: Option<bool>,
@@ -151,6 +152,11 @@ struct BmDrag {
 }
 
 impl Page {
+    pub(super) fn to_top(&mut self) {
+        self.scroll = 0.0;
+        self.nav_at = None;
+    }
+
     #[cfg(debug_assertions)]
     pub(super) fn test_scroll(&mut self, px: f32) {
         self.scroll = px;
@@ -1124,6 +1130,7 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
     i.gfx.text(&shown_text, R::new(field.x + 10.0, field.y, field.w - 20.0, field.h), i.look.font(13.0, 450), if filter.is_empty() { th.faint } else { th.text });
     let list = R::new(card.x + 8.0, field.bottom() + 8.0, card.w - 16.0, card.bottom() - field.bottom() - 20.0);
     i.gfx.clip(list);
+    let first_row = i.hits.len();
     let row_h = 26.0;
     let f = i.look.font(13.0, 450);
     let words: Vec<String> = filter.split_whitespace().map(|w| w.to_lowercase()).collect();
@@ -1162,6 +1169,7 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
         i.hit(rr, hit);
     }
     i.gfx.unclip();
+    keep_hits_in(i, first_row, list);
     if rows == 0 {
         i.gfx.text("No font here has that name.", R::new(list.x, list.y + 8.0, list.w, 24.0), i.look.small, th.faint);
     }
@@ -1314,15 +1322,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             h
         }
         Item::KeePass => {
-            let mut note = None;
-            if let Some((msg, at)) = &i.page.flash {
-                if at.elapsed().as_secs_f32() < 3.0 {
-                    note = Some(msg.clone());
-                }
-            }
-            let hint = if let Some(note) = note {
-                note
-            } else if s.vault > 0 {
+            let hint = if s.vault > 0 {
                 format!("{} entries open. Ones matching the page you are on appear by the address bar. Locks after 10 idle minutes.", s.vault)
             } else {
                 "Reads a .kdbx on this PC. The password stays in memory and locks after 10 idle minutes.".to_string()
@@ -1345,21 +1345,16 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         Item::DefaultBrowser => {
             use crate::defaultapp::Status;
             let st = crate::defaultapp::status();
-            let (label, mut hint) = match st {
-                Status::Default => ("Lumen is your default browser", "Links from other apps and web files open here.".to_string()),
-                Status::Listed => ("Not default", "Lumen is in Windows' list of browsers. Pick it there: Windows does not let an app pick itself.".to_string()),
-                Status::Absent => ("Not default", "Adds Lumen to Windows' list of browsers, then opens the page where you pick it.".to_string()),
+            let (label, hint) = match st {
+                Status::Default => ("Lumen is your default browser", "Links from other apps and web files open here."),
+                Status::Listed => ("Not default", "Lumen is in Windows' list of browsers. Pick it there: Windows does not let an app pick itself."),
+                Status::Absent => ("Not default", "Adds Lumen to Windows' list of browsers, then opens the page where you pick it."),
             };
-            if let Some((msg, at)) = &i.page.flash
-                && at.elapsed().as_secs_f32() < 4.0
-            {
-                hint = msg.clone();
-            }
             let f = i.look.font(13.0, 450).align(Align::Center);
             let make = "Make Lumen your default browser";
             let (w_make, w_off) = (i.gfx.measure(make, f) + 26.0, i.gfx.measure("Unregister", f) + 26.0);
             let both = st != Status::Absent;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, &hint, w_make + if both { w_off + 8.0 } else { 0.0 });
+            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, w_make + if both { w_off + 8.0 } else { 0.0 });
             let cy = r.y + h / 2.0;
             draw_button(i, right, cy, make, PageHit::DefaultMake);
             if both {
@@ -2475,6 +2470,44 @@ pub fn set_search_rect(st: R) -> R {
 }
 
 const SET_NAV_W: f32 = 224.0;
+const SET_HEAD_H: f32 = 26.0;
+const FLASH_MS: u128 = 4_000;
+
+fn section_at(sections: &[f32], scroll: f32, max: f32, picked: Option<(usize, f32)>) -> usize {
+    match picked {
+        Some((n, at)) if at == scroll => n,
+        _ if max > 0.0 && scroll >= max - 1.0 => sections.len().saturating_sub(1),
+        _ => sections.iter().rposition(|y| *y <= scroll + 30.0).unwrap_or(0),
+    }
+}
+
+fn keep_hits_in(i: &mut Inner, from: usize, view: R) {
+    for (r, _) in &mut i.hits[from..] {
+        let (top, bottom) = (r.y.max(view.y), r.bottom().min(view.bottom()));
+        *r = R::new(r.x, top, r.w, (bottom - top).max(0.0));
+    }
+}
+
+fn draw_flash(i: &mut Inner, body: R) {
+    let Some((msg, at)) = i.page.flash.clone() else { return };
+    let Some(left) = FLASH_MS.checked_sub(at.elapsed().as_millis()).filter(|ms| *ms > 0) else {
+        i.page.flash = None;
+        return;
+    };
+    let th = i.theme;
+    let f = i.look.font(13.0, 500);
+    let room = (body.w - 80.0).max(120.0);
+    let text_w = i.gfx.measure(&msg, f).min(room - 36.0);
+    let lines = i.gfx.lines(&msg, f, text_w + 1.0) as f32;
+    let (w, h) = (text_w + 36.0, 18.0 * lines + 18.0);
+    let r = R::new(body.x + (body.w - w) / 2.0, body.bottom() - h - 20.0, w, h);
+    let rad = i.look.round(36.0);
+    i.gfx.round(r, rad, th.pill);
+    i.gfx.text_wrap(&msg, R::new(r.x + 18.0, r.y + 9.0, text_w + 1.0, h - 18.0), f, th.pill_ink);
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(i.hwnd), super::TIMER_FLASH, left as u32 + 20, None);
+    }
+}
 
 fn item_words(it: &Item) -> String {
     use Item::*;
@@ -2526,26 +2559,59 @@ pub(super) fn pal_label(it: &Item) -> String {
 fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     let th = i.theme;
     let lo = i.look.clone();
-    let q = super::wide_text(i.set_edit).trim().to_string();
+    let typed = super::wide_text(i.set_edit);
+    let q = typed.trim();
     let searching = !q.is_empty();
     let schema: Vec<(&'static str, Vec<Item>)> =
-        settings_schema().into_iter().map(|(name, items)| (name, items.into_iter().filter(|it| !searching || item_matches(&q, name, it)).collect())).collect();
+        settings_schema().into_iter().map(|(name, items)| (name, items.into_iter().filter(|it| !searching || item_matches(q, name, it)).collect())).collect();
     let nav = R::new(st.x, st.y, SET_NAV_W, st.h);
     i.gfx.line(nav.right(), st.y + lo.s4, nav.right(), st.bottom() - lo.s4, th.line, 1.0);
     i.gfx.text("Settings", R::new(nav.x + 24.0, nav.y + 26.0, nav.w - 32.0, 36.0), lo.font(26.0, 700), th.text);
     let build = env!("LUMEN_BUILD").split_whitespace().next().unwrap_or("");
     i.label(&format!("Lumen {} · {build}", env!("LUMEN_VERSION")), R::new(nav.x + 24.0, nav.y + 64.0, nav.w - 32.0, 16.0), th.faint);
+    let body = R::new(nav.right() + 1.0, st.y, st.w - nav.w - 1.0, st.h);
+    let col = R::new(body.x + 40.0, body.y, (body.w - 96.0).clamp(160.0, 720.0), body.h);
+    let inner = |r: R| R::new(r.x + 18.0, r.y, r.w - 36.0, r.h);
+    let mark = i.hits.len();
+    i.gfx.measure_only(true);
+    let heights: Vec<Vec<f32>> = schema
+        .iter()
+        .map(|(_, items)| items.iter().map(|it| draw_item(i, it, R::new(inner(col).x, 0.0, inner(col).w, 54.0), s) + 1.0).collect())
+        .collect();
+    i.gfx.measure_only(false);
+    i.hits.truncate(mark);
+    let mut sections = Vec::with_capacity(schema.len());
+    let mut total = 0.0;
+    for hs in &heights {
+        sections.push(total);
+        if !hs.is_empty() {
+            total += SET_HEAD_H + hs.iter().sum::<f32>() + 10.0 + 30.0;
+        }
+    }
+    i.page.max = (total + 54.0 - body.h).max(0.0);
+    if let Some(n) = i.page.nav_to.take()
+        && let Some(y) = sections.get(n)
+    {
+        i.page.scroll = y.min(i.page.max);
+        i.page.nav_at = Some((n, i.page.scroll));
+    }
+    i.page.scroll = i.page.scroll.clamp(0.0, i.page.max);
+    let picked = i.page.nav_at.filter(|(_, at)| *at == i.page.scroll).map(|(n, _)| n);
+    let current = if searching { picked.unwrap_or(usize::MAX) } else { section_at(&sections, i.page.scroll, i.page.max, i.page.nav_at) };
+
     let sr = set_search_rect(st);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.set_edit;
-    i.gfx.round(sr, lo.round(sr.h), th.raise);
+    i.gfx.round(sr, lo.round(sr.h), if focused || !typed.is_empty() { th.solid(th.raise) } else { th.raise });
     i.gfx.round_stroke(sr, lo.round(sr.h), if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     i.gfx.icon("search", sr.x + 12.0, sr.y + 10.0, 14.0, th.faint);
-    if q.is_empty() && !focused {
+    if typed.is_empty() && !focused {
         i.gfx.text("Search settings", R::new(sr.x + 34.0, sr.y, sr.w - 44.0, sr.h), lo.body, th.faint);
     }
-    let current = if searching { usize::MAX } else { i.page.sections.iter().rposition(|y| *y <= i.page.scroll + 30.0).unwrap_or(0) };
+    i.hit(sr, Hit::Page(PageHit::Find));
+    let nav_top = sr.bottom() + 12.0;
+    let step = ((st.bottom() - 12.0 - nav_top) / schema.len() as f32).clamp(24.0, 34.0);
     for (n, (name, items)) in schema.iter().enumerate() {
-        let r = R::new(nav.x + lo.s3, sr.bottom() + 12.0 + n as f32 * 34.0, nav.w - 2.0 * lo.s3, 32.0);
+        let r = R::new(nav.x + lo.s3, nav_top + n as f32 * step, nav.w - 2.0 * lo.s3, step - 2.0);
         let h = Hit::Page(PageHit::Nav(n));
         let on = n == current;
         let empty = items.is_empty();
@@ -2561,7 +2627,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     }
 
     let credit = R::new(nav.x + lo.s3 + 12.0, st.bottom() - 60.0, nav.w - 2.0 * lo.s3 - 12.0, 22.0);
-    let last = sr.bottom() + 12.0 + schema.len() as f32 * 34.0;
+    let last = nav_top + schema.len() as f32 * step;
     if s.settings.show_credit && credit.y > last + 8.0 {
         let f = lo.font(11.0, 450);
         let lead = "made by ";
@@ -2591,30 +2657,18 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
         i.hit(R::new(credit.x + lw, y2, cw + 2.0, credit.h), h);
     }
 
-    let body = R::new(nav.right() + 1.0, st.y, st.w - nav.w - 1.0, st.h);
-    let col = R::new(body.x + 40.0, body.y, (body.w - 96.0).clamp(160.0, 720.0), body.h);
-    let inner = |r: R| R::new(r.x + 18.0, r.y, r.w - 36.0, r.h);
-    let mark = i.hits.len();
-    i.gfx.clip(R::new(-10.0, -10.0, 1.0, 1.0));
-    let heights: Vec<Vec<f32>> = schema
-        .iter()
-        .map(|(_, items)| items.iter().map(|it| draw_item(i, it, R::new(inner(col).x, -2000.0, inner(col).w, 54.0), s) + 1.0).collect())
-        .collect();
-    i.gfx.unclip();
-    i.hits.truncate(mark);
     i.gfx.clip(body);
+    let first_row = i.hits.len();
     let mut y = body.y + 34.0 - i.page.scroll;
-    let mut sections = Vec::new();
     if searching && schema.iter().all(|(_, items)| items.is_empty()) {
         empty_state(i, R::new(col.x, y + 40.0, col.w, 200.0), "search", "Nothing matches", "Try fewer words, or another name for it.");
     }
     for ((name, items), hs) in schema.iter().zip(heights) {
-        sections.push(y + i.page.scroll - body.y - 34.0);
         if items.is_empty() {
             continue;
         }
         i.label(name, R::new(col.x + 4.0, y, col.w, 18.0), th.faint);
-        y += 26.0;
+        y += SET_HEAD_H;
         let card_h: f32 = hs.iter().sum::<f32>() + 10.0;
         let card = R::new(col.x, y, col.w, card_h);
         if card.bottom() >= body.y && card.y <= body.bottom() {
@@ -2634,8 +2688,8 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
         y += 5.0 + 30.0;
     }
     i.gfx.unclip();
-    i.page.sections = sections;
-    i.page.max = (y + i.page.scroll - body.bottom() + 20.0).max(0.0);
+    keep_hits_in(i, first_row, body);
+    draw_flash(i, body);
     close_button(i, st);
 }
 
@@ -3116,6 +3170,9 @@ pub fn click(i: &mut Inner, p: PageHit) {
         }
         PageHit::Fonts(k) => {
             i.page.font_pick = Some(FontPick::new(k, String::new()));
+            unsafe {
+                let _ = windows::Win32::UI::Input::KeyboardAndMouse::SetFocus(Some(i.hwnd));
+            }
             i.invalidate();
         }
         PageHit::FontPin(n) => {
@@ -3167,10 +3224,17 @@ pub fn click(i: &mut Inner, p: PageHit) {
         }
         PageHit::ResetGroup(group) => reset_group(i, group),        PageHit::Engine(n) => set(i, "search", json!(ENGINES[n].1)),
         PageHit::Nav(n) => {
-            if let Some(y) = i.page.sections.get(n) {
-                i.page.scroll = y.clamp(0.0, i.page.max);
-                i.invalidate();
+            let q = super::wide_text(i.set_edit);
+            let q = q.trim();
+            let found = settings_schema().get(n).is_some_and(|(name, items)| items.iter().any(|it| item_matches(q, name, it)));
+            if !q.is_empty() && !found {
+                unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(i.set_edit, &windows::core::HSTRING::new()).ok();
+                }
+                i.layout_edits();
             }
+            i.page.nav_to = Some(n);
+            i.invalidate();
         }
         PageHit::Find => {}
         PageHit::Done => send(&i.proxy, json!({"t": "panel", "open": false})),
@@ -3452,6 +3516,17 @@ impl Inner {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_menu_lights_the_section_you_are_in() {
+        let at = [0.0, 100.0, 900.0, 1000.0];
+        assert_eq!(super::section_at(&at, 0.0, 700.0, None), 0);
+        assert_eq!(super::section_at(&at, 80.0, 700.0, None), 1);
+        assert_eq!(super::section_at(&at, 700.0, 700.0, None), 3, "the end of the page is the last section");
+        assert_eq!(super::section_at(&at, 700.0, 700.0, Some((2, 700.0))), 2, "the one that was clicked wins");
+        assert_eq!(super::section_at(&at, 80.0, 700.0, Some((2, 700.0))), 1, "until the page is scrolled");
+        assert_eq!(super::section_at(&at, 0.0, 0.0, None), 0);
+    }
+
     use super::{classify_link, column, days_from_civil, fmt_bytes, fmt_value, group, midnight, summary, tile_label, unix_now};
 
     #[test]
