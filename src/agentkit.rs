@@ -34,9 +34,10 @@ pub struct Log {
 }
 
 impl Log {
-    pub fn net_idle(&self, idle: std::time::Duration) -> bool {
+    /// How long until the network has been quiet for `quiet`; None while a request is out.
+    pub fn quiet_in(&self, quiet: std::time::Duration) -> Option<std::time::Duration> {
         let pending = self.net.iter().any(|n| n.status == 0 && n.failed.is_empty());
-        !pending && self.last_net.is_none_or(|t| t.elapsed() >= idle)
+        (!pending).then(|| self.last_net.map_or(std::time::Duration::ZERO, |t| quiet.saturating_sub(t.elapsed())))
     }
 }
 

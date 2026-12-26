@@ -1197,8 +1197,9 @@ fn ref_text(r: &Ref) -> String {
 fn wait_network_idle(proxy: &EventLoopProxy<Ev>, who: &Who, tab: u64, ms: u64) {
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(ms) {
-        if call(proxy, who, Op::NetIdle { tab }).ok().and_then(|v| v.as_bool()) == Some(true) {
-            return;
+        let Ok(left) = call(proxy, who, Op::NetIdle { tab }) else { return };
+        match left.as_u64() {
+            None => thread::sleep(Duration::from_millis(30)),
         }
         thread::sleep(Duration::from_millis(120));
     }

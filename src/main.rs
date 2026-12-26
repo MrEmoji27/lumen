@@ -7475,8 +7475,8 @@ impl App {
                     let _ = reply.send(no_tab(tab));
                     return;
                 }
-                let idle = self.agent_logs.borrow().get(&tab).is_none_or(|log| log.net_idle(Duration::from_millis(250)));
-                let _ = reply.send(Ok(json!(idle)));
+                let left = self.agent_logs.borrow().get(&tab).map_or(Some(Duration::ZERO), |log| log.quiet_in(Duration::from_millis(250)));
+                let _ = reply.send(Ok(json!(left.map(|d| d.as_micros().div_ceil(1000) as u64))));
             }
             Op::Contexts { tab } => {
                 if mine(self, tab).is_none() {
