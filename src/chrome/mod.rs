@@ -921,6 +921,7 @@ const PAL_ROWS: usize = 12;
 #[derive(Clone)]
 struct PalRow {
     group: Option<&'static str>,
+    icon: &'static str,
     label: String,
     detail: String,
     run: PalRun,
@@ -975,24 +976,24 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
     next.compact = !next.compact;
     let which = |w: &'static str| json!({"t": "panel", "open": true, "which": w});
     let actions = [
-        ("New tab", PalRun::Msg(json!({"t": "newtab"}))),
-        ("New private tab", PalRun::Msg(json!({"t": "newPrivate"}))),
-        ("New private tab that closes itself", PalRun::Msg(json!({"t": "newBurn"}))),
-        ("Close tab", PalRun::Msg(json!({"t": "close", "id": active}))),
-        ("Reload", PalRun::Msg(json!({"t": "reload"}))),
-        ("Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
-        ("Settings: Look", PalRun::Set("look".into())),
-        ("Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
-        ("History", PalRun::Msg(which("history"))),
-        ("Bookmarks", PalRun::Msg(which("bookmarks"))),
-        ("Downloads", PalRun::Msg(which("downloads"))),
-        ("Control", PalRun::Msg(which("control"))),
-        ("Privacy report", PalRun::Msg(which("report"))),
-        ("Dashboard", PalRun::Msg(which("dashboard"))),
+        ("plus", "New tab", PalRun::Msg(json!({"t": "newtab"}))),
+        ("mask", "New private tab", PalRun::Msg(json!({"t": "newPrivate"}))),
+        ("clock", "New private tab that closes itself", PalRun::Msg(json!({"t": "newBurn"}))),
+        ("close", "Close tab", PalRun::Msg(json!({"t": "close", "id": active}))),
+        ("reload", "Reload", PalRun::Msg(json!({"t": "reload"}))),
+        ("sliders", "Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
+        ("palette", "Settings: Look", PalRun::Set("look".into())),
+        ("sidebar", "Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
+        ("history", "History", PalRun::Msg(which("history"))),
+        ("bookmark", "Bookmarks", PalRun::Msg(which("bookmarks"))),
+        ("download", "Downloads", PalRun::Msg(which("downloads"))),
+        ("zap", "Control", PalRun::Msg(which("control"))),
+        ("shield", "Privacy report", PalRun::Msg(which("report"))),
+        ("dashboard", "Dashboard", PalRun::Msg(which("dashboard"))),
     ];
     let rows: Vec<PalRow> = actions
         .into_iter()
-        .map(|(label, run)| PalRow { group: None, label: label.into(), detail: String::new(), run })
+        .map(|(icon, label, run)| PalRow { group: None, icon, label: label.into(), detail: String::new(), run })
         .filter(|r| q.is_empty() || pal_words(r, q))
         .map(|r| PalRow { label: lang::t(&r.label).into_owned(), ..r })
         .collect();
@@ -1002,7 +1003,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         for (section, items) in pages::settings_schema() {
             for it in &items {
                 if pages::item_matches(q, section, it) {
-                    rows.push(PalRow { group: None, label: lang::t(&pages::pal_label(it)).into_owned(), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
+                    rows.push(PalRow { group: None, icon: pages::section_icon(section), label: lang::t(&pages::pal_label(it)).into_owned(), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
                 }
             }
         }
@@ -1018,7 +1019,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
             } else {
                 String::new()
             };
-            PalRow { group: None, label: row.label(), detail: tag, run: PalRun::Switch { id: row.id, other: row.other } }
+            PalRow { group: None, icon: "tab", label: row.label(), detail: tag, run: PalRun::Switch { id: row.id, other: row.other } }
         })
         .collect();
     add("TABS", rows);
@@ -1028,6 +1029,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
             .iter()
             .map(|m| PalRow {
                 group: None,
+                icon: "bookmark",
                 label: if m.title.is_empty() { m.url.clone() } else { m.title.clone() },
                 detail: m.folder.clone(),
                 run: PalRun::Open(m.url.clone()),
@@ -1040,6 +1042,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
             .iter()
             .map(|v| PalRow {
                 group: None,
+                icon: "history",
                 label: if v.title.is_empty() { v.url.clone() } else { v.title.clone() },
                 detail: host(&v.url),
                 run: PalRun::Open(v.url.clone()),
@@ -3860,14 +3863,14 @@ impl Inner {
             self.gfx.text("Nothing matches", R::new(card.x, y + 8.0, card.w, 26.0), lo.font(12.5, 400).align(Align::Center), th.faint);
         }
         for n in 0..shown {
-            let (group, label, detail, is_set, tab_url) = {
+            let (group, icon, label, detail, site_url) = {
                 let row = &self.pal_rows[n];
-                let is_set = matches!(row.run, PalRun::Set(_));
-                let tab_url = match &row.run {
+                let site_url = match &row.run {
+                    PalRun::Open(url) => url.clone(),
                     PalRun::Switch { id, other } if other.is_none() => s.tabs.iter().find(|t| t.id == *id).map_or(String::new(), |t| t.url.clone()),
                     _ => String::new(),
                 };
-                (row.group, row.label.clone(), row.detail.clone(), is_set, tab_url)
+                (row.group, row.icon, row.label.clone(), row.detail.clone(), site_url)
             };
             if let Some(g) = group {
                 self.label(g, R::new(card.x + 12.0, y, card.w - 24.0, 16.0), th.faint);
@@ -3881,10 +3884,10 @@ impl Inner {
                 self.gfx.round(r, lo.round(r.h), th.hover.alpha(0.6));
             }
             let tx = if detail.is_empty() { r.right() - 8.0 } else { self.tag(&detail, r.right() - 8.0, r.y + r.h / 2.0, th.faint) - 6.0 };
-            if is_set {
-                self.gfx.icon(pages::section_icon(&detail), r.x + 11.0, r.y + 8.0, 14.0, th.faint);
-            } else if !tab_url.is_empty() {
-                pages::site_icon(self, R::new(r.x + 10.0, r.y + 7.0, 16.0, 16.0), &host(&tab_url));
+            if site_url.is_empty() {
+                self.gfx.icon(icon, r.x + 11.0, r.y + 8.0, 14.0, th.faint);
+            } else {
+                pages::site_icon(self, R::new(r.x + 10.0, r.y + 7.0, 16.0, 16.0), &host(&site_url));
             }
             self.gfx.text_own(&label, R::new(r.x + 34.0, r.y, tx - r.x - 34.0, r.h), lo.font(12.5, 450), th.text);
             self.hit(r, h);
