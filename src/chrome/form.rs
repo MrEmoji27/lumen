@@ -101,15 +101,22 @@ pub fn open_fields(i: &mut Inner, title: &str, fields: &[(&str, &str, bool)], ac
             }
         }
     }
-    let first = match i.form.as_ref().and_then(|f| f.fields.first()) {
-        Some((_, _, true)) => i.form_secret_edit,
-        _ => i.form_edits[0],
-    };
+    let first = first_box(i);
+    i.card_opened();
     i.layout_edits();
     unsafe {
         let _ = SetFocus(Some(first));
     }
     i.invalidate();
+}
+
+pub fn first_box(i: &Inner) -> HWND {
+    box_of(i, 0)
+}
+
+/// A form a page asked for, or one with something typed in it.
+pub fn stays(i: &Inner) -> bool {
+    i.form.as_ref().is_some_and(|f| f.act.for_page() || f.fields.iter().enumerate().any(|(n, (_, was, _))| super::wide_text(box_of(i, n)) != *was))
 }
 
 fn box_of(i: &Inner, n: usize) -> HWND {

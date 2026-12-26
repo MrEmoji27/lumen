@@ -24,6 +24,7 @@ pub enum PageHit {
     Fonts(&'static str),
     FontPin(usize),
     FontClose,
+    FontCard,
     ThemeSave,
     ThemeApply(usize),
     ThemeDelete(usize),
@@ -1131,6 +1132,7 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
     };
     i.hit(st, Hit::Page(PageHit::FontClose));
     let card = R::new(st.x + (st.w - 540.0) / 2.0, st.y + 36.0, 540.0_f32.min((st.w - 40.0).max(200.0)), (st.h - 96.0).max(200.0));
+    i.hit(card, Hit::Page(PageHit::FontCard));
     i.gfx.round(card.inset(-2.0, -2.0), i.look.r_lg + 2.0, th.shade.alpha(0.5));
     i.gfx.round(card, i.look.r_lg, th.raise);
     i.gfx.round_stroke(card, i.look.r_lg, th.accent.alpha(0.4), 1.0);
@@ -3249,6 +3251,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
             i.page.font_pick = None;
             set(i, key, json!(family));
         }
+        PageHit::FontCard => {}
         PageHit::FontClose => {
             i.page.font_pick = None;
             i.invalidate();

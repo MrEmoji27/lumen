@@ -80,6 +80,43 @@ static NEXT_NAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None)
 
 pub const WM_SHOT: u32 = 0x8001;
 pub const WM_HOVER: u32 = 0x8002;
+pub const WM_CARDS: u32 = 0x8003;
+
+/// Clicks what lies under a point beside the chrome: the page's own window, or the dark round a peek.
+unsafe fn click_under(chrome: windows::Win32::Foundation::HWND, x: i32, y: i32) {
+    use windows::Win32::{
+        Foundation::{LPARAM, POINT, RECT, WPARAM},
+        Graphics::Gdi::{ClientToScreen, PtInRect, ScreenToClient},
+        UI::WindowsAndMessaging::*,
+    };
+    unsafe {
+        let mut at = POINT { x, y };
+        let _ = ClientToScreen(chrome, &mut at);
+        let mut on = GetParent(chrome).unwrap_or_default();
+        loop {
+            let mut next = GetWindow(on, GW_CHILD).ok();
+            while let Some(w) = next {
+                let mut r = RECT::default();
+                let _ = GetWindowRect(w, &mut r);
+                if w != chrome && IsWindowVisible(w).as_bool() && PtInRect(&r, at).as_bool() {
+                    break;
+                }
+                next = GetWindow(w, GW_HWNDNEXT).ok();
+            }
+            let Some(w) = next else { break };
+            on = w;
+        }
+        let mut name = [0u16; 64];
+        let n = GetClassNameW(on, &mut name) as usize;
+        eprintln!("lumen: click on {}", String::from_utf16_lossy(&name[..n]));
+        let _ = ScreenToClient(on, &mut at);
+        let lp = LPARAM(((at.y as isize) << 16) | (at.x as isize & 0xffff));
+        let _ = PostMessageW(Some(on), WM_MOUSEMOVE, WPARAM(0), lp);
+        let _ = PostMessageW(Some(on), WM_LBUTTONDOWN, WPARAM(1), lp);
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        let _ = PostMessageW(Some(on), WM_LBUTTONUP, WPARAM(0), lp);
+    }
+}
 
 pub fn requested(i: &Inner) {
     unsafe {
@@ -175,6 +212,13 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                         if let Ok(edit) = GetDlgItem(Some(hwnd), id) {
                             let _ = PostMessageW(Some(edit), WM_KEYDOWN, WPARAM(vk), LPARAM(0));
                         }
+                    }
+                    "outside" => {
+                        let (x, y) = xy(&args);
+                        click_under(hwnd, x as i32, y as i32);
+                    }
+                    "cards" => {
+                        let _ = PostMessageW(Some(hwnd), WM_CARDS, WPARAM(0), LPARAM(0));
                     }
                     "killfocus" => {
                         let _ = PostMessageW(Some(hwnd), WM_KILLFOCUS, WPARAM(0), LPARAM(0));

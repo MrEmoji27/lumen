@@ -156,6 +156,7 @@ pub fn open_over(i: &mut Inner, act: ConfirmKind) {
         None => return,
     };
     i.confirm = Some(ConfirmCard { title, text, act, rect, buttons });
+    i.card_opened();
     i.layout_edits();
     unsafe {
         let _ = SetFocus(Some(i.hwnd));
@@ -239,6 +240,11 @@ pub fn key(i: &mut Inner, vk: u32) -> bool {
         }
         _ => false,
     }
+}
+
+/// What a page asked needs an answer: a click beside it is not one.
+pub fn stays(i: &Inner) -> bool {
+    i.confirm.as_ref().is_some_and(|c| matches!(c.act, ConfirmKind::Page { .. } | ConfirmKind::External { .. }))
 }
 
 pub fn clicked_outside(i: &mut Inner, h: &Option<Hit>) {

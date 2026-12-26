@@ -101,6 +101,7 @@ pub fn open(i: &mut Inner, key: &str, was: String, color: Color, anchor: Option<
         None => R::default(),
     };
     i.color.as_mut().unwrap().rect = rect;
+    i.card_opened();
     unsafe {
         let _ = SetWindowTextW(i.color_edit, &HSTRING::from(color.hex()));
     }

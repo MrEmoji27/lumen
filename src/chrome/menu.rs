@@ -43,7 +43,8 @@ fn rows_of(items: &[(u32, String, bool)]) -> Vec<Row> {
         .collect()
 }
 
-fn geometry(i: &Inner, rows: &[Row], x: f32, y: f32) -> (R, Vec<R>) {
+/// `button`: what was clicked to open it. The menu keeps clear of it, so a second click there shuts the menu.
+fn geometry(i: &Inner, rows: &[Row], x: f32, y: f32, button: Option<R>) -> (R, Vec<R>) {
     let (w_win, h_win) = i.size_dip();
     let lo = &i.look;
     let lf = lo.font(12.5, 500);
@@ -61,7 +62,12 @@ fn geometry(i: &Inner, rows: &[Row], x: f32, y: f32) -> (R, Vec<R>) {
     }
     let w = w.min(420.0);
     let x = x.min(w_win - w - PAD - 2.0).max(4.0);
-    let y = y.min(h_win - h - PAD - 2.0).max(4.0);
+    let low = h_win - PAD - 2.0;
+    let y = match button {
+        Some(b) if b.bottom() + 4.0 + h <= low => b.bottom() + 4.0,
+        Some(b) if b.y - 4.0 - h >= 4.0 => b.y - 4.0 - h,
+        _ => y.min(low - h).max(4.0),
+    };
     let rect = R::new(x, y, w, h);
     let mut rects = Vec::new();
     let mut ry = rect.y + PAD;
@@ -93,9 +99,11 @@ pub fn open_rows_or(i: &mut Inner, items: &[(u32, String, bool)], x: f32, y: f32
 fn open_with(i: &mut Inner, items: &[(u32, String, bool)], x: f32, y: f32, act: Chosen, on_cancel: Option<Box<dyn FnOnce(&mut Inner)>>) {
     i.close_cards();
     let rows = rows_of(items);
-    let (rect, row_rects) = geometry(i, &rows, x, y);
+    let button = i.pressed_button();
+    let (rect, row_rects) = geometry(i, &rows, x, y, button);
     let sel = rows.iter().position(|r| r.enabled && r.id != 0).unwrap_or(0);
     i.menu = Some(MenuCard { rows, act: Some(act), on_cancel, rect, row_rects, sel });
+    i.card_opened();
     unsafe {
         let _ = SetFocus(Some(i.hwnd));
         SetCapture(i.hwnd);

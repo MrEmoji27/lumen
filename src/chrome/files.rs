@@ -245,6 +245,7 @@ pub fn open_at(i: &mut Inner, what: FileWhat, dir: PathBuf) {
         let _ = SetWindowTextW(i.file_path_edit, &HSTRING::from(dir.to_string_lossy().to_string()));
         let _ = SetWindowTextW(i.file_name_edit, &HSTRING::from(suggested.as_str()));
     }
+    i.card_opened();
     start_read(i, &dir, 1);
     i.layout_edits();
     unsafe {

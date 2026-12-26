@@ -1434,7 +1434,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                     app.layout();
                 }
                 WindowEvent::Focused(true) => {
-                    app.focus_page();
+                    if app.ui_full() || !app.chrome.focus_card() {
+                        app.focus_page();
+                    }
                     if app.panel == Panel::Settings {
                         app.push();
                     }
@@ -2438,7 +2440,8 @@ impl App {
             self.chrome.focus();
             return;
         }
-        match self.active_tab().and_then(|t| t.view.as_ref()) {
+        let glance = self.glance.as_ref().map(|g| &g.2);
+        match glance.or_else(|| self.active_tab().and_then(|t| t.view.as_ref())) {
             Some(v) => {
                 let _ = v.focus();
             }
@@ -4770,6 +4773,13 @@ impl App {
                 self.push();
             }
             Ev::PaneFocus(id) => {
+                let shown = id == self.active || self.split == Some(id) || self.glance.as_ref().is_some_and(|g| g.0 == id);
+                if shown && self.panel == Panel::None {
+                    self.chrome.page_focused();
+                    if self.glance.as_ref().is_some_and(|g| g.0 != id) {
+                        self.close_glance();
+                    }
+                }
                 if self.split == Some(id) {
                     self.activate(id);
                 }
@@ -6306,6 +6316,7 @@ impl App {
                 self.layout();
                 self.push();
             }
+            "focusPage" if self.chrome.busy() => {}
             "focusPage" => self.focus_page(),
             "secret" => self.on_secret(&m),
             "dl" => {

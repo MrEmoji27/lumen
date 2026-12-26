@@ -581,7 +581,11 @@ unsafe extern "system" fn shield_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
     unsafe {
         match m {
             WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-            WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => LRESULT(0),
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN => {
+                crate::chrome::clicked_outside(false);
+                LRESULT(0)
+            }
+            WM_LBUTTONUP | WM_RBUTTONUP | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => LRESULT(0),
             _ => DefWindowProcW(h, m, w, l),
         }
     }

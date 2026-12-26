@@ -417,6 +417,7 @@ pub enum Hit {
     ZoomChip,
     TabSearch(usize),
     SearchCard,
+    SiteCard,
     Pal(usize),
     PaletteCard,
     SayCard,
@@ -634,6 +635,8 @@ pub(crate) struct Inner {
     hits: Vec<(R, Hit)>,
     hover: Option<Hit>,
     press: Option<Hit>,
+    clicked: Option<(Hit, Instant)>,
+    opened_by: Option<Hit>,
     scroll: f32,
     list_max: f32,
     drag: Option<Drag>,
@@ -1186,6 +1189,7 @@ impl Chrome {
                 None,
             )
             .expect("chrome window");
+            CHROME.store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
             let edit_style = WINDOW_STYLE(ES_AUTOHSCROLL as u32) | WS_CHILD;
             let dim = CreateWindowExW(
                 WS_EX_LAYERED,
@@ -1440,6 +1444,8 @@ impl Chrome {
                 hits: Vec::new(),
                 hover: None,
                 press: None,
+                clicked: None,
+                opened_by: None,
                 scroll: 0.0,
                 list_max: 0.0,
                 drag: None,
@@ -1744,6 +1750,51 @@ impl Chrome {
         }
     }
 
+    /// The page has the focus: the person clicked it, unless the chrome took it back since.
+    pub fn page_focused(&self) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        let ours = unsafe {
+            let f = GetFocus();
+            f == self.hwnd || IsChild(self.hwnd, f).as_bool()
+        };
+        if !ours {
+            i.click_off(&None);
+        }
+    }
+
+    /// Someone is busy in the chrome: a card is open, or the address is being typed.
+    pub fn busy(&self) -> bool {
+        self.inner.try_borrow().is_ok_and(|i| i.editing || i.cards_open() > 0)
+    }
+
+    /// Back in Lumen with a card open: the keys go to its text box, or to the chrome.
+    pub fn focus_card(&self) -> bool {
+        let Ok(i) = self.inner.try_borrow() else { return false };
+        if i.cards_open() == 0 {
+            return false;
+        }
+        let to = if i.form.is_some() {
+            form::first_box(&i)
+        } else if i.confirm.is_some() || i.menu.is_some() {
+            i.hwnd
+        } else if i.files.is_some() {
+            i.file_path_edit
+        } else if i.say.is_some() {
+            i.say_edit
+        } else if i.pal_open {
+            i.palette_edit
+        } else if i.search_open {
+            i.search_edit
+        } else {
+            i.hwnd
+        };
+        drop(i);
+        unsafe {
+            let _ = SetFocus(Some(to));
+        }
+        true
+    }
+
     pub fn focus(&self) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         if i.ntp_visible() {
@@ -1804,6 +1855,7 @@ impl Chrome {
             send(&i.proxy, json!({"t": "peek", "on": true}));
         }
         i.search_open = true;
+        i.card_opened();
         i.search_sel = 0;
         unsafe {
             SetWindowTextW(i.search_edit, &HSTRING::from("")).ok();
@@ -1828,6 +1880,7 @@ impl Chrome {
             send(&i.proxy, json!({"t": "peek", "on": true}));
         }
         i.pal_open = true;
+        i.card_opened();
         i.pal_sel = 0;
         unsafe {
             SetWindowTextW(i.palette_edit, &HSTRING::from("")).ok();
@@ -2489,6 +2542,7 @@ impl Inner {
             send(&self.proxy, json!({"t": "peek", "on": true}));
         }
         self.say = Some(Say { session, name, mode: 0 });
+        self.card_opened();
         unsafe {
             SetWindowTextW(self.say_edit, &HSTRING::from("")).ok();
         }
@@ -2859,6 +2913,87 @@ impl Inner {
             }
             _ => confirm::open(self, confirm::ConfirmKind::Page { aid: a.aid, host: a.host.clone(), ask: a.ask.clone(), many: a.many }),
         }
+    }
+
+    /// A click shuts every card it did not land on. Text the person typed, and what a page asked, stay.
+    /// True when something went.
+    fn click_off(&mut self, h: &Option<Hit>) -> bool {
+        let before = self.cards_open();
+        let bare = matches!(h, None | Some(Hit::Drag));
+        if !matches!(h, Some(Hit::Sugg(_) | Hit::Omni)) {
+            self.end_edit();
+        }
+        if self.search_open && !matches!(h, Some(Hit::TabSearch(_) | Hit::SearchCard)) {
+            self.close_search();
+        }
+        let typed = bare && !wide_text(self.say_edit).trim().is_empty();
+        if self.say.is_some() && !typed && !matches!(h, Some(Hit::SayCard | Hit::SayMode(_) | Hit::SaySend | Hit::SayClose | Hit::AgentMessage(..))) {
+            self.close_say();
+        }
+        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteSettings | Hit::SiteAdblock)) {
+            self.site_open = false;
+            send(&self.proxy, json!({"t": "focusPage"}));
+        }
+        if self.color.is_some()
+            && !matches!(h, Some(Hit::ColorCard | Hit::ColorArea | Hit::ColorHue | Hit::ColorPreset(_) | Hit::ColorRecent(_) | Hit::ColorDone))
+        {
+            color::done(self);
+        }
+        let asked = self.confirm.is_some();
+        if !(bare && form::stays(self)) {
+            form::clicked_outside(self, h);
+        }
+        if !(bare && confirm::stays(self)) {
+            confirm::clicked_outside(self, h);
+        }
+        menu::clicked_outside(self, h);
+        if !asked {
+            files::clicked_outside(self, h);
+        }
+        if self.pal_open && !matches!(h, Some(Hit::Pal(_) | Hit::PaletteCard)) {
+            self.close_palette();
+        }
+        if self.page.font_pick.is_some() && !matches!(h, Some(Hit::Page(_))) {
+            self.page.font_pick = None;
+            self.layout_edits();
+        }
+        let shut = self.cards_open() < before;
+        if shut {
+            self.invalidate();
+        }
+        shut
+    }
+
+    fn cards_open(&self) -> usize {
+        [
+            self.search_open,
+            self.pal_open,
+            self.site_open,
+            self.say.is_some(),
+            self.color.is_some(),
+            self.form.is_some(),
+            self.confirm.is_some(),
+            self.menu.is_some(),
+            self.files.is_some(),
+            self.page.font_pick.is_some() && self.state.as_ref().is_some_and(|s| s.panel == "settings"),
+        ]
+        .iter()
+        .filter(|on| **on)
+        .count()
+    }
+
+    /// Where the button is that the person clicked just now. Not a row of a menu: that one is gone.
+    fn pressed_button(&self) -> Option<R> {
+        let (h, at) = self.clicked.as_ref()?;
+        if at.elapsed().as_millis() >= 1000 || matches!(h, Hit::MenuRow(_)) {
+            return None;
+        }
+        self.hits.iter().rev().find(|(_, k)| k == h).map(|(r, _)| *r)
+    }
+
+    /// Remembers the button that opened a card, so that the same button shuts it.
+    fn card_opened(&mut self) {
+        self.opened_by = self.clicked.take().filter(|(_, at)| at.elapsed().as_millis() < 1000).map(|(h, _)| h);
     }
 
     fn close_cards(&mut self) {
@@ -3716,6 +3851,7 @@ impl Inner {
             R::new(x, 86.0 + self.ws_h(s), w, h)
         };
         self.float_card(card, 1.0);
+        self.hit(card, Hit::SiteCard);
         let site = host(&tab.url);
         pages::site_icon(self, R::new(card.x + 14.0, card.y + 16.0, 18.0, 18.0), &site);
         self.gfx.text(&site, R::new(card.x + 42.0, card.y + 12.0, card.w - 56.0, 20.0), lo.font(13.0, 600), th.text);
@@ -5150,10 +5286,18 @@ impl Inner {
 
     fn mouse_down(&mut self, x: f32, y: f32, dbl: bool) {
         let h = self.hit_at(x, y);
-        if self.editing && !matches!(h, Some(Hit::Sugg(_)) | Some(Hit::Omni)) {
+        if h.is_none() && self.state.as_ref().is_some_and(|s| s.glance) {
+            send(&self.proxy, json!({"t": "glanceClose"}));
+        }
+        if matches!(h, None | Some(Hit::Drag | Hit::Omni | Hit::NtpSearch)) {
+            self.click_off(&h);
+        }
+        let typing = self.editing || unsafe { GetFocus() } == self.ntp_edit;
+        if typing && !matches!(h, Some(Hit::Sugg(_) | Hit::Omni | Hit::NtpSearch)) {
             unsafe {
                 let _ = SetFocus(Some(self.hwnd));
             }
+            self.layout_edits();
         }
         self.press = h.clone();
         match h {
@@ -5232,31 +5376,12 @@ impl Inner {
         }
         let h = self.hit_at(x, y);
         let pressed = self.press.take();
-        if h.is_none() || h != pressed {
+        let shut = self.click_off(&pressed);
+        if h.is_none() || h != pressed || (shut && h == self.opened_by) {
             self.invalidate();
             return;
         }
-        if self.search_open && !matches!(h, Some(Hit::TabSearch(_)) | Some(Hit::SearchCard)) {
-            self.close_search();
-        }
-        if self.say.is_some() && !matches!(h, Some(Hit::SayCard | Hit::SayMode(_) | Hit::SaySend | Hit::SayClose | Hit::AgentMessage(..))) {
-            self.close_say();
-        }
-        if self.site_open && !matches!(h, Some(Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteSettings | Hit::SiteAdblock)) {
-            self.site_open = false;
-        }
-        if self.color.is_some()
-            && !matches!(h, Some(Hit::ColorCard | Hit::ColorArea | Hit::ColorHue | Hit::ColorPreset(_) | Hit::ColorRecent(_) | Hit::ColorDone))
-        {
-            color::done(self);
-        }
-        form::clicked_outside(self, &h);
-        confirm::clicked_outside(self, &h);
-        menu::clicked_outside(self, &h);
-        files::clicked_outside(self, &h);
-        if self.pal_open && !matches!(h, Some(Hit::Pal(_)) | Some(Hit::PaletteCard)) {
-            self.close_palette();
-        }
+        self.clicked = h.clone().map(|h| (h, Instant::now()));
         let p = &self.proxy;
         match h.unwrap() {
             Hit::Back => send(p, json!({"t": "back"})),
@@ -5470,6 +5595,12 @@ impl Inner {
                 self.site_open = opening;
                 if opening {
                     send(p, json!({"t": "siteOpen"}));
+                    // With the focus here, a click on the page is heard as the page taking it.
+                    unsafe {
+                        let _ = SetFocus(Some(self.hwnd));
+                    }
+                } else {
+                    send(p, json!({"t": "focusPage"}));
                 }
             }
             Hit::SitePerm(kind, v) => {
@@ -6111,7 +6242,9 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 LRESULT(0)
             }
             WM_MBUTTONUP => {
-                match i.hit_at(x, y) {
+                let h = i.hit_at(x, y);
+                i.click_off(&h);
+                match h {
                     Some(Hit::Tab(id)) => send(&i.proxy, json!({"t": "close", "id": id})),
                     Some(Hit::Page(pages::PageHit::Bm(id))) => {
                         if let Some(m) = i.state.as_ref().and_then(|s| s.bookmarks.iter().find(|m| m.id == id)) {
@@ -6127,6 +6260,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 drop(i);
                 let _ = (hits, me);
                 if let Ok(mut i) = cell.try_borrow_mut() {
+                    let h = i.hit_at(x, y);
+                    i.click_off(&h);
                     i.context(x, y);
                 }
                 LRESULT(0)
@@ -6279,6 +6414,26 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 LRESULT(0)
             }
             #[cfg(debug_assertions)]
+            shot::WM_CARDS => {
+                let open = |on: bool, name: &'static str| on.then_some(name);
+                let all = [
+                    open(i.search_open, "search"),
+                    open(i.pal_open, "palette"),
+                    open(i.site_open, "site"),
+                    open(i.say.is_some(), "say"),
+                    open(i.color.is_some(), "color"),
+                    open(i.form.is_some(), "form"),
+                    open(i.confirm.is_some(), "confirm"),
+                    open(i.menu.is_some(), "menu"),
+                    open(i.files.is_some(), "files"),
+                    open(i.page.font_pick.is_some(), "font"),
+                    open(i.state.as_ref().is_some_and(|s| s.glance), "peek"),
+                    open(!i.sugg.is_empty(), "suggestions"),
+                ];
+                eprintln!("lumen: cards {:?}", all.iter().flatten().collect::<Vec<_>>());
+                LRESULT(0)
+            }
+            #[cfg(debug_assertions)]
             shot::WM_SHOT => {
                 shot::requested(&i);
                 LRESULT(0)
@@ -6287,6 +6442,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 let gain = HWND(lp.0 as _);
                 if i.menu.is_some() && gain != hwnd && !IsChild(hwnd, gain).as_bool() {
                     menu::blur(&mut i);
+                }
+                LRESULT(0)
+            }
+            WM_OUTSIDE => {
+                i.click_off(&None);
+                if wp.0 == 1 {
+                    send(&i.proxy, json!({"t": "glanceClose"}));
                 }
                 LRESULT(0)
             }
@@ -6299,10 +6461,27 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
     }
 }
 
+const WM_OUTSIDE: u32 = WM_APP + 0x20;
+static CHROME: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// A click on a window of Lumen's that lies over the page. `glance`: on the dark round a peek.
+pub fn clicked_outside(glance: bool) {
+    let hwnd = HWND(CHROME.load(std::sync::atomic::Ordering::Relaxed) as _);
+    unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_OUTSIDE, WPARAM(glance as usize), LPARAM(0));
+    }
+}
+
 extern "system" fn dim_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         let old: WNDPROC = std::mem::transmute(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         match msg {
+            WM_NCHITTEST => LRESULT(HTCLIENT as isize),
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN => {
+                clicked_outside(true);
+                LRESULT(0)
+            }
             WM_ERASEBKGND => {
                 let mut rc = RECT::default();
                 let _ = GetClientRect(hwnd, &mut rc);
