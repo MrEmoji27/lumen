@@ -3266,6 +3266,7 @@ impl Inner {
         let hov = self.is_hover(&Hit::Omni);
         let focused = self.editing;
         let orad = lo.round(o.h);
+        let (icon_y, plate_y) = (o.y + (o.h - 16.0) / 2.0, o.y + (o.h - 24.0) / 2.0);
         self.gfx.round(o, orad, if hov && !focused { th.raise.mix(th.hover, 0.5) } else { th.raise });
         if focused {
             self.gfx.round_stroke(o, orad, th.text.alpha(0.85), 1.5);
@@ -3275,15 +3276,15 @@ impl Inner {
         let secure = act.as_ref().is_some_and(|t| t.url.starts_with("https://"));
         let site = act.as_ref().is_some_and(|t| t.url.starts_with("http"));
         if compact && !in_toolbar {
-            self.gfx.icon("search", o.x + (o.w - 16.0) / 2.0, o.y + 9.0, 16.0, th.dim);
+            self.gfx.icon("search", o.x + (o.w - 16.0) / 2.0, icon_y, 16.0, th.dim);
         } else {
             let icon = if secure && !focused { "lock" } else if site && !focused { "globe" } else { "search" };
-            let plate = R::new(o.x + 4.0, o.y + 5.0, 28.0, 24.0);
+            let plate = R::new(o.x + 4.0, plate_y, 28.0, 24.0);
             let hov = self.is_hover(&Hit::SiteInfo) || self.site_open;
             if site && !focused && hov {
                 self.gfx.round(plate, 7.0, th.hover);
             }
-            self.gfx.icon(icon, o.x + 10.0, o.y + 9.0, 16.0, if hov && site { th.text } else if secure { th.dim } else { th.faint });
+            self.gfx.icon(icon, o.x + 10.0, icon_y, 16.0, if hov && site { th.text } else if secure { th.dim } else { th.faint });
             if !focused {
                 let text = act.as_ref().filter(|t| t.status != "new").map(|t| {
                     let h = host(&t.url);
@@ -3299,13 +3300,13 @@ impl Inner {
         self.hit(o, Hit::Omni);
         let full_bar = !compact || in_toolbar;
         if site && full_bar && !focused {
-            self.hit(R::new(o.x + 4.0, o.y + 5.0, 28.0, 24.0), Hit::SiteInfo);
+            self.hit(R::new(o.x + 4.0, plate_y, 28.0, 24.0), Hit::SiteInfo);
         }
         if full_bar && !focused && s.zoom != 100 && act.as_ref().is_some_and(|t| !t.url.is_empty()) {
             let label = format!("{}%", s.zoom);
             let f = lo.font(11.5, 500);
             let w = self.gfx.measure(&label, f) + 16.0;
-            let r = R::new(o.right() - 36.0 - w, o.y + 5.0, w, 24.0);
+            let r = R::new(o.right() - 36.0 - w, plate_y, w, 24.0);
             let h = Hit::ZoomChip;
             let hov = self.is_hover(&h);
             self.gfx.round(r, r.h / 2.0, if hov { th.press } else { th.hover });
@@ -3313,7 +3314,7 @@ impl Inner {
             self.hit(r, h);
         }
         if full_bar && !focused && act.as_ref().is_some_and(|t| !t.url.is_empty() && !t.agent) {
-            let r = R::new(o.right() - 30.0, o.y + 5.0, 24.0, 24.0);
+            let r = R::new(o.right() - 30.0, plate_y, 24.0, 24.0);
             let h = Hit::Star;
             let a = self.motion.hover(Id::Button("star"), if self.is_hover(&h) { 1.0 } else { 0.0 });
             if a > 0.02 {
