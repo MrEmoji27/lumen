@@ -7,7 +7,7 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
-## 0.8.5 — 2026-12-26
+## 0.8.5 — 2026-12-27
 
 Downloads you can trust. Your passwords come with you, Lumen speaks four languages, and it tells you when there is a new Lumen.
 
@@ -53,9 +53,14 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
 - **"Sign in with Google" opens.** The pop-up blocker took the sign-in window for an ad, on every
   site, until you allowed that site. Now the windows of Google, Apple, Microsoft, GitHub, Discord,
   Facebook and a dozen more open when you click for them. Ad windows stay shut.
+- **A login that opens an empty window first works too.** Many sites open the window, then tell it where to go.
+  Lumen saw no address and shut it. Now the window waits out of sight until it has one. A login: you see it.
+  Anything else: it is gone, and you never saw it.
 - **A wallpaper costs about half.** A 4K picture was kept whole behind the start page. Now Lumen keeps
   what your screen can show: 39 MB with one, not 72, on a 1920 x 1080 screen. And each picture you
   tried stayed in memory until you closed Lumen, 32 MB a time. Now the old one goes.
+- **Small things.** Every row of the command palette has an icon. "Fill from KeePass" says "KeePass" when there is no room.
+  The icons in the top toolbar's address field sit in the middle. A few words were still English in the other languages.
 
 ## 0.8.2 — 2026-12-26
 
