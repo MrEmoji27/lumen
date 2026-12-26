@@ -1,0 +1,34 @@
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/img/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.put.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p site/img site/font
+          cp docs/img/readme-*.png docs/img/readme-demo.webp docs/img/look-drive.png site/img/
+          cp ui/fonts/sans-instrument.woff2 site/font/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: put
+        uses: actions/deploy-pages@v4

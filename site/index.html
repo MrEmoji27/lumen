@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen browser</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A Windows browser that gets out of your RAM. Ten sites left open, 124 MB. Written in Rust. Free, GPL-3.0.">
+<meta property="og:title" content="Lumen: a Windows browser that gets out of your RAM">
+<meta property="og:description" content="Ten sites left open, 124 MB. Written in Rust. Your AI agent can drive it too.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://mremoji27.github.io/lumen/img/readme-signal-dark.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141414'/%3E%3Ccircle cx='16' cy='10.5' r='3.6' fill='%23ff4a3a'/%3E%3Ccircle cx='16' cy='21.5' r='3.6' fill='%23ff4a3a'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Lumen;src:url(font/sans-instrument.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f0efea,#121211);--card:light-dark(#fff,#1d1d1b);--ink:light-dark(#141414,#f2f0ea);--dim:light-dark(#625e56,#a6a299);--line:light-dark(#dad7cd,#33322f);--red:light-dark(#e2301f,#ff4a3a);--on:light-dark(#fff,#160504);--wash:none}
+:root[data-look=glass]{color-scheme:dark;--bg:#1a1240;--card:#ffffff1c;--ink:#fff;--dim:#d3cbee;--line:#ffffff33;--red:#ff7ab8;--on:#22062e;--wash:linear-gradient(160deg,#3c2bb0,#6a2a8c 55%,#a8365f)}
+:root[data-look=precise]{color-scheme:dark;--bg:#0a0a0d;--card:#131318;--ink:#f1f0f7;--dim:#9b99ab;--line:#2a2934;--red:#8b7bff;--on:#0a0a0d}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);background-image:var(--wash);background-attachment:fixed;color:var(--ink);font:17px/1.55 Lumen,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(40px,6vw,88px) max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+a{color:inherit;text-underline-offset:3px}
+h1{font-size:clamp(38px,5.6vw,68px);line-height:1.02;letter-spacing:-.03em;margin:0 0 20px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,42px);line-height:1.08;letter-spacing:-.02em;margin:0 0 14px;font-weight:700;text-wrap:balance}
+h3{font-size:20px;margin:0 0 10px}
+p{margin:0 0 16px;max-width:62ch}
+.dim{color:var(--dim)}
+small,.small{font-size:14px;line-height:1.5}
+nav{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;padding:14px max(5vw,16px);max-width:calc(1180px + 10vw);margin:0 auto}
+nav b{font-size:22px;letter-spacing:-.02em;margin-right:auto}nav b i{color:var(--red);font-style:normal}
+nav a{text-decoration:none;color:var(--dim);padding:10px 0}nav a:hover{color:var(--ink)}
+.go{display:inline-flex;align-items:center;min-height:50px;padding:0 26px;border-radius:25px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600;border:0;font-size:17px;cursor:pointer}
+.go:hover{background:var(--red);color:var(--on)}
+:root[data-look=glass] .go{color:#1a1240}
+.alt{margin-left:20px;display:inline-block;padding:12px 0}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(28px,6vw,90px);align-items:center}
+.hero p{font-size:19px}
+figure{margin:0}
+.box{position:relative;aspect-ratio:1;background:var(--ink);color:var(--bg);border-radius:10px;padding:22px 26px}
+:root[data-look=glass] .box{color:#1a1240}
+.box strong{display:block;font-size:clamp(44px,6vw,76px);line-height:1;letter-spacing:-.04em}
+.box div{position:absolute;left:0;bottom:0;width:33.4%;aspect-ratio:1;background:var(--red);color:var(--on);border-radius:0 10px 0 10px;padding:9% 0 0 10%;line-height:1.2;font-size:clamp(13px,1.3vw,16px)}
+.box div strong{font-size:clamp(28px,3.3vw,44px)}
+figcaption{color:var(--dim);font-size:15px;margin-top:12px}
+.shot{width:100%;height:auto;display:block;border-radius:14px;border:1px solid var(--line)}
+.row{display:grid;grid-template-columns:210px minmax(0,1fr);gap:6px 28px;padding:20px 0;border-top:1px solid var(--line);align-items:center}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:14px;align-items:center;font-size:15px;margin:5px 0}
+.bar i{display:block;height:16px;border-radius:3px;background:var(--dim);min-width:3px}.bar.me i{background:var(--red)}.bar.big i{background:var(--ink)}
+.bar b{font-variant-numeric:tabular-nums}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;margin-top:34px}
+ul{margin:0;padding:0;list-style:none}li{padding:9px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.45}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,64px);align-items:start}
+.looks{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.looks button{min-height:44px;padding:0 20px;border-radius:22px;border:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}
+.looks button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:root[data-look=glass] .looks button[aria-pressed=true]{color:#1a1240}
+.cmd{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 16px;margin:20px 0}
+.cmd pre{margin:0;overflow-x:auto;flex:1;font:14px/1.5 "Cascadia Mono",ui-monospace,Consolas,monospace;padding:8px 0}
+.cmd button{flex:none;min-height:44px;padding:0 16px;border-radius:9px;border:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;cursor:pointer}
+:root[data-look=glass] .cmd button{color:#1a1240}
+ol{margin:0;padding:0;list-style:none}ol li{font-size:17px}
+footer{border-top:1px solid var(--line);color:var(--dim)}
+footer .in{display:flex;flex-wrap:wrap;gap:6px 24px}
+@media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.hero,.two{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr)}.box{max-width:420px}nav a{font-size:15px}}
+@media(max-width:480px){.four{grid-template-columns:minmax(0,1fr);gap:26px}.bar{grid-template-columns:minmax(0,1fr) 150px;font-size:14px}.alt{margin-left:0;display:block}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav><b>lumen<i>:</i></b><a href="#numbers">the numbers</a><a href="#inside">what's in it</a><a href="#agents">agents</a><a href="https://github.com/MrEmoji27/lumen">source</a></nav>
+
+<main>
+<header class="band" style="padding-top:clamp(20px,3vw,40px)"><div class="in hero">
+  <div>
+    <h1>a windows browser that gets out of your RAM</h1>
+    <p>ten sites left open. 124 MB. it uses the chromium engine windows already has, so pages work. everything around the page is drawn by hand, in rust.</p>
+    <p><a class="go" href="https://github.com/MrEmoji27/lumen/releases/latest">download for windows</a><a class="alt" href="#install">how to install it</a></p>
+    <p class="small dim">free. GPL-3.0. windows 10 and 11, 64-bit. the setup file is under 8 MB.</p>
+  </div>
+  <figure>
+    <div class="box" role="img" aria-label="Two squares drawn to scale. Brave: 1111 MB. Lumen: 124 MB, about a ninth of the area.">
+      <strong>1111</strong>MB in brave
+      <div><strong>124</strong>MB in lumen</div>
+    </div>
+    <figcaption>the same ten sites, six minutes after they were opened. the squares are to scale.</figcaption>
+  </figure>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <picture>
+    <source media="(prefers-reduced-motion:reduce)" srcset="img/readme-signal-dark.png">
+    <img class="shot" src="img/readme-demo.webp" width="860" height="484" loading="lazy" alt="Lumen in forty seconds: ten sites next to Brave, tabs that fall asleep, a video that picks up where it stopped, two AI agents in their own tabs, the looks">
+  </picture>
+  <p class="small dim" style="margin-top:12px">forty seconds of it. film: <a href="https://studio.blender.org/films/spring/">spring</a>, blender studio, CC BY 4.0. pages: wikipedia, CC BY-SA 4.0.</p>
+</div></section>
+
+<section class="band" id="numbers"><div class="in">
+  <h2>you look away, it lets go</h2>
+  <p>the page you are reading costs what it costs in any chromium. lumen wins on everything you are not looking at. hidden tabs freeze, then unload. fifteen seconds after your last click, the page on screen gives its memory back too.</p>
+  <div id="rows"></div>
+  <p class="small dim" style="margin-top:20px">one laptop, fresh profiles, the whole process tree, measured on lumen 0.6.7.2. brave does a lot more than lumen does, so this is what each costs, not which is better. <a href="https://github.com/MrEmoji27/lumen/blob/main/tools/vs_brave.py">here is the script</a>. run it yourself.</p>
+</div></section>
+
+<section class="band" id="inside"><div class="in">
+  <h2>what's in it</h2>
+  <p>browsing, video, downloads, reading. if that is most of your day, you do not need the rest of it in memory.</p>
+  <div class="four">
+    <div><h3>light</h3><ul><li>tabs sleep on their own, and show what they cost</li><li>a tab that plays or is in a call is left alone</li><li>caps for memory, cpu and network, if you want them</li></ul></div>
+    <div><h3>quiet</h3><ul><li>ads and trackers blocked with the full lists</li><li>pop-ups, redirects and cookie banners stopped</li><li>sponsors skipped on youtube</li><li>a report that shows only what it counted</li></ul></div>
+    <div><h3>private</h3><ul><li>no account, no telemetry</li><li>private tabs that close themselves</li><li>encrypted dns, your pick of server</li><li>lock a tab, or all of it, with windows hello</li></ul></div>
+    <div><h3>useful</h3><ul><li>fast downloads, resume, torrents</li><li>save the video or the sound of a page</li><li>long videos pick up where you stopped</li><li>translation on your own pc, read aloud</li><li>bring your passwords and bookmarks</li></ul></div>
+  </div>
+</div></section>
+
+<section class="band" id="looks"><div class="in">
+  <h2>three looks</h2>
+  <p>each one is a whole lumen: colours, type, corners, motion. they cost the same memory. press one, this page changes too.</p>
+  <div class="looks" id="pick"><button aria-pressed="true" data-l="">signal</button><button aria-pressed="false" data-l="glass">glass</button><button aria-pressed="false" data-l="precise">precise</button></div>
+  <picture id="pic"><source media="(prefers-color-scheme:light)" srcset="img/readme-signal-light.png"><img class="shot" src="img/readme-signal-dark.png" width="1700" height="1038" loading="lazy" alt="Lumen's start page: tabs down the left, a big clock, a search bar and the memory in use"></picture>
+</div></section>
+
+<section class="band" id="agents"><div class="in two">
+  <div>
+    <h2>your ai agent can drive it</h2>
+    <p>lumen speaks MCP. point claude code, or any MCP client, at it and the model gets a real browser: its own tabs, its own profile, none of yours unless you lend it one.</p>
+    <p>you watch it work. you take over when you like. logins, payments and messages are handed back to you.</p>
+    <div class="cmd"><pre id="c">claude mcp add -s user lumen -- %LOCALAPPDATA%\Programs\Lumen\lumen-agent.exe mcp</pre><button id="copy">copy</button></div>
+    <p class="small dim">it is experimental. a page can try to talk a model into things, so keep agents away from anything sensitive. <a href="https://github.com/MrEmoji27/lumen/blob/main/docs/agents.md">all the tools</a>.</p>
+  </div>
+  <img class="shot" src="img/look-drive.png" width="1200" height="733" loading="lazy" alt="The Drive page: an agent's task, its steps and what it says">
+</div></section>
+
+<section class="band" id="install"><div class="in two">
+  <div>
+    <h2>install it</h2>
+    <ol>
+      <li>get the setup file from <a href="https://github.com/MrEmoji27/lumen/releases/latest">the newest release</a>. no admin needed.</li>
+      <li>it is not signed yet, so windows will warn you: <b>more info</b>, then <b>run anyway</b>. the sha-256 of every file is in the release notes. check it.</li>
+      <li>something off? <b>lumen.exe --doctor</b> looks at the install and says what to fix.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>what it isn't</h2>
+    <ul>
+      <li>not a security product. windows keeps the engine updated, but nobody has audited lumen's own code. do your banking in a mainstream browser.</li>
+      <li>no chrome extensions, no sync, no accounts.</li>
+      <li>no mac, no linux.</li>
+      <li>one person's project, built with a lot of ai help. some screens are rough.</li>
+    </ul>
+  </div>
+</div></section>
+</main>
+
+<footer class="band small"><div class="in"><span>made by zemo</span><a href="https://github.com/MrEmoji27/lumen">source</a><a href="https://github.com/MrEmoji27/lumen/issues">bugs and ideas</a><a href="https://github.com/MrEmoji27/lumen/blob/main/docs/lumen.md">the long read</a><span>this page sets no cookies and loads nothing from anyone else.</span></div></footer>
+
+<script>
+{
+const D=[["nothing open",36,37,151],["one wikipedia tab",49,218,192],["ten sites, 6 min later",124,311,1111]];
+const bar=(c,v,t)=>`<div class="bar ${c}"><i style="width:${v/11.11}%"></i><span><b>${v} MB</b> ${t}</span></div>`;
+document.getElementById("rows").innerHTML=D.map(([n,a,u,b])=>`<div class="row"><b>${n}</b><div>${bar("me",a,"lumen, away")}${bar("",u,"lumen, in use")}${bar("big",b,"brave")}</div></div>`).join("");
+const pic=document.getElementById("pic"),src=pic.querySelector("source"),img=pic.querySelector("img");
+document.getElementById("pick").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const l=b.dataset.l;
+  for(const x of b.parentNode.children)x.setAttribute("aria-pressed",x===b);
+  if(l)document.documentElement.dataset.look=l;else delete document.documentElement.dataset.look;
+  src.srcset=`img/readme-${l||"signal-light"}.png`;img.src=`img/readme-${l||"signal-dark"}.png`;
+};
+const copy=document.getElementById("copy");
+copy.onclick=()=>navigator.clipboard.writeText(document.getElementById("c").textContent).then(()=>{copy.textContent="copied";setTimeout(()=>copy.textContent="copy",1500)},()=>{copy.textContent="select it"});
+}
+</script>
+</body>
+</html>
