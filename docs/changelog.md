@@ -18,7 +18,7 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
   an antivirus that ate aria2), the page's own goes on from where it was. One folder, one list, one row.
 - **It shows at once.** The row is there when you click, not when aria2 is ready. On a new PC aria2 had to
   be fetched first, and for up to 20 seconds nothing moved.
-- **Cancel means gone.** The half file goes too. A download goes on when you close its tab. If aria2 is stopped from
+- **Cancel means gone.** The half file goes too. (A torrent's folder stays: you may keep other things in it.) A download goes on when you close its tab. If aria2 is stopped from
   outside, Lumen starts it again and picks the file up.
 - **Windows checks what aria2 brings.** Files from aria2 did not carry the "from the internet" mark, so Windows
   never warned about a program it does not know. Now they do, like in any browser.
