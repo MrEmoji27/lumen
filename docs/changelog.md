@@ -7,6 +7,29 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a batch of features bumps the middle one, a fix the last.
 
+## 0.8.1 — 2026-12-26
+
+Bugs, and the time they cost.
+
+- **The first page comes up in half a second, not two.** It waited for the ad blocker, and the ad
+  blocker went to the network before it read what was already on the disk. The wait ran out, so that
+  page also had no blocking. Disk first now, network after.
+- **The window comes up before the page.** Click a link in another app with Lumen closed: you see
+  Lumen in a fifth of a second, not after two and a half.
+- **The malware list moves again.** It grew from 2.5 to 34 MB and Lumen refused anything over 4, so
+  it stood still since October without a word. It holds 330,000 bad links now and costs no memory:
+  they stay on the disk.
+- **You can pick a look after installing.** The search box lay over the cards and took the clicks.
+- **Copy says Copied.** Settings > AI agent, on the button. If another app holds the clipboard it
+  says that instead.
+- **No white line under a full window** when your taskbar hides itself.
+- **The page fills its space** after the sidebar slides. It stopped ten pixels short.
+- **Agents start in one second, not four,** when Lumen is closed. Opening a page and following a
+  link are about 14% quicker, and the tool list is 14% shorter.
+- **Agents see late pages.** `browser_navigate`, back, forward and reload came back before a page
+  that loads its words late had any. They wait for them now, like `browser_open`.
+- **`index=` and `limit=` work** in `lumen-agent` on the command line.
+
 ## 0.8.0 — 2026-12-23
 
 - **Pick up where you stopped.** Pause a long video, close the tab, close Lumen: it opens again where
