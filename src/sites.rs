@@ -206,21 +206,24 @@ fn esc(s: &str) -> String {
 }
 
 pub fn interstitial_html(http_url: &str, dark: bool) -> String {
-    let host = esc(&host_of(http_url));
-    let url = esc(http_url);
+    let t = crate::lang::t;
+    let title = t(&format!("{} does not use https", host_of(http_url))).into_owned();
+    let (title, url) = (esc(&title), esc(http_url));
     let (bg, fg, dim, line, accent) = if dark { ("#161413", "#ece8e3", "#a29c94", "#2c2927", "#e0b070") } else { ("#f7f4f0", "#1d1a17", "#6e675f", "#ddd7cf", "#9a5b13") };
     format!(
-        "<!doctype html><meta charset=utf-8><title>{host} does not use https</title>\
+        "<!doctype html><meta charset=utf-8><title>{title}</title>\
 <style>body{{margin:0;background:{bg};color:{fg};font:15px/1.55 'Segoe UI',system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}}\
 main{{max-width:520px;padding:32px}}h1{{font:600 24px 'Segoe UI',system-ui,sans-serif;margin:0 0 10px}}p{{color:{dim};margin:0 0 22px}}\
 code{{color:{fg}}}a{{display:inline-block;margin:0 10px 10px 0;padding:8px 16px;border:1px solid {line};border-radius:8px;color:{fg};text-decoration:none}}\
 a.go{{background:{accent};border-color:{accent};color:{bg};font-weight:600}}a:hover{{border-color:{fg}}}</style>\
-<main><h1>This site does not use https</h1>\
-<p>Lumen tried <code>{host}</code> over a secure connection first, and it did not work. \
-Over plain http, anyone on the way can read what you send and change what comes back. Do not type a password here.</p>\
-<a href=\"lumen-http:back\">Go back</a>\
-<a href=\"lumen-http:once:{url}\">Continue this time</a>\
-<a class=go href=\"lumen-http:always:{url}\">Always allow http for this site</a></main>"
+<main><h1>{title}</h1><p>{}</p>\
+<a href=\"lumen-http:back\">{}</a>\
+<a href=\"lumen-http:once:{url}\">{}</a>\
+<a class=go href=\"lumen-http:always:{url}\">{}</a></main>",
+        t("Lumen tried it over a secure connection first, and it did not work. Over plain http, anyone on the way can read what you send and change what comes back. Do not type a password here."),
+        t("Go back"),
+        t("Continue this time"),
+        t("Always allow http for this site"),
     )
 }
 
@@ -248,29 +251,35 @@ pub fn parse_http_choice(link: &str) -> Option<HttpChoice> {
 }
 
 pub fn danger_html(url: &str, dark: bool) -> String {
-    let host = esc(&host_of(url));
-    let url = esc(url);
+    let t = crate::lang::t;
+    let host = host_of(url);
+    let title = esc(&t(&format!("{host} is a dangerous site")));
+    let (host, url) = (esc(&host), esc(url));
     let (bg, fg, dim, line, accent) = if dark { ("#161413", "#ece8e3", "#a29c94", "#2c2927", "#e0b070") } else { ("#f7f4f0", "#1d1a17", "#6e675f", "#ddd7cf", "#9a5b13") };
     format!(
-        "<!doctype html><meta charset=utf-8><title>{host} is a dangerous site</title>\
+        "<!doctype html><meta charset=utf-8><title>{title}</title>\
 <style>body{{margin:0;background:{bg};color:{fg};font:15px/1.55 'Segoe UI',system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}}\
 main{{max-width:520px;padding:32px}}h1{{font:600 24px 'Segoe UI',system-ui,sans-serif;margin:0 0 10px}}p{{color:{dim};margin:0 0 22px}}\
 code{{color:{fg}}}a{{display:inline-block;margin:0 10px 10px 0;padding:8px 16px;border:1px solid {line};border-radius:8px;color:{fg};text-decoration:none}}\
 a.go{{background:{accent};border-color:{accent};color:{bg};font-weight:600}}a:hover{{border-color:{fg}}}</style>\
-<main><h1>Lumen blocked a dangerous site</h1>\
-<p><code>{host}</code> is on a malware and phishing blocklist. Opening it could put this computer or your accounts at risk. \
-If you did not mean to go here, go back.</p>\
-<a href=\"lumen-danger:back\">Go back</a>\
-<a class=go href=\"lumen-danger:continue:{url}\">Continue anyway</a></main>"
+<main><h1>{}</h1><p><code>{host}</code></p><p>{}</p>\
+<a href=\"lumen-danger:back\">{}</a>\
+<a class=go href=\"lumen-danger:continue:{url}\">{}</a></main>",
+        t("Lumen blocked a dangerous site"),
+        t("This site is on a malware and phishing blocklist. Opening it could put this computer or your accounts at risk. If you did not mean to go here, go back."),
+        t("Go back"),
+        t("Continue anyway"),
     )
 }
 
 pub fn error_html(url: &str, err: i32, dark: bool, back: bool, own_dns: bool) -> String {
     let host = esc(&host_of(url));
+    let t = crate::lang::t;
     let (title, words) = error_words(err, &host, own_dns);
+    let (title, words) = (t(&title), t(&words));
     let url = esc(url);
     let (bg, fg, dim, line, accent) = if dark { ("#161413", "#ece8e3", "#a29c94", "#2c2927", "#ece8e3") } else { ("#f7f4f0", "#1d1a17", "#6e675f", "#ddd7cf", "#1d1a17") };
-    let back = if back { "<a href=\"lumen-error:back\">Go back</a>" } else { "" };
+    let back = if back { format!("<a href=\"lumen-error:back\">{}</a>", t("Go back")) } else { String::new() };
     format!(
         "<!doctype html><meta charset=utf-8><title>{host}</title>\
 <style>body{{margin:0;background:{bg};color:{fg};font:15px/1.55 'Segoe UI',system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}}\
@@ -279,7 +288,8 @@ small{{display:block;color:{dim};opacity:.7;margin:-10px 0 22px;font-size:12px}}
 a{{display:inline-block;margin:0 10px 10px 0;padding:8px 16px;border:1px solid {line};border-radius:8px;color:{fg};text-decoration:none}}\
 a.go{{background:{accent};border-color:{accent};color:{bg};font-weight:600}}a:hover{{border-color:{fg}}}</style>\
 <main><h1>{title}</h1><p>{words}</p><small>WebView2 error {err}</small>\
-<a class=go href=\"lumen-error:retry:{url}\">Try again</a>{back}</main>"
+<a class=go href=\"lumen-error:retry:{url}\">{}</a>{back}</main>",
+        t("Try again")
     )
 }
 

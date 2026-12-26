@@ -42,6 +42,8 @@ pub struct Settings {
     pub backdrop: String,
     pub theme: String,
     pub look: String,
+    /// "" follows Windows.
+    pub language: String,
     pub layout: String,
     pub bm_bar: bool,
     pub bg_color: String,
@@ -177,6 +179,7 @@ impl Default for Settings {
             backdrop: "solid".into(),
             theme: "dark".into(),
             look: "signal".into(),
+            language: String::new(),
             layout: "vertical".into(),
             bm_bar: false,
             bg_color: String::new(),

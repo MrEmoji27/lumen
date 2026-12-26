@@ -90,17 +90,10 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let row = widths.iter().sum::<f32>() + GAP * (labels.len() as f32 - 1.0);
     let page = matches!(act, ConfirmKind::Page { .. });
     let w = if page { foath.max(380.0) } else { foath }.max(row + 2.0 * PAD);
-    let text_h = match act {
-        ConfirmKind::Page { ask: crate::engine::Ask::Alert(t) | crate::engine::Ask::Confirm(t), .. } => {
-            let n = super::pages::wrap_lines(i, &page_words(t), i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
-            n as f32 * LINE_H
-        }
-        ConfirmKind::Update { .. } | ConfirmKind::Passwords { .. } | ConfirmKind::PasswordFile { .. } => {
-            let n = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
-            n as f32 * LINE_H
-        }
-        _ => 36.0,
-    };
+    let lines = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
+    let roomy = matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::External { .. })
+        || matches!(act, ConfirmKind::Page { ask, .. } if !matches!(ask, crate::engine::Ask::Alert(_) | crate::engine::Ask::Confirm(_)));
+    let text_h = (lines as f32 * LINE_H).max(if roomy { 36.0 } else { 0.0 });
     let h = PAD + 14.0 + 8.0 + text_h + 16.0 + BTN_H + PAD;
     let over_page = page.then(|| i.state.as_ref().map(|s| s.stage)).flatten();
     let rect = if let Some((sx, sy, sw, _)) = over_page {
@@ -128,6 +121,13 @@ pub fn open(i: &mut Inner, act: ConfirmKind) {
 }
 
 fn words(act: &ConfirmKind) -> (String, String) {
+    let (title, text) = english(act);
+    let pages_own = matches!(act, ConfirmKind::Page { ask, .. } if !matches!(ask, crate::engine::Ask::Leave));
+    let text = if pages_own { text } else { crate::lang::t(&text).into_owned() };
+    (title, text)
+}
+
+fn english(act: &ConfirmKind) -> (String, String) {
     match act {
         ConfirmKind::ResetStats => ("Reset statistics".into(), "Forget every count in the privacy report?".into()),
         ConfirmKind::External { origin, scheme, .. } => external_parts(origin, scheme),
@@ -262,7 +262,7 @@ pub fn draw(i: &mut Inner, _s: &super::UiState) {
     i.label(&card.title, R::new(rect.x + PAD, rect.y + PAD + 1.0, rect.w - 2.0 * PAD, 14.0), th.faint);
     let text_y = rect.y + PAD + 14.0 + 8.0;
     let text_h = (rect.bottom() - PAD - BTN_H - 16.0 - text_y).max(18.0);
-    i.gfx.text_wrap(&card.text, R::new(rect.x + PAD, text_y, rect.w - 2.0 * PAD, text_h), lo.font(12.5, 450), th.text);
+    i.gfx.text_wrap_own(&card.text, R::new(rect.x + PAD, text_y, rect.w - 2.0 * PAD, text_h), lo.font(12.5, 450), th.text);
     let labels = buttons_of(&card.act);
     for (n, r) in card.buttons.iter().enumerate() {
         let label = labels.get(n).cloned().unwrap_or_default();

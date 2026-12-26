@@ -551,6 +551,11 @@ impl Gfx {
     }
 
     pub fn text(&self, s: &str, r: R, f: Font, c: Color) {
+        self.text_own(&crate::lang::t(s), r, f, c);
+    }
+
+    /// Words that are not Lumen's (a page's, the person's), drawn as they are.
+    pub fn text_own(&self, s: &str, r: R, f: Font, c: Color) {
         if self.quiet.get() {
             return;
         }
@@ -569,6 +574,10 @@ impl Gfx {
     }
 
     pub fn text_wrap(&self, s: &str, r: R, f: Font, c: Color) {
+        self.text_wrap_own(&crate::lang::t(s), r, f, c);
+    }
+
+    pub fn text_wrap_own(&self, s: &str, r: R, f: Font, c: Color) {
         if self.quiet.get() {
             return;
         }
@@ -604,7 +613,7 @@ impl Gfx {
     }
 
     pub fn measure_tracked(&self, s: &str, f: Font, track: f32) -> f32 {
-        self.measure(s, f) + track * s.chars().count() as f32
+        self.measure_own(s, f) + track * s.chars().count() as f32
     }
 
     pub fn measure_only(&self, on: bool) {
@@ -625,6 +634,10 @@ impl Gfx {
     }
 
     pub fn measure(&self, s: &str, f: Font) -> f32 {
+        self.measure_own(&crate::lang::t(s), f)
+    }
+
+    pub fn measure_own(&self, s: &str, f: Font) -> f32 {
         self.sized(s, f, 0, || {
             let fmt = self.format(f)?;
             unsafe {
@@ -637,6 +650,7 @@ impl Gfx {
     }
 
     pub fn lines(&self, s: &str, f: Font, w: f32) -> usize {
+        let s = &*crate::lang::t(s);
         let w = w.max(1.0) as u32;
         let n = self.sized(s, f, w, || {
             let fmt = self.format(f)?;

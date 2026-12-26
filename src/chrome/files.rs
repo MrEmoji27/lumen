@@ -616,7 +616,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
     i.gfx.round(path_box, 6.0, th.bg);
     i.gfx.round_stroke(path_box, 6.0, th.line, 1.0);
     let path = card.dir.to_string_lossy().to_string();
-    i.gfx.text(&path, R::new(path_box.x + 8.0, path_box.y, path_box.w - 16.0, path_box.h), lo.font(12.5, 450), th.text);
+    i.gfx.text_own(&path, R::new(path_box.x + 8.0, path_box.y, path_box.w - 16.0, path_box.h), lo.font(12.5, 450), th.text);
     i.hit(path_box, Hit::FilePath);
     let hov = i.is_hover(&Hit::FileUp);
     i.gfx.round(up, 6.0, if hov { th.hover } else { th.raise });
@@ -669,7 +669,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
                     i.gfx.round(r, lo.r_sm, if picked { th.hover } else { th.hover.alpha(0.6) });
                 }
                 let ink = if e.dir { th.text } else { th.dim };
-                i.gfx.text(&e.name, R::new(r.x + 8.0, r.y, r.w - 260.0, r.h), lo.font(12.5, if e.dir { 550 } else { 450 }), ink);
+                i.gfx.text_own(&e.name, R::new(r.x + 8.0, r.y, r.w - 260.0, r.h), lo.font(12.5, if e.dir { 550 } else { 450 }), ink);
                 i.gfx.text(&e.size, R::new(r.right() - 250.0, r.y, 70.0, r.h), lo.font(11.5, 450).align(Align::Right), th.faint);
                 i.gfx.text(&e.date, R::new(r.right() - 170.0, r.y, 160.0, r.h), lo.font(11.5, 450).align(Align::Right), th.faint);
                 i.hit(r, Hit::FileRow(n));
@@ -692,7 +692,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
         let name = super::wide_text(i.file_name_edit);
         i.gfx.round(name_box, 6.0, th.bg);
         i.gfx.round_stroke(name_box, 6.0, th.line, 1.0);
-        i.gfx.text(&name, R::new(name_box.x + 8.0, name_box.y, name_box.w - 16.0, name_box.h), lo.font(12.5, 450), th.text);
+        i.gfx.text_own(&name, R::new(name_box.x + 8.0, name_box.y, name_box.w - 16.0, name_box.h), lo.font(12.5, 450), th.text);
         i.hit(name_box, Hit::FileName);
     }
     let go_label = if card.what.save() { "Save" } else { "Open" };

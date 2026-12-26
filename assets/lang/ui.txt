@@ -1,0 +1,775 @@
+New tab|Pestaña nueva|Nova aba|Tab baru
+New private tab|Pestaña privada nueva|Nova aba privada|Tab privat baru
+New private tab that closes itself|Pestaña privada que se cierra sola|Aba privada que se fecha sozinha|Tab privat yang menutup sendiri
+Reopen closed tab|Reabrir pestaña cerrada|Reabrir aba fechada|Buka lagi tab yang ditutup
+Close tab|Cerrar pestaña|Fechar aba|Tutup tab
+Address bar|Barra de direcciones|Barra de endereço|Bilah alamat
+Next / previous tab|Pestaña siguiente / anterior|Próxima aba / anterior|Tab berikutnya / sebelumnya
+Jump to tab|Ir a la pestaña|Ir para a aba|Lompat ke tab
+Search open tabs|Buscar en las pestañas abiertas|Buscar nas abas abertas|Cari di tab yang terbuka
+Command palette|Paleta de comandos|Paleta de comandos|Palet perintah
+Back / forward|Atrás / adelante|Voltar / avançar|Kembali / maju
+Reload|Recargar|Recarregar|Muat ulang
+Compact sidebar|Barra lateral compacta|Barra lateral compacta|Bilah sisi ringkas
+Find in page|Buscar en la página|Localizar na página|Cari di halaman
+Print|Imprimir|Imprimir|Cetak
+Save page|Guardar página|Salvar página|Simpan halaman
+Zoom in / out / reset|Acercar / alejar / restablecer|Aumentar / diminuir / redefinir zoom|Perbesar / perkecil / atur ulang
+Zoom with the wheel|Zoom con la rueda|Zoom com a roda do mouse|Zoom dengan roda tetikus
+Fullscreen|Pantalla completa|Tela cheia|Layar penuh
+Settings|Ajustes|Configurações|Pengaturan
+Control|Control|Controle|Kontrol
+Bookmark this page|Guardar esta página en marcadores|Adicionar esta página aos favoritos|Markahi halaman ini
+History / bookmarks|Historial / marcadores|Histórico / favoritos|Riwayat / markah
+Downloads|Descargas|Downloads|Unduhan
+Reader view|Vista de lectura|Modo leitura|Mode baca
+Read aloud in reader view|Leer en voz alta en la vista de lectura|Ler em voz alta no modo leitura|Bacakan di mode baca
+Translate page|Traducir página|Traduzir página|Terjemahkan halaman
+Darken this site / keep its colors|Oscurecer este sitio / dejar sus colores|Escurecer este site / manter as cores|Gelapkan situs ini / biarkan warnanya
+Split the stage|Dividir la pantalla|Dividir a tela|Bagi layar
+Developer tools|Herramientas de desarrollo|Ferramentas do desenvolvedor|Alat pengembang
+Page: switch workspace|Página: cambiar de espacio|Página: trocar de espaço|Halaman: ganti ruang kerja
+Page: open a link in a card|Página: abrir un enlace en una tarjeta|Página: abrir um link em um cartão|Halaman: buka tautan dalam kartu
+General|General|Geral|Umum
+Language|Idioma|Idioma|Bahasa
+Lumen's own words. Pages stay as they are. The changelog, the check-up and reports are in English.|Las palabras de Lumen. Las páginas quedan como están. Las novedades, la revisión y los informes están en inglés.|As palavras do Lumen. As páginas ficam como estão. As novidades, a verificação e os relatórios ficam em inglês.|Kata-kata Lumen sendiri. Halaman web tetap apa adanya. Catatan perubahan, pemeriksaan, dan laporan dalam bahasa Inggris.
+Same as Windows|Igual que Windows|Igual ao Windows|Sama dengan Windows
+Appearance|Apariencia|Aparência|Tampilan
+Theme|Tema|Tema|Tema
+Dark, light, or whatever Windows is doing.|Oscuro, claro o lo que diga Windows.|Escuro, claro ou o que o Windows usar.|Gelap, terang, atau ikut Windows.
+Dark|Oscuro|Escuro|Gelap
+Light|Claro|Claro|Terang
+System|Sistema|Sistema|Sistem
+Darken light sites|Oscurecer los sitios claros|Escurecer sites claros|Gelapkan situs terang
+When Lumen is dark, Dark Reader repaints sites that have no dark mode. Shift+F9 skips a site.|Con Lumen oscuro, Dark Reader repinta los sitios sin modo oscuro. Shift+F9 omite un sitio.|Com o Lumen escuro, o Dark Reader repinta os sites sem modo escuro. Shift+F9 pula um site.|Saat Lumen gelap, Dark Reader mengecat ulang situs tanpa mode gelap. Shift+F9 melewati satu situs.
+Reset the colours|Restablecer los colores|Redefinir as cores|Atur ulang warna
+Fonts|Fuentes|Fontes|Fon
+Interface font|Fuente de la interfaz|Fonte da interface|Fon antarmuka
+Everything you act on: the sidebar, the pages, the settings.|Todo lo que usas: la barra lateral, las páginas, los ajustes.|Tudo o que você usa: a barra lateral, as páginas, as configurações.|Semua yang kamu pakai: bilah sisi, halaman, pengaturan.
+Monospace font|Fuente monoespaciada|Fonte monoespaçada|Fon monospasi
+The labels, the figures and the clock, in Signal and Precise.|Las etiquetas, las cifras y el reloj, en Signal y Precise.|Os rótulos, os números e o relógio, no Signal e no Precise.|Label, angka, dan jam, di Signal dan Precise.
+Display font|Fuente de títulos|Fonte de títulos|Fon judul
+Type size|Tamaño del texto|Tamanho do texto|Ukuran teks
+Every size on every screen, together.|Todos los tamaños en todas las pantallas, a la vez.|Todos os tamanhos em todas as telas, juntos.|Semua ukuran di semua layar, sekaligus.
+Reset the fonts|Restablecer las fuentes|Redefinir as fontes|Atur ulang fon
+Layout|Diseño|Layout|Tata letak
+Where the chrome lives. Switching moves the chrome and the page at once; nothing reloads.|Dónde van los controles. Al cambiar se mueven los controles y la página a la vez; nada se recarga.|Onde ficam os controles. Ao trocar, os controles e a página se movem juntos; nada recarrega.|Letak kontrol. Saat diganti, kontrol dan halaman pindah bersamaan; tidak ada yang dimuat ulang.
+Vertical|Vertical|Vertical|Vertikal
+Horizontal|Horizontal|Horizontal|Horizontal
+Hybrid|Híbrido|Híbrido|Hibrida
+Bookmarks bar|Barra de marcadores|Barra de favoritos|Bilah markah
+A row of your bookmarks under the toolbar. The horizontal layout.|Una fila con tus marcadores bajo la barra de herramientas. En el diseño horizontal.|Uma linha com seus favoritos abaixo da barra de ferramentas. No layout horizontal.|Sebaris markah di bawah bilah alat. Pada tata letak horizontal.
+Sidebar side|Lado de la barra lateral|Lado da barra lateral|Letak bilah sisi
+Which edge the tab sidebar sits on.|En qué borde va la barra de pestañas.|Em qual borda fica a barra de abas.|Di tepi mana bilah tab berada.
+Left|Izquierda|Esquerda|Kiri
+Right|Derecha|Direita|Kanan
+Sidebar width|Ancho de la barra lateral|Largura da barra lateral|Lebar bilah sisi
+Compact|Compacto|Compacto|Ringkas
+The sidebar folds to icons; the toolbar and strip tighten up. Ctrl+B toggles it.|La barra lateral se pliega a iconos y las barras se estrechan. Ctrl+B lo cambia.|A barra lateral vira ícones e as barras ficam mais finas. Ctrl+B alterna.|Bilah sisi menjadi ikon saja; bilah lain merapat. Ctrl+B untuk mengganti.
+Reset the layout|Restablecer el diseño|Redefinir o layout|Atur ulang tata letak
+Clock and new tab|Reloj y pestaña nueva|Relógio e nova aba|Jam dan tab baru
+Clock|Reloj|Relógio|Jam
+24-hour clock|Reloj de 24 horas|Relógio de 24 horas|Jam 24 jam
+Off: 12-hour with am/pm.|Apagado: 12 horas con am/pm.|Desligado: 12 horas com am/pm.|Mati: 12 jam dengan am/pm.
+Seconds|Segundos|Segundos|Detik
+A small, quiet readout beside the minutes.|Una cifra pequeña y discreta junto a los minutos.|Um número pequeno e discreto ao lado dos minutos.|Angka kecil di samping menit.
+Date|Fecha|Data|Tanggal
+Clock face|Letra del reloj|Fonte do relógio|Bentuk jam
+The look's own, or the interface font at the same size.|La propia del estilo, o la de la interfaz al mismo tamaño.|A do próprio visual, ou a da interface no mesmo tamanho.|Milik gaya itu, atau fon antarmuka dengan ukuran sama.
+The look's|La del estilo|A do visual|Milik gaya
+Clock size|Tamaño del reloj|Tamanho do relógio|Ukuran jam
+0 follows the window's width. px|0 sigue el ancho de la ventana. px|0 segue a largura da janela. px|0 mengikuti lebar jendela. px
+0 follows the window's width.|0 sigue el ancho de la ventana.|0 segue a largura da janela.|0 mengikuti lebar jendela.
+Greeting|Saludo|Saudação|Sapaan
+A line above the clock, in your own words. Empty: none.|Una línea sobre el reloj, con tus palabras. Vacío: ninguna.|Uma linha acima do relógio, com suas palavras. Vazio: nenhuma.|Satu baris di atas jam, dengan kata-katamu. Kosong: tidak ada.
+Background|Fondo|Fundo|Latar
+Plain, or the wallpaper image below.|Liso, o la imagen de abajo.|Liso, ou a imagem abaixo.|Polos, atau gambar di bawah.
+Plain|Liso|Liso|Polos
+Wallpaper|Imagen de fondo|Papel de parede|Gambar latar
+Wallpaper image|Imagen de fondo|Imagem de fundo|Berkas gambar latar
+A file on this PC: PNG, JPEG, BMP or GIF.|Un archivo de este PC: PNG, JPEG, BMP o GIF.|Um arquivo deste PC: PNG, JPEG, BMP ou GIF.|Berkas di PC ini: PNG, JPEG, BMP, atau GIF.
+No image chosen|Ninguna imagen elegida|Nenhuma imagem escolhida|Belum ada gambar
+Choose image…|Elegir imagen…|Escolher imagem…|Pilih gambar…
+Blur the wallpaper|Desenfocar la imagen|Desfocar o papel de parede|Buramkan gambar latar
+Drawn from a small copy, enlarged: soft, and cheap.|Se dibuja una copia pequeña ampliada: suave y ligera.|Desenhado de uma cópia pequena ampliada: suave e leve.|Digambar dari salinan kecil yang dibesarkan: lembut dan ringan.
+Dim the wallpaper|Oscurecer la imagen|Escurecer o papel de parede|Redupkan gambar latar
+Speed dial|Accesos rápidos|Acesso rápido|Pintasan situs
+Sites you keep as tiles under the search box.|Sitios guardados como fichas bajo el buscador.|Sites guardados como blocos abaixo da busca.|Situs yang kamu simpan sebagai ubin di bawah kotak cari.
+Tiles per row|Fichas por fila|Blocos por linha|Ubin per baris
+Search box|Buscador|Caixa de busca|Kotak cari
+Reset the clock and new tab page|Restablecer el reloj y la pestaña nueva|Redefinir o relógio e a nova aba|Atur ulang jam dan tab baru
+Sidebar|Barra lateral|Barra lateral|Bilah sisi
+Tab row height|Alto de cada pestaña|Altura de cada aba|Tinggi baris tab
+Site icons|Iconos de los sitios|Ícones dos sites|Ikon situs
+The site's favicon in a tab row. Off: the letter tile only.|El icono del sitio en cada pestaña. Apagado: solo la letra.|O ícone do site em cada aba. Desligado: só a letra.|Ikon situs di baris tab. Mati: hanya huruf.
+Tab close button|Botón de cerrar pestaña|Botão de fechar aba|Tombol tutup tab
+On hover|Al pasar el ratón|Ao passar o mouse|Saat disorot
+Always|Siempre|Sempre|Selalu
+Hidden|Oculto|Oculto|Tersembunyi
+Memory readout|Memoria en uso|Memória em uso|Angka memori
+The figure in the footer, above the buttons.|La cifra al pie, sobre los botones.|O número no rodapé, acima dos botões.|Angka di bagian bawah, di atas tombol.
+Footer buttons|Botones del pie|Botões do rodapé|Tombol bawah
+Downloads, bookmarks and settings.|Descargas, marcadores y ajustes.|Downloads, favoritos e configurações.|Unduhan, markah, dan pengaturan.
+Workspace row|Fila de espacios|Linha de espaços|Baris ruang kerja
+The switcher at the top of the sidebar.|El selector en lo alto de la barra lateral.|O seletor no topo da barra lateral.|Pengalih di atas bilah sisi.
+Hide sidebar until the mouse reaches the edge|Ocultar la barra lateral hasta que el ratón llegue al borde|Ocultar a barra lateral até o mouse chegar à borda|Sembunyikan bilah sisi sampai tetikus menyentuh tepi
+The page takes the whole width. The sidebar slides in over it when the mouse reaches the edge, and goes again when it leaves. The vertical and hybrid layouts.|La página ocupa todo el ancho. La barra aparece encima cuando el ratón llega al borde y se va cuando sale. En los diseños vertical e híbrido.|A página ocupa toda a largura. A barra aparece por cima quando o mouse chega à borda e some quando ele sai. Nos layouts vertical e híbrido.|Halaman memakai lebar penuh. Bilah sisi muncul di atasnya saat tetikus menyentuh tepi, dan hilang saat pergi. Pada tata letak vertikal dan hibrida.
+Reset the sidebar|Restablecer la barra lateral|Redefinir a barra lateral|Atur ulang bilah sisi
+Shape|Forma|Forma|Bentuk
+Density|Densidad|Densidade|Kepadatan
+Comfortable|Cómoda|Confortável|Nyaman
+Roomy|Amplia|Espaçosa|Lega
+Page margin|Margen de la página|Margem da página|Tepi halaman
+The space around the page.|El espacio alrededor de la página.|O espaço ao redor da página.|Ruang di sekitar halaman.
+Page corners|Esquinas de la página|Cantos da página|Sudut halaman
+Border around the page|Borde alrededor de la página|Borda ao redor da página|Garis tepi halaman
+A hairline, so the page is not just a hole in the window.|Una línea fina, para que la página no parezca un hueco en la ventana.|Uma linha fina, para a página não parecer um buraco na janela.|Garis tipis, agar halaman tidak tampak seperti lubang di jendela.
+Default zoom|Zoom predeterminado|Zoom padrão|Zoom bawaan
+Pages open at this size unless the site has a zoom of its own. Ctrl++ and Ctrl+- still zoom the page you are on.|Las páginas se abren a este tamaño salvo que el sitio tenga su propio zoom. Ctrl++ y Ctrl+- siguen cambiando la página actual.|As páginas abrem neste tamanho, a menos que o site tenha um zoom próprio. Ctrl++ e Ctrl+- continuam mudando a página atual.|Halaman dibuka dengan ukuran ini kecuali situsnya punya zoom sendiri. Ctrl++ dan Ctrl+- tetap mengubah halaman yang sedang dibuka.
+Reset the shape|Restablecer la forma|Redefinir a forma|Atur ulang bentuk
+Motion|Movimiento|Movimento|Gerak
+Animations|Animaciones|Animações|Animasi
+Reduced draws no movement; off also rests the loading spinner.|Reducidas no dibuja movimiento; apagadas detiene también el indicador de carga.|Reduzidas não desenha movimento; desligadas para também o indicador de carregamento.|Dikurangi: tanpa gerakan; mati: penanda memuat juga diam.
+Full|Completas|Completas|Penuh
+Reduced|Reducidas|Reduzidas|Dikurangi
+Motion speed|Velocidad del movimiento|Velocidade do movimento|Kecepatan gerak
+How fast every animation runs, percent of the default.|La velocidad de cada animación, en porcentaje de la normal.|A velocidade de cada animação, em porcentagem do padrão.|Kecepatan setiap animasi, persen dari bawaan.
+Follow Windows|Seguir a Windows|Seguir o Windows|Ikuti Windows
+Obey "Show animations in Windows" in Accessibility: no motion when it is off.|Respeta «Mostrar animaciones en Windows» de Accesibilidad: sin movimiento si está apagado.|Respeita "Mostrar animações no Windows" em Acessibilidade: sem movimento quando está desligado.|Mengikuti "Tampilkan animasi di Windows" di Aksesibilitas: tanpa gerak bila dimatikan.
+Reset the motion|Restablecer el movimiento|Redefinir o movimento|Atur ulang gerak
+Search|Búsqueda|Busca|Pencarian
+Search engine|Buscador|Mecanismo de busca|Mesin pencari
+Search history by page text|Buscar en el historial por el texto de las páginas|Buscar no histórico pelo texto das páginas|Cari riwayat lewat isi halaman
+Lumen keeps the words of pages you open, on this PC only, so the address bar finds them by what they said. Pages with a password box are skipped.|Lumen guarda las palabras de las páginas que abres, solo en este PC, para encontrarlas por lo que decían. Omite las páginas con contraseña.|O Lumen guarda as palavras das páginas que você abre, só neste PC, para achá-las pelo que diziam. Páginas com campo de senha ficam de fora.|Lumen menyimpan kata-kata dari halaman yang kamu buka, hanya di PC ini, agar bisa dicari lewat isinya. Halaman dengan kolom kata sandi dilewati.
+Translation|Traducción|Tradução|Terjemahan
+Translate pages into|Traducir las páginas al|Traduzir páginas para|Terjemahkan halaman ke
+Performance|Rendimiento|Desempenho|Kinerja
+Block ads and trackers|Bloquear anuncios y rastreadores|Bloquear anúncios e rastreadores|Blokir iklan dan pelacak
+Stops them before they load. Saves memory and data.|Los detiene antes de cargar. Ahorra memoria y datos.|Para tudo antes de carregar. Economiza memória e dados.|Dihentikan sebelum dimuat. Hemat memori dan data.
+Hide cookie banners and ad leftovers|Ocultar avisos de cookies y restos de anuncios|Ocultar avisos de cookies e restos de anúncios|Sembunyikan spanduk cookie dan sisa iklan
+Filter-list hiding rules, applied as plain CSS.|Reglas de las listas de filtros, aplicadas como CSS.|Regras das listas de filtros, aplicadas como CSS.|Aturan dari daftar filter, diterapkan sebagai CSS biasa.
+Remember where a video stopped|Recordar dónde se quedó un video|Lembrar onde um vídeo parou|Ingat posisi terakhir video
+Anything over five minutes picks up there next time, and waits on the new tab page. Kept on this PC only, never for a private tab.|Lo que dure más de cinco minutos sigue desde ahí la próxima vez y espera en la pestaña nueva. Solo en este PC, nunca en pestañas privadas.|O que passar de cinco minutos continua dali na próxima vez e espera na nova aba. Só neste PC, nunca em abas privadas.|Video lebih dari lima menit lanjut dari situ lain kali, dan menunggu di tab baru. Hanya di PC ini, tidak untuk tab privat.
+Skip sponsors on YouTube|Saltar patrocinios en YouTube|Pular patrocínios no YouTube|Lewati sponsor di YouTube
+Fetches hashed-prefix segments and the player skips them, with a toast.|Pide los tramos con un prefijo cifrado y el reproductor los salta, con un aviso.|Busca os trechos por um prefixo com hash e o player os pula, com um aviso.|Mengambil daftar segmen lewat awalan hash, lalu pemutar melewatinya dengan pemberitahuan.
+Run my userscripts|Ejecutar mis userscripts|Executar meus userscripts|Jalankan userscript saya
+Your *.user.js files in the userscripts folder of Lumen's data, in your own tabs. Never private or agent tabs. A new tab picks up a change.|Tus archivos *.user.js de la carpeta userscripts de Lumen, en tus pestañas. Nunca en privadas ni de agentes. Una pestaña nueva toma los cambios.|Seus arquivos *.user.js da pasta userscripts do Lumen, nas suas abas. Nunca em abas privadas ou de agentes. Uma nova aba pega a mudança.|Berkas *.user.js milikmu di folder userscripts data Lumen, di tabmu sendiri. Tidak di tab privat atau agen. Tab baru memakai perubahan.
+Accelerate downloads|Acelerar las descargas|Acelerar downloads|Percepat unduhan
+aria2 splits files into up to 16 connections, resumes, and queues. Falls back to the built-in downloader when a site refuses it.|aria2 divide los archivos en hasta 16 conexiones, reanuda y hace cola. Si un sitio lo rechaza, usa el descargador integrado.|O aria2 divide os arquivos em até 16 conexões, retoma e faz fila. Se um site recusar, usa o baixador embutido.|aria2 membagi berkas hingga 16 koneksi, bisa melanjutkan dan mengantre. Bila situs menolak, dipakai pengunduh bawaan.
+Share torrents back after they finish|Compartir los torrents al terminar|Compartilhar torrents depois de baixar|Bagikan torrent setelah selesai
+Until ratio 1.0 or one hour, whichever first. Applies on next start.|Hasta proporción 1.0 o una hora, lo primero que llegue. Desde el próximo inicio.|Até a proporção 1.0 ou uma hora, o que vier primeiro. Vale no próximo início.|Sampai rasio 1.0 atau satu jam, mana yang lebih dulu. Berlaku saat Lumen dibuka lagi.
+Download speed limit|Límite de velocidad de descarga|Limite de velocidade de download|Batas kecepatan unduh
+Caps aria2, the download engine. 0 is no limit.|Limita aria2, el motor de descargas. 0 es sin límite.|Limita o aria2, o motor de downloads. 0 é sem limite.|Membatasi aria2, mesin unduhan. 0 berarti tanpa batas.
+Trim the page you are watching when you are away from the mouse and keyboard|Reducir la página que miras cuando no tocas el ratón ni el teclado|Reduzir a página que você assiste quando está longe do mouse e do teclado|Ringankan halaman yang ditonton saat tetikus dan papan tik tidak disentuh
+Measured on YouTube: 638 MB to about 400. The page comes back from disk when you touch mouse or keyboard again: a brief stutter, then as it was.|Medido en YouTube: de 638 MB a unos 400. La página vuelve del disco al tocar el ratón o el teclado: un tirón breve y sigue igual.|Medido no YouTube: de 638 MB para cerca de 400. A página volta do disco quando você toca no mouse ou teclado: um engasgo breve e segue igual.|Diukur di YouTube: dari 638 MB ke sekitar 400. Halaman kembali dari disk saat kamu menyentuh tetikus atau papan tik: tersendat sebentar, lalu seperti semula.
+Archive tabs I have not opened for|Archivar pestañas que no abro desde hace|Arquivar abas que não abro há|Arsipkan tab yang tidak dibuka selama
+Tabs you have not looked at for this long close themselves into the archive, where the History page can open them again.|Las pestañas sin mirar durante este tiempo se cierran y van al archivo; el Historial puede abrirlas de nuevo.|Abas que você não olha há esse tempo se fecham e vão para o arquivo; o Histórico pode abri-las de novo.|Tab yang tidak dilihat selama ini menutup sendiri ke arsip; halaman Riwayat bisa membukanya lagi.
+Freeze hidden tabs after|Congelar pestañas ocultas tras|Congelar abas ocultas após|Bekukan tab tersembunyi setelah
+Frozen tabs stop running and wake instantly.|Las pestañas congeladas se detienen y despiertan al instante.|Abas congeladas param e acordam na hora.|Tab beku berhenti berjalan dan bangun seketika.
+Unload hidden tabs after|Descargar de memoria las pestañas ocultas tras|Descarregar abas ocultas após|Lepas tab tersembunyi setelah
+Unloaded tabs free all memory and reload when opened. A tab over 500 MB goes after 5 minutes, unless this is Never.|Liberan toda la memoria y se recargan al abrirlas. Una pestaña de más de 500 MB se va a los 5 minutos, salvo en Nunca.|Liberam toda a memória e recarregam ao abrir. Uma aba com mais de 500 MB sai após 5 minutos, a menos que esteja em Nunca.|Membebaskan semua memori dan dimuat ulang saat dibuka. Tab di atas 500 MB dilepas setelah 5 menit, kecuali diatur Tidak pernah.
+Video buffer|Búfer de video|Buffer de vídeo|Penyangga video
+How much of a playing video each page may keep in memory. Smaller saves memory on long or high-quality video; skipping back past it loads again. Default is Chromium's own, 150 MB. Applies after restart.|Cuánto video puede guardar en memoria cada página. Menos ahorra memoria en videos largos o de alta calidad; retroceder más allá vuelve a cargar. Lo normal es 150 MB, de Chromium. Tras reiniciar.|Quanto do vídeo cada página pode manter na memória. Menos economiza em vídeos longos ou de alta qualidade; voltar além disso carrega de novo. O padrão do Chromium é 150 MB. Vale após reiniciar.|Berapa banyak video yang boleh disimpan tiap halaman di memori. Lebih kecil lebih hemat untuk video panjang atau berkualitas tinggi; mundur melewatinya memuat ulang. Bawaan Chromium 150 MB. Berlaku setelah dimulai ulang.
+Battery saver|Ahorro de batería|Economia de bateria|Penghemat baterai
+On battery, or with Windows' battery saver on: motion is reduced. Your freeze and unload times stay as they are. A leaf in the footer says so.|Con batería, o con el ahorro de Windows activo: menos movimiento. Tus tiempos de congelar y descargar no cambian. Una hoja al pie lo indica.|Na bateria, ou com a economia do Windows ligada: menos movimento. Seus tempos de congelar e descarregar não mudam. Uma folha no rodapé avisa.|Saat memakai baterai, atau penghemat baterai Windows aktif: gerak dikurangi. Waktu beku dan lepas tidak berubah. Ikon daun di bawah menandakannya.
+Passwords|Contraseñas|Senhas|Kata sandi
+Offer to save passwords|Ofrecer guardar contraseñas|Oferecer para salvar senhas|Tawarkan simpan kata sandi
+Saved by WebView2, encrypted by Windows with your sign-in. Fills them in next time.|Las guarda WebView2, cifradas por Windows con tu sesión. La próxima vez las rellena.|Salvas pelo WebView2, criptografadas pelo Windows com seu login. Preenche na próxima vez.|Disimpan WebView2, dienkripsi Windows dengan akunmu. Lain kali terisi sendiri.
+Import passwords|Importar contraseñas|Importar senhas|Impor kata sandi
+From the .csv file your old browser or password manager exports. Ones you already have stay as they are.|Del archivo .csv que exporta tu navegador o gestor de contraseñas anterior. Las que ya tienes no cambian.|Do arquivo .csv que seu navegador ou gerenciador antigo exporta. As que você já tem ficam como estão.|Dari berkas .csv yang diekspor peramban atau pengelola kata sandi lamamu. Yang sudah ada tidak diubah.
+Choose file…|Elegir archivo…|Escolher arquivo…|Pilih berkas…
+Saved passwords|Contraseñas guardadas|Senhas salvas|Kata sandi tersimpan
+WebView2 cannot list them. You can wipe them all.|WebView2 no puede mostrarlas. Puedes borrarlas todas.|O WebView2 não consegue listá-las. Você pode apagar todas.|WebView2 tidak bisa menampilkannya. Kamu bisa menghapus semuanya.
+Clear all|Borrar todo|Apagar tudo|Hapus semua
+KeePass file|Archivo de KeePass|Arquivo do KeePass|Berkas KeePass
+Reads a .kdbx on this PC. The password stays in memory and locks after 10 idle minutes.|Lee un .kdbx de este PC. La contraseña queda en memoria y se bloquea tras 10 minutos sin uso.|Lê um .kdbx deste PC. A senha fica na memória e trava após 10 minutos parado.|Membaca .kdbx di PC ini. Kata sandinya tinggal di memori dan terkunci setelah 10 menit diam.
+{n} entries open. Ones matching the page you are on appear by the address bar. Locks after 10 idle minutes.|{} entradas abiertas. Las de la página actual aparecen junto a la barra de direcciones. Se bloquea tras 10 minutos sin uso.|{} entradas abertas. As da página atual aparecem ao lado da barra de endereço. Trava após 10 minutos parado.|{} entri terbuka. Yang cocok dengan halaman ini muncul di dekat bilah alamat. Terkunci setelah 10 menit diam.
+Lock now|Bloquear ahora|Bloquear agora|Kunci sekarang
+Open KeePass file…|Abrir archivo de KeePass…|Abrir arquivo do KeePass…|Buka berkas KeePass…
+Site permissions|Permisos de los sitios|Permissões dos sites|Izin situs
+AI agent|Agente de IA|Agente de IA|Agen AI
+Let AI agents browse|Permitir que agentes de IA naveguen|Permitir que agentes de IA naveguem|Izinkan agen AI menjelajah
+A local MCP server. Agents open their own tabs, marked AI, and you can stop them any time.|Un servidor MCP local. Los agentes abren sus propias pestañas, marcadas IA, y puedes pararlos cuando quieras.|Um servidor MCP local. Os agentes abrem suas próprias abas, marcadas IA, e você pode pará-los quando quiser.|Server MCP lokal. Agen membuka tabnya sendiri, bertanda AI, dan bisa kamu hentikan kapan saja.
+Agents use my profile|Los agentes usan mi perfil|Agentes usam meu perfil|Agen memakai profil saya
+Off: agent tabs have their own cookies and logins. On: their own tabs carry your logins. Your tabs stay yours until you right-click one: Let agents use this tab.|Apagado: sus pestañas tienen cookies y sesiones propias. Encendido: llevan tus sesiones. Tus pestañas siguen siendo tuyas hasta que hagas clic derecho en una: Dejar que los agentes usen esta pestaña.|Desligado: as abas deles têm cookies e logins próprios. Ligado: levam seus logins. Suas abas continuam suas até você clicar com o botão direito em uma: Deixar agentes usarem esta aba.|Mati: tab agen punya cookie dan login sendiri. Hidup: tab mereka membawa loginmu. Tabmu tetap milikmu sampai kamu klik kanan: Izinkan agen memakai tab ini.
+Strict isolation: a browser per agent|Aislamiento estricto: un navegador por agente|Isolamento estrito: um navegador por agente|Isolasi ketat: satu peramban per agen
+Each agent gets its own user-data folder and browser process: nothing shared at all. Measured: about 130 MB more memory and two more processes per agent. Off, agents still get their own profiles.|Cada agente recibe su carpeta y su proceso: no se comparte nada. Medido: unos 130 MB y dos procesos más por agente. Apagado, siguen teniendo perfiles propios.|Cada agente recebe sua pasta e seu processo: nada é compartilhado. Medido: cerca de 130 MB e dois processos a mais por agente. Desligado, eles ainda têm perfis próprios.|Tiap agen mendapat folder dan proses sendiri: tidak ada yang dibagi. Terukur: sekitar 130 MB dan dua proses lebih banyak per agen. Bila mati, agen tetap punya profil sendiri.
+Let agents upload files|Permitir que los agentes suban archivos|Permitir que agentes enviem arquivos|Izinkan agen mengunggah berkas
+Off: agents cannot put files into pages. On: only files in the Lumen agent uploads folder in your home folder (agent_upload_dir in settings.json changes it).|Apagado: no pueden poner archivos en las páginas. Encendido: solo los de la carpeta Lumen agent uploads de tu carpeta personal (agent_upload_dir en settings.json la cambia).|Desligado: não podem pôr arquivos nas páginas. Ligado: só os da pasta Lumen agent uploads na sua pasta pessoal (agent_upload_dir em settings.json muda isso).|Mati: agen tidak bisa menaruh berkas di halaman. Hidup: hanya berkas di folder Lumen agent uploads di folder pribadimu (ubah lewat agent_upload_dir di settings.json).
+Drive panel's command|Comando del panel Drive|Comando do painel Drive|Perintah panel Drive
+Connect an AI agent|Conectar un agente de IA|Conectar um agente de IA|Hubungkan agen AI
+Claude Code, opencode, Codex, Cursor: run lumen-agent.exe mcp. Copy gives the Claude Code line.|Claude Code, opencode, Codex, Cursor: ejecuta lumen-agent.exe mcp. Copiar da la línea para Claude Code.|Claude Code, opencode, Codex, Cursor: execute lumen-agent.exe mcp. Copiar dá a linha do Claude Code.|Claude Code, opencode, Codex, Cursor: jalankan lumen-agent.exe mcp. Salin memberi baris untuk Claude Code.
+Turn the agent on first.|Enciende antes el agente.|Ligue o agente primeiro.|Nyalakan agen dulu.
+Copy setup command|Copiar comando|Copiar comando|Salin perintah
+Privacy|Privacidad|Privacidade|Privasi
+Tracking prevention|Prevención de rastreo|Prevenção de rastreamento|Pencegahan pelacakan
+WebView2's own tracker blocking. Balanced blocks known trackers; Strict blocks most trackers, including ones a site loads at the top level. Applies to pages as they load.|El bloqueo propio de WebView2. Equilibrado bloquea rastreadores conocidos; Estricto, la mayoría, incluso los del propio sitio. Se aplica al cargar cada página.|O bloqueio do próprio WebView2. Equilibrado bloqueia rastreadores conhecidos; Estrito bloqueia a maioria, até os do próprio site. Vale conforme as páginas carregam.|Pemblokiran pelacak milik WebView2. Seimbang memblokir pelacak yang dikenal; Ketat memblokir hampir semua, termasuk yang dimuat situs itu sendiri. Berlaku saat halaman dimuat.
+Off|Apagado|Desligado|Mati
+Basic|Básico|Básico|Dasar
+Balanced|Equilibrado|Equilibrado|Seimbang
+Strict|Estricto|Estrito|Ketat
+Encrypted DNS|DNS cifrado|DNS criptografado|DNS terenkripsi
+Who turns site names into addresses for your pages, over https, so your network cannot read them. Downloads still ask Windows. If the server is down, pages do not open. Applies after restart.|Quién convierte los nombres de los sitios en direcciones, por https, para que tu red no los lea. Las descargas siguen con Windows. Si el servidor cae, las páginas no abren. Tras reiniciar.|Quem transforma nomes de sites em endereços, por https, para sua rede não ler. Downloads ainda usam o Windows. Se o servidor cair, as páginas não abrem. Vale após reiniciar.|Siapa yang mengubah nama situs menjadi alamat, lewat https, agar jaringanmu tidak bisa membacanya. Unduhan tetap memakai Windows. Bila servernya mati, halaman tidak terbuka. Berlaku setelah dimulai ulang.
+My own server|Mi propio servidor|Meu próprio servidor|Server saya sendiri
+My own DNS server|Mi propio servidor DNS|Meu próprio servidor DNS|Server DNS saya sendiri
+Used when the choice above is My own server. An address that starts with https://; anything else counts as Same as Windows.|Se usa cuando arriba eliges Mi propio servidor. Una dirección que empiece por https://; lo demás cuenta como Igual que Windows.|Usado quando a opção acima é Meu próprio servidor. Um endereço que comece com https://; qualquer outra coisa vale como Igual ao Windows.|Dipakai bila pilihan di atas adalah Server saya sendiri. Alamat berawalan https://; selain itu dianggap Sama dengan Windows.
+Try https first|Probar https primero|Tentar https primeiro|Coba https dulu
+A plain http address is tried over https first. When a site has no https at all, Lumen says so and lets you continue for this once or for good. Never happens for localhost, IP addresses or home-network names.|Una dirección http se prueba antes por https. Si el sitio no tiene https, Lumen lo dice y te deja seguir esta vez o siempre. No se aplica a localhost, direcciones IP ni nombres de tu red.|Um endereço http é tentado antes por https. Se o site não tiver https, o Lumen avisa e deixa você continuar desta vez ou sempre. Não vale para localhost, endereços IP ou nomes da rede de casa.|Alamat http dicoba lewat https dulu. Bila situs tidak punya https, Lumen memberi tahu dan kamu boleh lanjut sekali ini atau seterusnya. Tidak berlaku untuk localhost, alamat IP, atau nama di jaringan rumah.
+Tell sites not to sell or share my data|Pedir a los sitios que no vendan ni compartan mis datos|Pedir aos sites que não vendam nem compartilhem meus dados|Minta situs tidak menjual atau membagikan data saya
+Sends the Global Privacy Control signal (Sec-GPC: 1) and Do Not Track with every request, and tells the page itself through navigator.globalPrivacyControl. Sites that honour it must treat you as opted out.|Envía la señal Global Privacy Control (Sec-GPC: 1) y Do Not Track en cada petición, y se lo dice a la página con navigator.globalPrivacyControl. Los sitios que la respetan deben excluirte.|Envia o sinal Global Privacy Control (Sec-GPC: 1) e Do Not Track em cada pedido, e avisa a própria página por navigator.globalPrivacyControl. Sites que o respeitam devem excluir você.|Mengirim sinyal Global Privacy Control (Sec-GPC: 1) dan Do Not Track di setiap permintaan, dan memberi tahu halaman lewat navigator.globalPrivacyControl. Situs yang mematuhinya harus menganggapmu menolak.
+Lock Lumen with Windows Hello|Bloquear Lumen con Windows Hello|Bloquear o Lumen com o Windows Hello|Kunci Lumen dengan Windows Hello
+Lumen opens behind a lock until Windows Hello says it is you: face, finger or PIN. To lock one tab, right-click it.|Lumen se abre bloqueado hasta que Windows Hello confirme que eres tú: cara, huella o PIN. Para bloquear una pestaña, clic derecho en ella.|O Lumen abre bloqueado até o Windows Hello confirmar que é você: rosto, digital ou PIN. Para bloquear uma aba, clique nela com o botão direito.|Lumen terbuka dalam keadaan terkunci sampai Windows Hello memastikan itu kamu: wajah, jari, atau PIN. Untuk mengunci satu tab, klik kanan.
+Block pop-ups|Bloquear ventanas emergentes|Bloquear pop-ups|Blokir pop-up
+A window a page opens on its own is stopped. A link you clicked still opens one, so does a sign-in window you asked for, and a site you trust may open as many as it likes.|Se detiene toda ventana que una página abra sola. Un enlace que pulses sí la abre, también la de iniciar sesión, y un sitio de confianza puede abrir las que quiera.|Uma janela que a página abre sozinha é barrada. Um link que você clicou ainda abre, a janela de login também, e um site de confiança pode abrir quantas quiser.|Jendela yang dibuka halaman sendiri dihentikan. Tautan yang kamu klik tetap terbuka, begitu juga jendela masuk yang kamu minta, dan situs tepercaya boleh membuka sebanyak apa pun.
+Sites allowed to open pop-ups|Sitios que pueden abrir ventanas|Sites que podem abrir pop-ups|Situs yang boleh membuka pop-up
+These sites may open windows of their own. Every other site needs a link you clicked.|Estos sitios pueden abrir ventanas solos. Los demás necesitan que pulses un enlace.|Estes sites podem abrir janelas sozinhos. Os outros precisam de um link que você clicou.|Situs ini boleh membuka jendela sendiri. Situs lain harus lewat tautan yang kamu klik.
+No site yet.|Ningún sitio todavía.|Nenhum site ainda.|Belum ada situs.
+Add a site…|Añadir un sitio…|Adicionar um site…|Tambah situs…
+Block redirects|Bloquear redirecciones|Bloquear redirecionamentos|Blokir pengalihan
+A page that sends you to another site on its own is stopped, with a way through for this once or for that site. A link you clicked, a login's own redirects and a site's first moments of loading are left alone.|Se detiene la página que te manda sola a otro sitio, y puedes dejarla pasar esta vez o para ese sitio. No afecta a los enlaces que pulses, a los inicios de sesión ni a los primeros instantes de carga.|Uma página que manda você para outro site sozinha é barrada, e você pode liberar desta vez ou para aquele site. Links clicados, redirecionamentos de login e o começo do carregamento ficam livres.|Halaman yang mengirimmu ke situs lain sendiri dihentikan; kamu bisa meloloskannya sekali ini atau untuk situs itu. Tautan yang kamu klik, pengalihan saat masuk, dan awal pemuatan dibiarkan.
+Sites allowed to redirect|Sitios que pueden redirigir|Sites que podem redirecionar|Situs yang boleh mengalihkan
+These sites may take you to another site without a click. Every other site asks first.|Estos sitios pueden llevarte a otro sin un clic. Los demás preguntan antes.|Estes sites podem levar você a outro sem clique. Os outros perguntam antes.|Situs ini boleh membawamu ke situs lain tanpa klik. Situs lain bertanya dulu.
+Site settings|Ajustes de los sitios|Configurações dos sites|Pengaturan situs
+What each site may do, the zoom it is read at, the data it left behind, and the http addresses you let through.|Qué puede hacer cada sitio, su zoom, los datos que dejó y las direcciones http que permitiste.|O que cada site pode fazer, o zoom dele, os dados que deixou e os endereços http que você liberou.|Apa yang boleh dilakukan tiap situs, zoomnya, data yang ditinggalkannya, dan alamat http yang kamu izinkan.
+Open…|Abrir…|Abrir…|Buka…
+Clear browsing data|Borrar datos de navegación|Limpar dados de navegação|Hapus data penjelajahan
+Lumen history, page text and WebView2's own browsing history and downloads. Passwords and bookmarks are never touched.|El historial de Lumen, el texto de las páginas y el historial y descargas de WebView2. Las contraseñas y los marcadores no se tocan.|O histórico do Lumen, o texto das páginas e o histórico e downloads do WebView2. Senhas e favoritos nunca são tocados.|Riwayat Lumen, isi halaman, serta riwayat dan unduhan WebView2. Kata sandi dan markah tidak disentuh.
+Clear…|Borrar…|Limpar…|Hapus…
+Clear history when Lumen closes|Borrar el historial al cerrar Lumen|Limpar o histórico ao fechar o Lumen|Hapus riwayat saat Lumen ditutup
+Lumen history, the words of pages and WebView2's own browsing history go when the browser closes. Private tabs leave nothing anyway.|El historial de Lumen, el texto de las páginas y el historial de WebView2 se borran al cerrar. Las pestañas privadas no dejan nada de todos modos.|O histórico do Lumen, o texto das páginas e o histórico do WebView2 somem ao fechar. Abas privadas já não deixam nada.|Riwayat Lumen, isi halaman, dan riwayat WebView2 hilang saat ditutup. Tab privat memang tidak meninggalkan apa pun.
+Keep a usage journal|Llevar un diario de uso|Manter um diário de uso|Simpan jurnal pemakaian
+Speed, memory, crashes and errors, kept on this PC only, with sites by name and never a full address. Nothing is sent anywhere unless you send a report yourself.|Velocidad, memoria, fallos y errores, solo en este PC, con los sitios por nombre y nunca la dirección completa. Nada se envía si tú no mandas un informe.|Velocidade, memória, travamentos e erros, só neste PC, com sites pelo nome e nunca o endereço completo. Nada é enviado, a menos que você mande um relatório.|Kecepatan, memori, kerusakan, dan galat, hanya di PC ini, dengan nama situs dan tidak pernah alamat lengkap. Tidak ada yang dikirim kecuali kamu mengirim laporan sendiri.
+Self-closing private tab|Pestaña privada que se cierra sola|Aba privada que se fecha sozinha|Tab privat yang menutup sendiri
+Open new tabs as private|Abrir las pestañas nuevas en privado|Abrir novas abas como privadas|Buka tab baru sebagai privat
+Every new tab you open leaves nothing behind: no history, no cookies that outlive it, no saved session. Agent tabs and tabs restored from your last session are not affected.|Cada pestaña nueva no deja nada: ni historial, ni cookies que le sobrevivan, ni sesión guardada. No afecta a las de agentes ni a las restauradas.|Cada nova aba não deixa nada: nem histórico, nem cookies que durem além dela, nem sessão salva. Não afeta abas de agentes nem as restauradas.|Tiap tab baru tidak meninggalkan apa pun: tanpa riwayat, tanpa cookie yang tersisa, tanpa sesi tersimpan. Tab agen dan tab yang dipulihkan tidak terpengaruh.
+Keys|Teclas|Teclas|Tombol pintas
+About|Acerca de|Sobre|Tentang
+What changed in this version and every one before it, from the changelog built into Lumen.|Qué cambió en esta versión y en todas las anteriores, en inglés.|O que mudou nesta versão e em todas as anteriores, em inglês.|Apa yang berubah di versi ini dan semua versi sebelumnya, dalam bahasa Inggris.
+What's new|Novedades|Novidades|Yang baru
+Look for updates once a day|Buscar actualizaciones una vez al día|Procurar atualizações uma vez por dia|Cari pembaruan sekali sehari
+Lumen asks GitHub for the newest version number. It says nothing about you; GitHub sees your IP address, as any site does. Nothing installs until you click.|Lumen pregunta a GitHub cuál es la última versión. No dice nada de ti; GitHub ve tu dirección IP, como cualquier sitio. Nada se instala hasta que pulses.|O Lumen pergunta ao GitHub qual é a versão mais nova. Não diz nada sobre você; o GitHub vê seu endereço IP, como qualquer site. Nada é instalado até você clicar.|Lumen menanyakan nomor versi terbaru ke GitHub. Tidak ada tentangmu yang dikirim; GitHub melihat alamat IP-mu, seperti situs lain. Tidak ada yang dipasang sampai kamu klik.
+Updates|Actualizaciones|Atualizações|Pembaruan
+Check now|Buscar ahora|Verificar agora|Periksa sekarang
+Lumen has not looked yet.|Lumen aún no ha buscado.|O Lumen ainda não verificou.|Lumen belum memeriksa.
+You have the newest Lumen|Tienes el Lumen más nuevo|Você tem o Lumen mais novo|Lumen-mu sudah yang terbaru
+Asking GitHub…|Preguntando a GitHub…|Perguntando ao GitHub…|Bertanya ke GitHub…
+Lumen {} is out|Ya está Lumen {}|Saiu o Lumen {}|Lumen {} sudah keluar
+Update…|Actualizar…|Atualizar…|Perbarui…
+Try again…|Reintentar…|Tentar de novo…|Coba lagi…
+Open the page|Abrir la página|Abrir a página|Buka halamannya
+{} MB. Lumen gets it, closes, installs it and opens again with your tabs.|{} MB. Lumen lo descarga, se cierra, lo instala y vuelve a abrir con tus pestañas.|{} MB. O Lumen baixa, fecha, instala e abre de novo com suas abas.|{} MB. Lumen mengunduhnya, menutup, memasang, lalu terbuka lagi dengan tabmu.
+This copy did not come from the setup file, so it cannot replace itself. The new one is on the download page.|Esta copia no vino del instalador, así que no puede reemplazarse sola. La nueva está en la página de descargas.|Esta cópia não veio do instalador, então não pode se substituir. A nova está na página de downloads.|Salinan ini bukan dari berkas pemasang, jadi tidak bisa mengganti dirinya sendiri. Yang baru ada di halaman unduhan.
+Run a check-up|Hacer una revisión|Fazer uma verificação|Jalankan pemeriksaan
+Report a problem|Informar de un problema|Relatar um problema|Laporkan masalah
+A plain-text report you read in full before it goes anywhere: version, Windows, your setup, recent crashes and stalls. No addresses, no page titles, nothing typed into pages.|Un informe en texto que lees entero antes de enviarlo: versión, Windows, tu configuración, fallos y bloqueos recientes. Sin direcciones, títulos ni nada escrito en páginas.|Um relatório em texto que você lê inteiro antes de enviar: versão, Windows, sua configuração, falhas e travamentos recentes. Sem endereços, títulos ou nada digitado em páginas.|Laporan teks yang kamu baca seluruhnya sebelum dikirim: versi, Windows, pengaturanmu, kerusakan dan macet terbaru. Tanpa alamat, judul halaman, atau yang kamu ketik.
+Make a report…|Crear informe…|Criar relatório…|Buat laporan…
+Share your numbers|Compartir tus cifras|Compartilhar seus números|Bagikan angkamu
+Lumen's speed, memory and crash counts from your journal, scrubbed of every address and site. You read all of it before it goes.|La velocidad, memoria y fallos de Lumen según tu diario, sin ninguna dirección ni sitio. Lo lees todo antes de enviarlo.|A velocidade, memória e falhas do Lumen no seu diário, sem nenhum endereço ou site. Você lê tudo antes de enviar.|Kecepatan, memori, dan jumlah kerusakan Lumen dari jurnalmu, tanpa alamat dan situs apa pun. Kamu baca semuanya sebelum dikirim.
+Share…|Compartir…|Compartilhar…|Bagikan…
+Show who made Lumen|Mostrar quién hizo Lumen|Mostrar quem fez o Lumen|Tampilkan pembuat Lumen
+The two lines at the foot of this menu.|Las dos líneas al pie de este menú.|As duas linhas no pé deste menu.|Dua baris di bawah menu ini.
+Look|Estilo|Visual|Gaya
+Three whole looks. Each sets colours, type, corners and motion together.|Tres estilos completos. Cada uno cambia colores, letra, esquinas y movimiento.|Três visuais completos. Cada um define cores, letras, cantos e movimento.|Tiga gaya utuh. Masing-masing mengatur warna, huruf, sudut, dan gerak sekaligus.
+Pick a look|Elige un estilo|Escolha um visual|Pilih gaya
+Each one is a whole Lumen: colours, type, corners and motion. Change it any time in Settings.|Cada uno es un Lumen entero: colores, letra, esquinas y movimiento. Cámbialo cuando quieras en Ajustes.|Cada um é um Lumen inteiro: cores, letras, cantos e movimento. Mude quando quiser em Configurações.|Masing-masing Lumen yang utuh: warna, huruf, sudut, dan gerak. Ganti kapan saja di Pengaturan.
+Paper and ink, one red signal. Light and dark.|Papel y tinta, una señal roja. Claro y oscuro.|Papel e tinta, um sinal vermelho. Claro e escuro.|Kertas dan tinta, satu tanda merah. Terang dan gelap.
+Frosted, soft, over a colour wallpaper.|Esmerilado y suave, sobre un fondo de color.|Fosco e suave, sobre um fundo colorido.|Buram dan lembut, di atas latar berwarna.
+Sharp and dense, one violet accent.|Nítido y denso, un acento violeta.|Nítido e denso, um toque violeta.|Tajam dan padat, satu aksen ungu.
+Start with {}|Empezar con {}|Começar com {}|Mulai dengan {}
+Lumen follows Windows' light or dark setting|Lumen sigue el modo claro u oscuro de Windows|O Lumen segue o modo claro ou escuro do Windows|Lumen mengikuti mode terang atau gelap Windows
+Accent|Acento|Destaque|Aksen
+One colour, for what is live: a working agent, a running download, the clock's colon.|Un color para lo que está vivo: un agente trabajando, una descarga en curso, los dos puntos del reloj.|Uma cor para o que está vivo: um agente trabalhando, um download em curso, os dois pontos do relógio.|Satu warna untuk yang sedang hidup: agen bekerja, unduhan berjalan, titik dua pada jam.
+Clear|Borrar|Limpar|Hapus
+Sidebar and toolbar|Barra lateral y de herramientas|Barra lateral e de ferramentas|Bilah sisi dan bilah alat
+Cards and fields|Tarjetas y campos|Cartões e campos|Kartu dan kolom
+Text|Texto|Texto|Teks
+Dim text|Texto tenue|Texto suave|Teks redup
+The palette's own|El de la paleta|O da paleta|Milik palet
+Saved themes|Temas guardados|Temas salvos|Tema tersimpan
+Save this look…|Guardar este estilo…|Salvar este visual…|Simpan gaya ini…
+Save this look|Guardar este estilo|Salvar este visual|Simpan gaya ini
+Export…|Exportar…|Exportar…|Ekspor…
+Import…|Importar…|Importar…|Impor…
+No saved looks yet. Set the colours and fonts you like, then Save.|Aún no hay estilos guardados. Elige colores y fuentes, y guarda.|Nenhum visual salvo ainda. Escolha cores e fontes e salve.|Belum ada gaya tersimpan. Atur warna dan fon yang kamu suka, lalu Simpan.
+Type to search|Escribe para buscar|Digite para buscar|Ketik untuk mencari
+Windows default|Predeterminada de Windows|Padrão do Windows|Bawaan Windows
+No font here has that name.|No hay ninguna fuente con ese nombre.|Nenhuma fonte aqui tem esse nome.|Tidak ada fon dengan nama itu.
+Choose…|Elegir…|Escolher…|Pilih…
+Edit…|Editar…|Editar…|Ubah…
+Edit|Editar|Editar|Ubah
+None|Ninguno|Nenhum|Tidak ada
+Reset|Restablecer|Redefinir|Atur ulang
+Back to the defaults|De vuelta a lo predeterminado|De volta ao padrão|Kembali ke bawaan
+Lumen is your default browser|Lumen es tu navegador predeterminado|O Lumen é seu navegador padrão|Lumen adalah peramban bawaanmu
+Links from other apps and web files open here.|Los enlaces de otras apps y los archivos web se abren aquí.|Links de outros apps e arquivos web abrem aqui.|Tautan dari aplikasi lain dan berkas web terbuka di sini.
+Not default|No es el predeterminado|Não é o padrão|Bukan bawaan
+Lumen is in Windows' list of browsers. Pick it there: Windows does not let an app pick itself.|Lumen está en la lista de navegadores de Windows. Elígelo allí: Windows no deja que una app se elija sola.|O Lumen está na lista de navegadores do Windows. Escolha lá: o Windows não deixa um app escolher a si mesmo.|Lumen ada di daftar peramban Windows. Pilih di sana: Windows tidak mengizinkan aplikasi memilih dirinya sendiri.
+Adds Lumen to Windows' list of browsers, then opens the page where you pick it.|Añade Lumen a la lista de navegadores de Windows y abre la página donde lo eliges.|Adiciona o Lumen à lista de navegadores do Windows e abre a página onde você o escolhe.|Menambahkan Lumen ke daftar peramban Windows, lalu membuka halaman untuk memilihnya.
+Make Lumen your default browser|Hacer de Lumen tu navegador predeterminado|Tornar o Lumen seu navegador padrão|Jadikan Lumen peramban bawaan
+Default browser|Navegador predeterminado|Navegador padrão|Peramban bawaan
+No answers remembered yet. When a site asks for your camera, location or similar, the sidebar asks you.|Aún no hay respuestas guardadas. Cuando un sitio pida cámara, ubicación o algo así, la barra lateral te preguntará.|Nenhuma resposta guardada ainda. Quando um site pedir câmera, localização ou algo assim, a barra lateral pergunta.|Belum ada jawaban tersimpan. Saat situs meminta kamera, lokasi, atau sejenisnya, bilah sisi akan bertanya.
+Allowed|Permitido|Permitido|Diizinkan
+Blocked|Bloqueado|Bloqueado|Diblokir
+Allow|Permitir|Permitir|Izinkan
+Block|Bloquear|Bloquear|Blokir
+Ask|Preguntar|Perguntar|Tanya
+Over the limit, the hidden tab looked at longest ago unloads.|Al pasar el límite, se descarga la pestaña oculta que hace más que no miras.|Acima do limite, sai a aba oculta que você não vê há mais tempo.|Bila melewati batas, tab tersembunyi yang paling lama tidak dilihat dilepas.
+Hard cap for the whole browser, share of all cores.|Tope para todo el navegador, parte de todos los núcleos.|Teto para o navegador inteiro, parte de todos os núcleos.|Batas keras untuk seluruh peramban, bagian dari semua inti.
+Network limit|Límite de red|Limite de rede|Batas jaringan
+Bandwidth cap for each tab. Downloads are not capped.|Tope de red por pestaña. Las descargas no se limitan.|Teto de rede por aba. Downloads não são limitados.|Batas jaringan tiap tab. Unduhan tidak dibatasi.
+Graphics in browser process|Gráficos en el proceso del navegador|Gráficos no processo do navegador|Grafis di proses peramban
+About 55 MB less memory, but video is decoded on the CPU instead of the graphics card: YouTube costs about twice the CPU and drops frames. A driver crash restarts the browser. Applies after restart.|Unos 55 MB menos, pero el video se decodifica en la CPU: YouTube gasta el doble de CPU y pierde cuadros. Un fallo del controlador reinicia el navegador. Tras reiniciar.|Cerca de 55 MB a menos, mas o vídeo é decodificado na CPU: o YouTube gasta o dobro de CPU e perde quadros. Uma falha do driver reinicia o navegador. Vale após reiniciar.|Sekitar 55 MB lebih hemat, tetapi video diolah CPU, bukan kartu grafis: YouTube memakai CPU dua kali lipat dan kehilangan bingkai. Driver rusak memulai ulang peramban. Berlaku setelah dimulai ulang.
+Share processes within a site|Compartir procesos dentro de un sitio|Compartilhar processos dentro de um site|Bagi proses dalam satu situs
+Far fewer processes. One heavy tab can slow its siblings. Applies after restart.|Muchos menos procesos. Una pestaña pesada puede frenar a las demás del sitio. Tras reiniciar.|Bem menos processos. Uma aba pesada pode atrasar as outras do site. Vale após reiniciar.|Proses jauh lebih sedikit. Satu tab berat bisa memperlambat tab lain di situs itu. Berlaku setelah dimulai ulang.
+No limit|Sin límite|Sem limite|Tanpa batas
+Default|Normal|Padrão|Bawaan
+Never|Nunca|Nunca|Tidak pernah
+Last hour|Última hora|Última hora|Satu jam terakhir
+Today|Hoy|Hoje|Hari ini
+Yesterday|Ayer|Ontem|Kemarin
+Last 7 days|Últimos 7 días|Últimos 7 dias|7 hari terakhir
+Last 4 weeks|Últimas 4 semanas|Últimas 4 semanas|4 minggu terakhir
+All time|Desde siempre|Desde sempre|Sepanjang waktu
+Everything|Todo|Tudo|Semuanya
+An agent CLI runs your task in Lumen|Un agente hace tu tarea en Lumen|Um agente faz sua tarefa no Lumen|Agen mengerjakan tugasmu di Lumen
+Stop|Parar|Parar|Berhenti
+Pause and take over|Pausar y tomar el control|Pausar e assumir|Jeda dan ambil alih
+Run|Ejecutar|Executar|Jalankan
+Nothing has run yet|Aún no se ha ejecutado nada|Nada foi executado ainda|Belum ada yang dijalankan
+What it says|Lo que dice|O que ele diz|Yang dikatakannya
+Copied|Copiado|Copiado|Tersalin
+Not copied|No copiado|Não copiado|Gagal disalin
+{n} s left|quedan {} s|faltam {} s|sisa {} dtk
+{n} min left|quedan {} min|faltam {} min|sisa {} mnt
+Active|Activa|Ativo|Aktif
+Seeding|Compartiendo|Semeando|Berbagi
+Done|Listo|Pronto|Selesai
+Failed|Falló|Falhou|Gagal
+Imported|Importados|Importados|Diimpor
+Secret|Secreto|Secreto|Rahasia
+Nothing here yet. A finished download's "Hide in secret" moves it here.|Aún no hay nada. «Ocultar en secreto» en una descarga terminada la trae aquí.|Nada aqui ainda. "Ocultar em secreto" em um download pronto o traz para cá.|Belum ada apa-apa. "Sembunyikan di rahasia" pada unduhan selesai memindahkannya ke sini.
+Move back|Devolver|Mover de volta|Kembalikan
+Open|Abrir|Abrir|Buka
+Lock secret|Bloquear secreto|Bloquear secreto|Kunci rahasia
+Add link|Añadir enlace|Adicionar link|Tambah tautan
+Open torrent…|Abrir torrent…|Abrir torrent…|Buka torrent…
+Open folder|Abrir carpeta|Abrir pasta|Buka folder
+Speed limit: {}|Límite de velocidad: {}|Limite de velocidade: {}|Batas kecepatan: {}
+Clear finished|Quitar terminadas|Limpar concluídos|Bersihkan yang selesai
+No downloads yet|Aún no hay descargas|Nenhum download ainda|Belum ada unduhan
+Files you download show up here. To start one yourself, copy a link or magnet and press Add link.|Aquí aparecen los archivos que descargas. Para empezar uno, copia un enlace o magnet y pulsa Añadir enlace.|Os arquivos que você baixa aparecem aqui. Para começar um, copie um link ou magnet e aperte Adicionar link.|Berkas yang kamu unduh muncul di sini. Untuk memulai sendiri, salin tautan atau magnet lalu tekan Tambah tautan.
+Pause|Pausar|Pausar|Jeda
+Cancel|Cancelar|Cancelar|Batal
+Resume|Reanudar|Retomar|Lanjutkan
+Stop seeding|Dejar de compartir|Parar de semear|Berhenti berbagi
+Show in folder|Mostrar en la carpeta|Mostrar na pasta|Tampilkan di folder
+Hide in secret|Ocultar en secreto|Ocultar em secreto|Sembunyikan di rahasia
+Retry|Reintentar|Tentar de novo|Coba lagi
+History|Historial|Histórico|Riwayat
+Newest first. Private tabs are never recorded.|Lo más nuevo primero. Las pestañas privadas nunca se registran.|Mais novos primeiro. Abas privadas nunca são registradas.|Terbaru di atas. Tab privat tidak pernah dicatat.
+Clear history…|Borrar historial…|Limpar histórico…|Hapus riwayat…
+No history yet|Aún no hay historial|Nenhum histórico ainda|Belum ada riwayat
+Pages you visit show up here, newest first.|Aquí aparecen las páginas que visitas, las nuevas primero.|As páginas que você visita aparecem aqui, as novas primeiro.|Halaman yang kamu kunjungi muncul di sini, terbaru di atas.
+Archived|Archivadas|Arquivadas|Diarsipkan
+No bookmarks yet|Aún no hay marcadores|Nenhum favorito ainda|Belum ada markah
+Nothing matches|Nada coincide|Nada encontrado|Tidak ada yang cocok
+Unsorted|Sin ordenar|Sem pasta|Belum diurutkan
+Bookmarks|Marcadores|Favoritos|Markah
+Search bookmarks|Buscar marcadores|Buscar favoritos|Cari markah
+New folder|Carpeta nueva|Nova pasta|Folder baru
+Send to zemo|Enviar a zemo|Enviar para zemo|Kirim ke zemo
+Copy report|Copiar informe|Copiar relatório|Salin laporan
+Save to Downloads|Guardar en Descargas|Salvar em Downloads|Simpan ke Unduhan
+Gathering…|Reuniendo…|Reunindo…|Mengumpulkan…
+Keyboard shortcuts|Atajos de teclado|Atalhos de teclado|Pintasan papan tik
+Check for updates|Buscar actualizaciones|Procurar atualizações|Periksa pembaruan
+Search settings|Buscar en ajustes|Buscar nas configurações|Cari pengaturan
+Try fewer words, or another name for it.|Prueba con menos palabras u otro nombre.|Tente menos palavras, ou outro nome.|Coba kata lebih sedikit, atau nama lain.
+How sites behave, and what to do about one in particular.|Cómo se comportan los sitios, y qué hacer con uno en concreto.|Como os sites se comportam, e o que fazer com um em especial.|Perilaku situs, dan apa yang bisa dilakukan untuk satu situs.
+Pages open at|Las páginas se abren al|As páginas abrem em|Halaman dibuka pada
+When a site has no answer|Cuando un sitio no tiene respuesta|Quando um site não tem resposta|Saat situs belum punya jawaban
+Answers remembered|Respuestas guardadas|Respostas guardadas|Jawaban tersimpan
+Clear data|Borrar datos|Limpar dados|Hapus data
+Reset all|Restablecer todo|Redefinir tudo|Atur ulang semua
+Zoom by site|Zoom por sitio|Zoom por site|Zoom per situs
+Every site opens at the default zoom.|Todos los sitios se abren al zoom predeterminado.|Todos os sites abrem no zoom padrão.|Semua situs dibuka dengan zoom bawaan.
+What each tab costs, right now. Updates every second.|Lo que cuesta cada pestaña ahora mismo. Se actualiza cada segundo.|Quanto cada aba custa agora. Atualiza a cada segundo.|Biaya tiap tab saat ini. Diperbarui tiap detik.
+Measuring…|Midiendo…|Medindo…|Mengukur…
+all processes|todos los procesos|todos os processos|semua proses
+of the whole machine|de todo el equipo|da máquina toda|dari seluruh komputer
+pages, all tabs|páginas, todas las pestañas|páginas, todas as abas|halaman, semua tab
+Lumen and its pages|Lumen y sus páginas|O Lumen e suas páginas|Lumen dan halamannya
+Tab|Pestaña|Aba|Tab
+Tabs|Pestañas|Abas|Tab
+Memory|Memoria|Memória|Memori
+Network|Red|Rede|Jaringan
+Unloaded|Descargada|Descarregada|Dilepas
+Frozen|Congelada|Congelada|Beku
+Crashed|Se bloqueó|Travou|Rusak
+Locked tab|Pestaña bloqueada|Aba bloqueada|Tab terkunci
+Start|Inicio|Início|Mulai
+Browser core|Núcleo del navegador|Núcleo do navegador|Inti peramban
+Helpers|Auxiliares|Auxiliares|Pembantu
+Unload|Descargar|Descarregar|Lepas
+Total|Total|Total|Total
+Limits|Límites|Limites|Batas
+Name|Nombre|Nome|Nama
+Site|Sitio|Site|Situs
+Copy a link or magnet first|Copia antes un enlace o magnet|Copie um link ou magnet primeiro|Salin tautan atau magnet dulu
+All of them|Todos|Todos|Semuanya
+History only|Solo el historial|Só o histórico|Hanya riwayat
+History, cookies and cache|Historial, cookies y caché|Histórico, cookies e cache|Riwayat, cookie, dan tembolok
+Red|Rojo|Vermelho|Merah
+Orange|Naranja|Laranja|Jingga
+Green|Verde|Verde|Hijau
+Blue|Azul|Azul|Biru
+Violet|Violeta|Violeta|Ungu
+Pink|Rosa|Rosa|Merah muda
+Brown|Marrón|Marrom|Cokelat
+Private tab. It closes itself in {n} min and leaves no history. Cookies go with the last private tab.|Pestaña privada. Se cierra sola en {} min y no deja historial. Las cookies se van con la última pestaña privada.|Aba privada. Ela se fecha em {} min e não deixa histórico. Os cookies somem com a última aba privada.|Tab privat. Menutup sendiri dalam {} mnt tanpa riwayat. Cookie hilang bersama tab privat terakhir.
+Private tab. Nothing you do here is saved: no history, no cookies after the last private tab closes.|Pestaña privada. Nada de lo que hagas aquí se guarda: ni historial, ni cookies al cerrar la última.|Aba privada. Nada do que você faz aqui é salvo: nem histórico, nem cookies depois que a última fechar.|Tab privat. Yang kamu lakukan di sini tidak disimpan: tanpa riwayat, tanpa cookie setelah tab privat terakhir ditutup.
+wants to download several files|quiere descargar varios archivos|quer baixar vários arquivos|ingin mengunduh beberapa berkas
+wants to show notifications|quiere mostrar notificaciones|quer mostrar notificações|ingin menampilkan notifikasi
+wants to play sound on its own|quiere reproducir sonido solo|quer tocar som sozinho|ingin memutar suara sendiri
+wants to edit files on this PC|quiere editar archivos de este PC|quer editar arquivos deste PC|ingin mengubah berkas di PC ini
+wants to place windows on your screens|quiere colocar ventanas en tus pantallas|quer posicionar janelas nas suas telas|ingin menaruh jendela di layarmu
+asks for a permission|pide un permiso|pede uma permissão|meminta izin
+wants your {}|quiere usar: {}|quer usar: {}|ingin memakai: {}
+Settings: Look|Ajustes: Estilo|Configurações: Visual|Pengaturan: Gaya
+Toggle compact|Cambiar compacto|Alternar compacto|Ganti mode ringkas
+Privacy report|Informe de privacidad|Relatório de privacidade|Laporan privasi
+Dashboard|Panel|Painel|Dasbor
+Private|Privada|Privada|Privat
+Open link in a private tab|Abrir enlace en una pestaña privada|Abrir link em uma aba privada|Buka tautan di tab privat
+Edit bookmark|Editar marcador|Editar favorito|Ubah markah
+Title|Título|Título|Judul
+Address|Dirección|Endereço|Alamat
+{} asks|{} pregunta|{} pergunta|{} bertanya
+Sign in to {}|Iniciar sesión en {}|Entrar em {}|Masuk ke {}
+Sign in|Iniciar sesión|Entrar|Masuk
+User name|Usuario|Usuário|Nama pengguna
+Password|Contraseña|Senha|Kata sandi
+Open as tab|Abrir como pestaña|Abrir como aba|Buka sebagai tab
+Search or enter address|Busca o escribe una dirección|Busque ou digite um endereço|Cari atau ketik alamat
+Listen|Escuchar|Ouvir|Dengarkan
+Fill from KeePass|Rellenar con KeePass|Preencher com KeePass|Isi dari KeePass
+1 cookie stored|1 cookie guardada|1 cookie guardado|1 cookie tersimpan
+{n} cookies stored|{} cookies guardadas|{} cookies guardados|{} cookie tersimpan
+Checking what it stores…|Mirando qué guarda…|Vendo o que ele guarda…|Memeriksa yang disimpannya…
+Block ads and trackers on this site · {n} blocked on this page|Bloquear anuncios y rastreadores aquí · {} bloqueados en esta página|Bloquear anúncios e rastreadores aqui · {} bloqueados nesta página|Blokir iklan dan pelacak di situs ini · {} diblokir di halaman ini
+Block ads and trackers on this site|Bloquear anuncios y rastreadores en este sitio|Bloquear anúncios e rastreadores neste site|Blokir iklan dan pelacak di situs ini
+Clear data for this site|Borrar los datos de este sitio|Limpar os dados deste site|Hapus data situs ini
+Site settings…|Ajustes del sitio…|Configurações do site…|Pengaturan situs…
+Send|Enviar|Enviar|Kirim
+No open tab matches|Ninguna pestaña abierta coincide|Nenhuma aba aberta corresponde|Tidak ada tab terbuka yang cocok
+Type a command|Escribe un comando|Digite um comando|Ketik perintah
+Bookmark|Marcador|Favorito|Markah
+New workspace|Espacio nuevo|Novo espaço|Ruang kerja baru
+Blocked today|Bloqueado hoy|Bloqueado hoje|Diblokir hari ini
+ads, trackers and the rest|anuncios, rastreadores y demás|anúncios, rastreadores e o resto|iklan, pelacak, dan lainnya
+{n} tab · {n} asleep|{} pestaña · {} dormidas|{} aba · {} dormindo|{} tab · {} tidur
+{n} tabs · {n} asleep|{} pestañas · {} dormidas|{} abas · {} dormindo|{} tab · {} tidur
+Search the web or type an address|Busca en la web o escribe una dirección|Pesquise na web ou digite um endereço|Cari di web atau ketik alamat
+Redirect blocked|Redirección bloqueada|Redirecionamento bloqueado|Pengalihan diblokir
+Pop-up blocked|Ventana emergente bloqueada|Pop-up bloqueado|Pop-up diblokir
+Allow on this site|Permitir en este sitio|Permitir neste site|Izinkan di situs ini
+Allow on {}|Permitir en {}|Permitir em {}|Izinkan di {}
+Go anyway|Ir de todos modos|Ir mesmo assim|Tetap buka
+Lumen is locked|Lumen está bloqueado|O Lumen está bloqueado|Lumen terkunci
+This tab is locked|Esta pestaña está bloqueada|Esta aba está bloqueada|Tab ini terkunci
+Windows Hello opens it: your face, your finger or your PIN.|Windows Hello lo abre: tu cara, tu huella o tu PIN.|O Windows Hello abre: seu rosto, sua digital ou seu PIN.|Dibuka dengan Windows Hello: wajah, jari, atau PIN-mu.
+Its page stays hidden until Windows Hello says it is you.|Su página queda oculta hasta que Windows Hello confirme que eres tú.|A página fica oculta até o Windows Hello confirmar que é você.|Halamannya tersembunyi sampai Windows Hello memastikan itu kamu.
+Unlock with Windows Hello|Desbloquear con Windows Hello|Desbloquear com o Windows Hello|Buka dengan Windows Hello
+Add|Añadir|Adicionar|Tambah
+Your most visited sites. Hover one to keep it here.|Tus sitios más visitados. Pasa el ratón por uno para fijarlo.|Seus sites mais visitados. Passe o mouse em um para mantê-lo aqui.|Situs yang paling sering kamu kunjungi. Sorot satu untuk menyimpannya di sini.
+Pick up where you stopped|Sigue donde lo dejaste|Continue de onde parou|Lanjutkan dari terakhir
+Lumen did not close properly last time · send a report|Lumen no se cerró bien la última vez · enviar un informe|O Lumen não fechou direito da última vez · enviar um relatório|Lumen tidak tertutup dengan benar terakhir kali · kirim laporan
+Lumen {} is here · see what's new|Ya tienes Lumen {} · mira las novedades|O Lumen {} chegou · veja as novidades|Lumen {} sudah di sini · lihat yang baru
+Add a site|Añadir un sitio|Adicionar um site|Tambah situs
+Add to speed dial|Añadir a accesos rápidos|Adicionar ao acesso rápido|Tambah ke pintasan situs
+Name (optional)|Nombre (opcional)|Nome (opcional)|Nama (opsional)
+Unpin|Soltar|Desafixar|Lepas sematan
+Pin|Fijar|Fixar|Sematkan
+Back to pinned page|Volver a la página fijada|Voltar à página fixada|Kembali ke halaman tersemat
+Pin this page instead|Fijar esta página en su lugar|Fixar esta página no lugar|Sematkan halaman ini saja
+Add to Essentials|Añadir a Esenciales|Adicionar aos Essenciais|Tambah ke Utama
+Remove from Essentials|Quitar de Esenciales|Remover dos Essenciais|Hapus dari Utama
+Duplicate|Duplicar|Duplicar|Gandakan
+Add to new tab page|Añadir a la pestaña nueva|Adicionar à nova aba|Tambah ke halaman tab baru
+Move to {}|Mover a {}|Mover para {}|Pindahkan ke {}
+Unsplit|Dejar de dividir|Desfazer divisão|Batalkan bagi layar
+Split with next tab|Dividir con la pestaña siguiente|Dividir com a próxima aba|Bagi layar dengan tab berikutnya
+Save video|Guardar video|Salvar vídeo|Simpan video
+Save audio|Guardar audio|Salvar áudio|Simpan audio
+Exit reader view|Salir de la vista de lectura|Sair do modo leitura|Keluar dari mode baca
+Show the original text|Mostrar el texto original|Mostrar o texto original|Tampilkan teks asli
+Keep this site's colors|Dejar los colores de este sitio|Manter as cores deste site|Biarkan warna situs ini
+Darken this site|Oscurecer este sitio|Escurecer este site|Gelapkan situs ini
+Unmute|Activar sonido|Ativar som|Bunyikan
+Mute|Silenciar|Silenciar|Bisukan
+Picture in picture|Imagen sobre imagen|Picture-in-picture|Gambar dalam gambar
+Remove the lock|Quitar el bloqueo|Remover o bloqueio|Lepas kunci
+Lock this tab|Bloquear esta pestaña|Bloquear esta aba|Kunci tab ini
+Stop letting agents use this tab|No dejar que los agentes usen esta pestaña|Não deixar mais agentes usarem esta aba|Jangan izinkan agen memakai tab ini
+Let agents use this tab|Dejar que los agentes usen esta pestaña|Deixar agentes usarem esta aba|Izinkan agen memakai tab ini
+Unload now|Descargar ahora|Descarregar agora|Lepas sekarang
+Keep this tab open|Mantener abierta esta pestaña|Manter esta aba aberta|Biarkan tab ini terbuka
+Close by itself in {n} min|Cerrar sola en {} min|Fechar sozinha em {} min|Tutup sendiri dalam {} mnt
+Close other tabs|Cerrar las otras pestañas|Fechar as outras abas|Tutup tab lain
+Unload, keep the pin|Descargar, conservar fijada|Descarregar, manter fixada|Lepas, tetap disematkan
+Close|Cerrar|Fechar|Tutup
+Rename|Cambiar nombre|Renomear|Ganti nama
+Rename…|Cambiar nombre…|Renomear…|Ganti nama…
+Colour|Color|Cor|Warna
+Delete folder|Eliminar carpeta|Excluir pasta|Hapus folder
+Rename folder|Cambiar nombre de la carpeta|Renomear pasta|Ganti nama folder
+Remove|Quitar|Remover|Hapus
+Edit tile|Editar ficha|Editar bloco|Ubah ubin
+Open in new tab|Abrir en pestaña nueva|Abrir em nova aba|Buka di tab baru
+Move up|Subir|Mover para cima|Naikkan
+Move down|Bajar|Mover para baixo|Turunkan
+Remove bookmark|Quitar marcador|Remover favorito|Hapus markah
+Sunday|Domingo|Domingo|Minggu
+Monday|Lunes|Segunda-feira|Senin
+Tuesday|Martes|Terça-feira|Selasa
+Wednesday|Miércoles|Quarta-feira|Rabu
+Thursday|Jueves|Quinta-feira|Kamis
+Friday|Viernes|Sexta-feira|Jumat
+Saturday|Sábado|Sábado|Sabtu
+January|enero|janeiro|Januari
+February|febrero|fevereiro|Februari
+March|marzo|março|Maret
+April|abril|abril|April
+May|mayo|maio|Mei
+June|junio|junho|Juni
+July|julio|julho|Juli
+August|agosto|agosto|Agustus
+September|septiembre|setembro|September
+October|octubre|outubro|Oktober
+November|noviembre|novembro|November
+December|diciembre|dezembro|Desember
+Lumen closes, installs it and comes back with your tabs. Private tabs close for good.|Lumen se cierra, lo instala y vuelve con tus pestañas. Las privadas se cierran del todo.|O Lumen fecha, instala e volta com suas abas. As privadas se fecham de vez.|Lumen menutup, memasangnya, lalu kembali dengan tabmu. Tab privat tertutup selamanya.
+Your pages close for a moment and come back. Text you typed and did not send is lost.|Tus páginas se cierran un momento y vuelven. Se pierde el texto escrito sin enviar.|Suas páginas fecham por um instante e voltam. O texto digitado e não enviado se perde.|Halamanmu tertutup sebentar lalu kembali. Teks yang belum dikirim akan hilang.
+Anyone who opens the file you imported can read every password in it. Delete it?|Cualquiera que abra el archivo importado puede leer todas las contraseñas. ¿Eliminarlo?|Quem abrir o arquivo importado pode ler todas as senhas. Excluir?|Siapa pun yang membuka berkas itu bisa membaca semua kata sandinya. Hapus?
+Stop this page asking|Que esta página no pregunte más|Impedir que esta página pergunte|Hentikan halaman ini bertanya
+Replace|Reemplazar|Substituir|Ganti
+Update|Actualizar|Atualizar|Perbarui
+Not now|Ahora no|Agora não|Nanti saja
+Import|Importar|Importar|Impor
+Delete the file|Eliminar el archivo|Excluir o arquivo|Hapus berkas
+Keep it|Conservarlo|Manter|Simpan saja
+Leave|Salir|Sair|Tinggalkan
+Stay|Quedarme|Ficar|Tetap di sini
+Always for this site|Siempre en este sitio|Sempre neste site|Selalu untuk situs ini
+Reset statistics|Restablecer estadísticas|Redefinir estatísticas|Atur ulang statistik
+Forget every count in the privacy report?|¿Olvidar todas las cifras del informe de privacidad?|Esquecer todos os números do relatório de privacidade?|Lupakan semua hitungan di laporan privasi?
+Replace the file?|¿Reemplazar el archivo?|Substituir o arquivo?|Ganti berkasnya?
+{} is already there. Replacing it cannot be taken back.|{} ya existe. Reemplazarlo no se puede deshacer.|{} já existe. Substituir não pode ser desfeito.|{} sudah ada. Menggantinya tidak bisa dibatalkan.
+Update to Lumen {}?|¿Actualizar a Lumen {}?|Atualizar para o Lumen {}?|Perbarui ke Lumen {}?
+Import passwords: {n}|Importar contraseñas: {}|Importar senhas: {}|Impor kata sandi: {}
+New passwords: {n}|Contraseñas nuevas: {}|Senhas novas: {}|Kata sandi baru: {}
+Already here, left as they were: {n}. {}|Ya estaban y no cambian: {}. {}|Já estavam aqui e não mudaram: {}. {}|Sudah ada dan tidak diubah: {}. {}
+Leave this site?|¿Salir de este sitio?|Sair deste site?|Tinggalkan situs ini?
+Changes you made may not be saved.|Puede que tus cambios no se guarden.|Suas alterações podem não ser salvas.|Perubahanmu mungkin tidak tersimpan.
+{} says|{} dice|{} diz|{} berkata
+{} wants to open {}.|{} quiere abrir {}.|{} quer abrir {}.|{} ingin membuka {}.
+Open {}?|¿Abrir {}?|Abrir {}?|Buka {}?
+Open a torrent file|Abrir un archivo torrent|Abrir um arquivo torrent|Buka berkas torrent
+Open a KeePass file|Abrir un archivo de KeePass|Abrir um arquivo do KeePass|Buka berkas KeePass
+Choose the password file (.csv)|Elige el archivo de contraseñas (.csv)|Escolha o arquivo de senhas (.csv)|Pilih berkas kata sandi (.csv)
+Choose a wallpaper|Elegir una imagen de fondo|Escolher um papel de parede|Pilih gambar latar
+Export this look|Exportar este estilo|Exportar este visual|Ekspor gaya ini
+Import a look|Importar un estilo|Importar um visual|Impor gaya
+Home|Inicio|Início|Beranda
+Desktop|Escritorio|Área de trabalho|Desktop
+Documents|Documentos|Documentos|Dokumen
+Pictures|Imágenes|Imagens|Gambar
+Could not read that file|No se pudo leer ese archivo|Não foi possível ler esse arquivo|Berkas itu tidak bisa dibaca
+There are no website passwords in that file|No hay contraseñas de sitios en ese archivo|Não há senhas de sites nesse arquivo|Tidak ada kata sandi situs di berkas itu
+Up|Subir|Acima|Naik
+Places|Lugares|Locais|Tempat
+Drives|Unidades|Unidades|Drive
+Reading…|Leyendo…|Lendo…|Membaca…
+Nothing here fits|Aquí no hay nada que sirva|Nada aqui serve|Tidak ada yang cocok di sini
+Save|Guardar|Salvar|Simpan
+Presets|Muestras|Predefinidas|Prasetel
+Recent|Recientes|Recentes|Terbaru
+Free memory|Liberar memoria|Liberar memória|Bebaskan memori
+Open Control|Abrir Control|Abrir Controle|Buka Kontrol
+Agents|Agentes|Agentes|Agen
+{n} live · {n} asleep · {n} unloaded|{} vivas · {} dormidas · {} descargadas|{} ativas · {} dormindo · {} descarregadas|{} hidup · {} tidur · {} dilepas
+nothing running|nada en marcha|nada em andamento|tidak ada yang berjalan
+{n} tab|{} pestaña|{} aba|{} tab
+{n} tabs|{} pestañas|{} abas|{} tab
+Ads|Anuncios|Anúncios|Iklan
+Trackers|Rastreadores|Rastreadores|Pelacak
+Other|Otros|Outros|Lainnya
+Redirects blocked|Redirecciones bloqueadas|Redirecionamentos bloqueados|Pengalihan diblokir
+Pages that tried to send you to another site on their own.|Páginas que intentaron mandarte a otro sitio.|Páginas que tentaram mandar você para outro site.|Halaman yang mencoba mengirimmu ke situs lain.
+Real IP hidden|IP real oculta|IP real oculto|IP asli disembunyikan
+Moved to HTTPS|Pasadas a HTTPS|Movidas para HTTPS|Dipindah ke HTTPS
+Cookie banners hidden|Avisos de cookies ocultos|Avisos de cookies ocultos|Spanduk cookie disembunyikan
+Page clutter hidden|Restos ocultos|Sobras ocultas|Sampah halaman disembunyikan
+Tracking parameters removed|Parámetros de rastreo quitados|Parâmetros de rastreamento removidos|Parameter pelacak dihapus
+Sponsor segments skipped|Patrocinios saltados|Patrocínios pulados|Segmen sponsor dilewati
+Dangerous sites|Sitios peligrosos|Sites perigosos|Situs berbahaya
+What Lumen stopped, counted as it happened.|Lo que Lumen detuvo, contado en el momento.|O que o Lumen barrou, contado na hora.|Yang dihentikan Lumen, dihitung saat terjadi.
+Nothing blocked yet|Aún no se ha bloqueado nada|Nada bloqueado ainda|Belum ada yang diblokir
+Browse a little. Every ad, pop-up and tracker Lumen stops is counted here.|Navega un poco. Aquí se cuenta cada anuncio, ventana y rastreador que Lumen detiene.|Navegue um pouco. Cada anúncio, pop-up e rastreador barrado é contado aqui.|Jelajahi sebentar. Tiap iklan, pop-up, dan pelacak yang dihentikan dihitung di sini.
+Other statistics|Otras estadísticas|Outras estatísticas|Statistik lain
+By day|Por día|Por dia|Per hari
+Sites|Sitios|Sites|Situs
+{n} blocked|{} bloqueados|{} bloqueados|{} diblokir
+Blocked most often|Lo más bloqueado|Mais bloqueados|Paling sering diblokir
+← All sites|← Todos los sitios|← Todos os sites|← Semua situs
+Camera|Cámara|Câmera|Kamera
+Microphone|Micrófono|Microfone|Mikrofon
+Location|Ubicación|Localização|Lokasi
+Notifications|Notificaciones|Notificações|Notifikasi
+Clipboard|Portapapeles|Área de transferência|Papan klip
+Multiple downloads|Varias descargas|Vários downloads|Beberapa unduhan
+Motion sensors|Sensores de movimiento|Sensores de movimento|Sensor gerak
+Editing files|Edición de archivos|Edição de arquivos|Mengubah berkas
+Local fonts|Fuentes locales|Fontes locais|Fon lokal
+Window placement|Posición de ventanas|Posição de janelas|Penempatan jendela
+Sound autoplay|Sonido automático|Som automático|Suara otomatis
+Close private tabs, agent tabs and calls first, then import again.|Cierra antes las pestañas privadas, las de agentes y las llamadas, y vuelve a importar.|Feche antes as abas privadas, as de agentes e as chamadas, e importe de novo.|Tutup dulu tab privat, tab agen, dan panggilan, lalu impor lagi.
+The file is deleted.|El archivo se eliminó.|O arquivo foi excluído.|Berkas sudah dihapus.
+That file would not delete. Delete it yourself.|Ese archivo no se dejó eliminar. Elimínalo tú.|Esse arquivo não pôde ser excluído. Exclua você mesmo.|Berkas itu tidak bisa dihapus. Hapus sendiri.
+The pages did not close in time. Nothing was changed.|Las páginas no se cerraron a tiempo. No se cambió nada.|As páginas não fecharam a tempo. Nada foi mudado.|Halaman tidak tertutup tepat waktu. Tidak ada yang diubah.
+Open any website once, then import again.|Abre un sitio cualquiera y vuelve a importar.|Abra um site qualquer e importe de novo.|Buka satu situs dulu, lalu impor lagi.
+Imported {} from {} browsers, skipped {} already here|Importados {} de {} navegadores, {} ya estaban|Importados {} de {} navegadores, {} já estavam aqui|Diimpor {} dari {} peramban, {} sudah ada
+Private tabs forget everything when they close|Las pestañas privadas lo olvidan todo al cerrarse|Abas privadas esquecem tudo ao fechar|Tab privat melupakan semuanya saat ditutup
+Loading…|Cargando…|Carregando…|Memuat…
+up {}/s|subida {}/s|envio {}/s|unggah {}/s
+{}/s down|bajada {}/s|{}/s de download|{}/s turun
+{}/s up|subida {}/s|{}/s de envio|{}/s naik
+ratio {}|proporción {}|proporção {}|rasio {}
+{n} active|{} activas|{} ativos|{} aktif
+{n} peers|{} pares|{} pares|{} rekan
+{n} peers, {n} seeds|{} pares, {} semillas|{} pares, {} sementes|{} rekan, {} benih
+{n} connections|{} conexiones|{} conexões|{} koneksi
+{n} of {n}|{} de {}|{} de {}|{} dari {}
+port open|puerto abierto|porta aberta|port terbuka
+port closed|puerto cerrado|porta fechada|port tertutup
+Paused|En pausa|Pausado|Dijeda
+ACTIONS|ACCIONES|AÇÕES|AKSI
+SETTINGS|AJUSTES|CONFIGURAÇÕES|PENGATURAN
+TABS|PESTAÑAS|ABAS|TAB
+BOOKMARKS|MARCADORES|FAVORITOS|MARKAH
+HISTORY|HISTORIAL|HISTÓRICO|RIWAYAT
+F8, or Translate page in the tab menu. The page's own language is read off the page; the model for the pair is fetched once, then it works offline.|F8, o Traducir página en el menú de la pestaña. El idioma se detecta en la página; el modelo se descarga una vez y luego funciona sin conexión.|F8, ou Traduzir página no menu da aba. O idioma é detectado na página; o modelo é baixado uma vez e depois funciona sem internet.|F8, atau Terjemahkan halaman di menu tab. Bahasa asalnya dibaca dari halaman; modelnya diunduh sekali, lalu bekerja tanpa internet.
+Find the cheapest X and put it in the cart, stop before paying|Busca el X más barato y ponlo en el carrito, para antes de pagar|Ache o X mais barato e ponha no carrinho, pare antes de pagar|Cari X termurah dan masukkan ke keranjang, berhenti sebelum membayar
+{} needs you|{} te necesita|{} precisa de você|{} butuh kamu
+Done, hand it back|Listo, devolver|Pronto, devolver|Selesai, kembalikan
+Untitled|Sin título|Sem título|Tanpa judul
+Go back|Volver|Voltar|Kembali
+Try again|Reintentar|Tentar de novo|Coba lagi
+Continue anyway|Continuar de todos modos|Continuar mesmo assim|Tetap lanjutkan
+Continue this time|Continuar esta vez|Continuar desta vez|Lanjutkan kali ini
+Always allow http for this site|Permitir siempre http en este sitio|Sempre permitir http neste site|Selalu izinkan http untuk situs ini
+{} does not use https|{} no usa https|{} não usa https|{} tidak memakai https
+This site does not use https|Este sitio no usa https|Este site não usa https|Situs ini tidak memakai https
+Lumen tried it over a secure connection first, and it did not work. Over plain http, anyone on the way can read what you send and change what comes back. Do not type a password here.|Lumen lo intentó antes por una conexión segura y no funcionó. Por http, cualquiera en el camino puede leer lo que envías y cambiar lo que vuelve. No escribas aquí una contraseña.|O Lumen tentou antes por uma conexão segura e não funcionou. Por http, qualquer um no caminho pode ler o que você envia e mudar o que volta. Não digite uma senha aqui.|Lumen sudah mencoba lewat koneksi aman dan tidak berhasil. Lewat http biasa, siapa pun di tengah jalan bisa membaca yang kamu kirim dan mengubah yang kembali. Jangan ketik kata sandi di sini.
+{} is a dangerous site|{} es un sitio peligroso|{} é um site perigoso|{} adalah situs berbahaya
+Lumen blocked a dangerous site|Lumen bloqueó un sitio peligroso|O Lumen bloqueou um site perigoso|Lumen memblokir situs berbahaya
+This site is on a malware and phishing blocklist. Opening it could put this computer or your accounts at risk. If you did not mean to go here, go back.|Este sitio está en una lista de software malicioso y estafas. Abrirlo puede poner en riesgo este equipo o tus cuentas. Si no querías venir aquí, vuelve.|Este site está em uma lista de malware e golpes. Abri-lo pode pôr este computador ou suas contas em risco. Se você não queria vir aqui, volte.|Situs ini ada di daftar malware dan penipuan. Membukanya bisa membahayakan komputer ini atau akunmu. Kalau kamu tidak bermaksud ke sini, kembalilah.
+Lumen could not find {}|Lumen no encontró {}|O Lumen não encontrou {}|Lumen tidak menemukan {}
+Check the address for a typo. If no page opens at all, the DNS server you picked is not answering: set Encrypted DNS to Same as Windows in Settings, Privacy, and restart Lumen.|Revisa si la dirección está bien escrita. Si no abre ninguna página, el servidor DNS que elegiste no responde: pon DNS cifrado en Igual que Windows en Ajustes, Privacidad, y reinicia Lumen.|Veja se o endereço está certo. Se nenhuma página abre, o servidor DNS que você escolheu não responde: ponha DNS criptografado em Igual ao Windows em Configurações, Privacidade, e reinicie o Lumen.|Periksa apakah alamatnya salah ketik. Jika tidak ada halaman yang terbuka, server DNS pilihanmu tidak menjawab: atur DNS terenkripsi ke Sama dengan Windows di Pengaturan, Privasi, lalu mulai ulang Lumen.
+Check the address for a typo. If it is right, the site may be down, or this PC may be offline.|Revisa si la dirección está bien escrita. Si lo está, puede que el sitio esté caído o que este PC no tenga conexión.|Veja se o endereço está certo. Se estiver, o site pode estar fora do ar ou este PC sem internet.|Periksa apakah alamatnya salah ketik. Jika benar, situsnya mungkin mati, atau PC ini sedang luring.
+This PC is offline|Este PC no tiene conexión|Este PC está sem internet|PC ini sedang luring
+Lumen could not reach the internet. Check the Wi-Fi or the cable, then try again.|Lumen no pudo llegar a internet. Revisa el Wi-Fi o el cable y vuelve a intentarlo.|O Lumen não conseguiu chegar à internet. Verifique o Wi-Fi ou o cabo e tente de novo.|Lumen tidak bisa mencapai internet. Periksa Wi-Fi atau kabelnya, lalu coba lagi.
+{} took too long|{} tardó demasiado|{} demorou demais|{} terlalu lama
+The site did not answer in time. It may be busy or down.|El sitio no respondió a tiempo. Puede estar saturado o caído.|O site não respondeu a tempo. Pode estar cheio ou fora do ar.|Situs tidak menjawab tepat waktu. Mungkin sibuk atau mati.
+{} did not answer|{} no respondió|{} não respondeu|{} tidak menjawab
+The site refused the connection, or nothing is there. It may be down.|El sitio rechazó la conexión, o ahí no hay nada. Puede estar caído.|O site recusou a conexão, ou não há nada lá. Pode estar fora do ar.|Situs menolak koneksi, atau tidak ada apa-apa di sana. Mungkin sedang mati.
+The connection to {} was cut|Se cortó la conexión con {}|A conexão com {} caiu|Koneksi ke {} terputus
+Something between this PC and the site dropped the connection. Trying again often works.|Algo entre este PC y el sitio cortó la conexión. Reintentar suele funcionar.|Algo entre este PC e o site derrubou a conexão. Tentar de novo costuma funcionar.|Sesuatu di antara PC ini dan situs memutus koneksi. Mencoba lagi biasanya berhasil.
+{} is not who it says it is|{} no es quien dice ser|{} não é quem diz ser|{} bukan yang diakuinya
+Its security certificate is not valid, so Lumen stopped before sending anything. Someone may be pretending to be this site.|Su certificado de seguridad no es válido, así que Lumen paró antes de enviar nada. Alguien puede estar haciéndose pasar por este sitio.|O certificado de segurança dele não é válido, então o Lumen parou antes de enviar qualquer coisa. Alguém pode estar se passando por este site.|Sertifikat keamanannya tidak sah, jadi Lumen berhenti sebelum mengirim apa pun. Mungkin ada yang menyamar sebagai situs ini.
+{} redirects in a loop|{} redirige en bucle|{} redireciona em círculo|{} mengalihkan berputar-putar
+The site keeps sending Lumen somewhere else. Clearing the site's data may fix it.|El sitio no deja de mandar a Lumen a otra parte. Borrar sus datos puede arreglarlo.|O site fica mandando o Lumen para outro lugar. Limpar os dados do site pode resolver.|Situs terus mengirim Lumen ke tempat lain. Menghapus data situs mungkin memperbaikinya.
+{} did not load|{} no cargó|{} não carregou|{} tidak termuat
+Something went wrong between this PC and the site.|Algo falló entre este PC y el sitio.|Algo deu errado entre este PC e o site.|Ada yang salah antara PC ini dan situsnya.
+{n} day|{} día|{} dia|{} hari
+{n} days|{} días|{} dias|{} hari
+{n} week|{} semana|{} semana|{} minggu
+{n} hours|{} horas|{} horas|{} jam
+{n} today|{} hoy|{} hoje|{} hari ini
+{n} sites with answers|{} sitios con respuesta|{} sites com resposta|{} situs dengan jawaban
+{n} at their own zoom|{} con su propio zoom|{} com zoom próprio|{} dengan zoom sendiri
+A blocked request is one your PC never downloaded and the page never waited for.|Una petición bloqueada es algo que tu PC nunca descargó y la página nunca esperó.|Um pedido bloqueado é algo que seu PC nunca baixou e a página nunca esperou.|Permintaan yang diblokir tidak pernah diunduh PC-mu dan tidak pernah ditunggu halaman.
+Active {n}|Activas {}|Ativos {}|Aktif {}
+Seeding {n}|Compartiendo {}|Semeando {}|Berbagi {}
+Done {n}|Listas {}|Prontos {}|Selesai {}
+Failed {n}|Fallidas {}|Com falha {}|Gagal {}
+Answers remembered {n}|Respuestas guardadas {}|Respostas guardadas {}|Jawaban tersimpan {}
+Blocked most often {n}|Lo más bloqueado {}|Mais bloqueados {}|Paling sering diblokir {}
+Sites {n}|Sitios {}|Sites {}|Situs {}
+Zoom by site {n}|Zoom por sitio {}|Zoom por site {}|Zoom per situs {}
+BLOCKED TODAY|BLOQUEADO HOY|BLOQUEADO HOJE|DIBLOKIR HARI INI
+DOWNLOADS|DESCARGAS|DOWNLOADS|UNDUHAN
+MEMORY|MEMORIA|MEMÓRIA|MEMORI
+NETWORK|RED|REDE|JARINGAN
+PROCESSES|PROCESOS|PROCESSOS|PROSES
+PRIVATE|PRIVADA|PRIVADA|PRIVAT
+CPU limit|Límite de CPU|Limite de CPU|Batas CPU
+RAM limit|Límite de RAM|Limite de RAM|Batas RAM
+Consent pop-ups that never showed.|Avisos de consentimiento que nunca salieron.|Avisos de consentimento que nunca apareceram.|Pop-up persetujuan yang tidak pernah muncul.
+Empty ad boxes and leftovers, by the filter lists.|Huecos y restos de anuncios, según las listas de filtros.|Espaços vazios e restos de anúncios, pelas listas de filtros.|Kotak iklan kosong dan sisanya, menurut daftar filter.
+Plain http pages opened over https instead.|Páginas http abiertas por https.|Páginas http abertas por https.|Halaman http yang dibuka lewat https.
+WebRTC and tracking headers cannot see your address. Lumen has no VPN.|WebRTC y las cabeceras de rastreo no ven tu dirección. Lumen no tiene VPN.|O WebRTC e os cabeçalhos de rastreamento não veem seu endereço. O Lumen não tem VPN.|WebRTC dan header pelacak tidak bisa melihat alamatmu. Lumen tidak punya VPN.
+utm_ and friends, cut from links.|utm_ y compañía, recortados de los enlaces.|utm_ e companhia, cortados dos links.|utm_ dan sejenisnya, dibuang dari tautan.
+On YouTube, by SponsorBlock.|En YouTube, con SponsorBlock.|No YouTube, com o SponsorBlock.|Di YouTube, lewat SponsorBlock.
+Warnings shown, and parts of pages from the malware lists.|Avisos mostrados y partes de páginas de las listas de software malicioso.|Avisos mostrados e partes de páginas das listas de malware.|Peringatan yang ditampilkan, dan bagian halaman dari daftar malware.
+Wrong vault password|Contraseña de la bóveda incorrecta|Senha do cofre errada|Kata sandi brankas salah
+Failed KeePass unlocks.|Intentos fallidos de abrir KeePass.|Tentativas falhas de abrir o KeePass.|Gagal membuka KeePass.
+Pop-ups|Ventanas emergentes|Pop-ups|Pop-up
+total|en total|no total|total
+{} on the period before|{} respecto al período anterior|{} em relação ao período anterior|{} dibanding periode sebelumnya
+Ctrl+Shift+E opens a private tab that closes itself after this long. Right-click it to keep it open.|Ctrl+Shift+E abre una pestaña privada que se cierra sola tras este tiempo. Clic derecho para mantenerla abierta.|Ctrl+Shift+E abre uma aba privada que se fecha sozinha depois desse tempo. Clique com o botão direito para mantê-la aberta.|Ctrl+Shift+E membuka tab privat yang menutup sendiri setelah selama ini. Klik kanan untuk membiarkannya terbuka.
+Every site follows this unless it has a zoom of its own. Ctrl++ and Ctrl+- set one; the chip in the address bar takes it back to 100%.|Todos los sitios siguen esto salvo que tengan su propio zoom. Ctrl++ y Ctrl+- lo fijan; la ficha de la barra de direcciones lo devuelve al 100%.|Todos os sites seguem isto, a menos que tenham zoom próprio. Ctrl++ e Ctrl+- definem um; o botão na barra de endereço volta para 100%.|Semua situs mengikuti ini kecuali punya zoom sendiri. Ctrl++ dan Ctrl+- mengaturnya; tombol di bilah alamat mengembalikannya ke 100%.
+Lumen {} at a glance. Live while this page is open.|Lumen {} de un vistazo. En vivo mientras esta página esté abierta.|O Lumen {} num relance. Ao vivo enquanto esta página estiver aberta.|Lumen {} sekilas. Langsung selama halaman ini terbuka.
+Lumen itself {}|Lumen solo {}|Só o Lumen {}|Lumen sendiri {}
+Message|Mensaje|Mensagem|Pesan
+Stop all agents|Parar todos los agentes|Parar todos os agentes|Hentikan semua agen
+MIDI devices|Dispositivos MIDI|Dispositivos MIDI|Perangkat MIDI
+The agent CLI the Drive panel starts, with {} where the task goes. Presets for the CLIs set up on this PC; any other command goes in drive_cmd in settings.json.|El programa de agente que inicia el panel Drive, con {} donde va la tarea. Aquí salen los que hay en este PC; cualquier otro comando va en drive_cmd, en settings.json.|O programa de agente que o painel Drive inicia, com {} no lugar da tarefa. Aqui aparecem os que há neste PC; qualquer outro comando vai em drive_cmd, em settings.json.|Program agen yang dijalankan panel Drive, dengan {} di tempat tugasnya. Yang ada di PC ini muncul di sini; perintah lain ditulis di drive_cmd dalam settings.json.
+Unregister|Quitar de la lista|Remover da lista|Hapus dari daftar
+Windows may ask to let aria2 through the firewall. Allow it for faster torrents. (click to hide)|Windows puede pedir permiso para aria2 en el firewall. Permítelo para torrents más rápidos. (clic para ocultar)|O Windows pode pedir para liberar o aria2 no firewall. Permita para torrents mais rápidos. (clique para ocultar)|Windows mungkin meminta izin aria2 di firewall. Izinkan agar torrent lebih cepat. (klik untuk menyembunyikan)
+interface|interfaz|interface|antarmuka
+shared|compartido|compartilhado|bersama
+Spanish|Español|Espanhol|Spanyol
+Portuguese|Portugués|Português|Portugis
+French|Francés|Francês|Prancis
+German|Alemán|Alemão|Jerman
+Italian|Italiano|Italiano|Italia
+Dutch|Neerlandés|Holandês|Belanda
+Polish|Polaco|Polonês|Polandia
+Russian|Ruso|Russo|Rusia
+Czech|Checo|Tcheco|Ceko
+Bulgarian|Búlgaro|Búlgaro|Bulgaria
+Estonian|Estonio|Estoniano|Estonia
+Persian|Persa|Persa|Persia
+camera|cámara|câmera|kamera
+microphone|micrófono|microfone|mikrofon
+location|ubicación|localização|lokasi
+clipboard|portapapeles|área de transferência|papan klip
+motion sensors|sensores de movimiento|sensores de movimento|sensor gerak
+fonts|fuentes|fontes|fon
+AI|IA|IA|AI
+AI OK|IA OK|IA OK|AI OK
+NOW|AHORA|AGORA|KINI
+{} · the changelog, built in|{} · en inglés|{} · em inglês|{} · dalam bahasa Inggris
+this version|esta versión|esta versão|versi ini
+Unsorted  {n}|Sin ordenar  {}|Sem pasta  {}|Belum diurutkan  {}
+{} working|{} trabajando|{} trabalhando|{} bekerja
+Empty. Drag a bookmark here, or use Move to folder.|Vacía. Arrastra aquí un marcador o usa Mover a carpeta.|Vazia. Arraste um favorito para cá ou use Mover para pasta.|Kosong. Seret markah ke sini, atau pakai Pindahkan ke folder.
+Read it all, then send it|Léelo todo y luego envíalo|Leia tudo e depois envie|Baca semuanya, lalu kirim
+What happened|Qué pasó|O que aconteceu|Apa yang terjadi
+What you did, what you expected, what Lumen did instead|Qué hiciste, qué esperabas y qué hizo Lumen|O que você fez, o que esperava e o que o Lumen fez|Yang kamu lakukan, yang kamu harapkan, yang dilakukan Lumen
+Nothing leaves this PC until you press Send, and then only the text below, to zemo's inbox. It holds no addresses, no page titles and nothing typed into pages.|Nada sale de este PC hasta que pulses Enviar, y entonces solo el texto de abajo, al correo de zemo. No lleva direcciones, títulos ni nada escrito en páginas.|Nada sai deste PC até você apertar Enviar, e então só o texto abaixo, para o e-mail de zemo. Não leva endereços, títulos nem nada digitado em páginas.|Tidak ada yang keluar dari PC ini sampai kamu menekan Kirim, dan hanya teks di bawah, ke kotak surat zemo. Tanpa alamat, judul halaman, atau yang kamu ketik di halaman.
+Command: {}|Comando: {}|Comando: {}|Perintah: {}
+Safety: the task Lumen sends tells the agent to call browser_handoff before paying, sending or deleting.|Seguridad: la tarea que envía Lumen le dice al agente que llame a browser_handoff antes de pagar, enviar o borrar.|Segurança: a tarefa que o Lumen envia manda o agente chamar browser_handoff antes de pagar, enviar ou apagar.|Keamanan: tugas dari Lumen meminta agen memanggil browser_handoff sebelum membayar, mengirim, atau menghapus.
+What is wrong with this Lumen, and what to do about it: WebView2, the data folder, the filter lists, the helpers, Windows Hello, the default browser, the agent door, and the crashes. Nothing goes over the network.|Qué falla en este Lumen y cómo arreglarlo: WebView2, la carpeta de datos, las listas de filtros, los auxiliares, Windows Hello, el navegador predeterminado, la puerta de agentes y los fallos. Nada sale por la red.|O que há de errado neste Lumen e como resolver: WebView2, a pasta de dados, as listas de filtros, os auxiliares, o Windows Hello, o navegador padrão, a porta de agentes e as falhas. Nada passa pela rede.|Apa yang salah dengan Lumen ini dan cara mengatasinya: WebView2, folder data, daftar filter, pembantu, Windows Hello, peramban bawaan, pintu agen, dan kerusakan. Tidak ada yang lewat jaringan.
+Give it a task and press Run. It browses in its own agent tabs, in a profile of its own: it never touches your tabs or your logins. Everything it downloads lands in "Agent downloads" under its own name.|Dale una tarea y pulsa Ejecutar. Navega en sus propias pestañas, con su propio perfil: nunca toca tus pestañas ni tus sesiones. Lo que descarga va a "Agent downloads" con su nombre.|Dê uma tarefa e aperte Executar. Ele navega nas próprias abas, com perfil próprio: nunca toca nas suas abas nem nos seus logins. O que ele baixa vai para "Agent downloads" com o nome dele.|Beri tugas lalu tekan Jalankan. Ia menjelajah di tabnya sendiri, dengan profil sendiri: tidak pernah menyentuh tab atau loginmu. Unduhannya masuk ke "Agent downloads" dengan namanya.

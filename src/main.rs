@@ -28,6 +28,7 @@ mod glance;
 mod hello;
 mod journal;
 mod kdbx;
+mod lang;
 mod launch;
 mod library;
 mod monitor;

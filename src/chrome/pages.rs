@@ -255,7 +255,16 @@ const ZOOM_STOPS: &[u32] = &[25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175
 pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
     use Item::*;
     vec![
-        ("General", vec![DefaultBrowser]),
+        ("General", vec![
+            DefaultBrowser,
+            Pick("language", "Language", "Lumen's own words. Pages stay as they are. The changelog, the check-up and reports are in English.", &[
+                ("", "Same as Windows"),
+                ("en", "English"),
+                ("es", "Español"),
+                ("pt", "Português (Brasil)"),
+                ("id", "Bahasa Indonesia"),
+            ]),
+        ]),
         ("Appearance", vec![
             Colors,
             Themes,
@@ -593,7 +602,7 @@ pub(super) fn wrap_lines(i: &Inner, text: &str, f: super::gfx::Font, w: f32) -> 
     let mut line = String::new();
     for word in text.split_whitespace() {
         let next = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && i.gfx.measure(&next, f) > w {
+        if !line.is_empty() && i.gfx.measure_own(&next, f) > w {
             out.push(std::mem::replace(&mut line, word.to_string()));
         } else {
             line = next;
@@ -712,7 +721,7 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
                 };
                 let tw = i.gfx.measure(&time, mono) + 4.0;
                 i.gfx.text(&format!("{:02}", n + 1), R::new(r.x + 16.0, r.y, 30.0, ROW), mono, th.faint);
-                i.gfx.text(what, R::new(r.x + 52.0, r.y, (r.w - 52.0 - 18.0 - tw - 8.0).max(40.0), ROW), lo.body, th.text);
+                i.gfx.text_own(what, R::new(r.x + 52.0, r.y, (r.w - 52.0 - 18.0 - tw - 8.0).max(40.0), ROW), lo.body, th.text);
                 i.gfx.text(&time, R::new(r.right() - 16.0 - tw, r.y, tw, ROW), mono.align(Align::Right), if now { th.accent } else { th.faint });
             }
             let mut ly = words.y + 14.0;
@@ -720,7 +729,7 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
                 i.gfx.text("Nothing yet.", R::new(words.x + 16.0, ly, words.w - 32.0, 20.0), mono, th.faint);
             }
             for line in &lines {
-                i.gfx.text(line, R::new(words.x + 16.0, ly, words.w - 32.0, 20.0), mono, th.dim);
+                i.gfx.text_own(line, R::new(words.x + 16.0, ly, words.w - 32.0, 20.0), mono, th.dim);
                 ly += 20.0;
             }
             y += h + lo.s5;
@@ -1033,8 +1042,8 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let f = i.look.font(12.5, 500);
     let mut x = r.x;
     for (n, t) in list.iter().enumerate() {
-        let name = if t.name.is_empty() { "Untitled".to_string() } else { t.name.clone() };
-        let w = (i.gfx.measure(&name, f) + 52.0).min(220.0);
+        let name = if t.name.is_empty() { crate::lang::t("Untitled").into_owned() } else { t.name.clone() };
+        let w = (i.gfx.measure_own(&name, f) + 52.0).min(220.0);
         if x + w > right {
             x = r.x;
             y += 34.0;
@@ -1044,7 +1053,7 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
         let hov = i.is_hover(&hit);
         i.gfx.round(chip, i.look.r_md, if hov { th.hover } else { th.bg });
         i.gfx.round_stroke(chip, i.look.r_md, th.line, 1.0);
-        i.gfx.text(&name, R::new(chip.x + 8.0, chip.y, chip.w - 34.0, chip.h), f, if hov { th.text } else { th.dim });
+        i.gfx.text_own(&name, R::new(chip.x + 8.0, chip.y, chip.w - 34.0, chip.h), f, if hov { th.text } else { th.dim });
         i.hit(chip, hit);
         let xr = R::new(chip.right() - 24.0, chip.y + 4.0, 20.0, 20.0);
         let xh = self_hover(i, PageHit::ThemeDelete(n));
@@ -1759,6 +1768,7 @@ fn back_button(i: &mut Inner, st: R) {
 
 pub(super) fn title_block(i: &Inner, col: R, y: f32, title: &str, sub: &str) -> f32 {
     let th = i.theme;
+    let sub = &*crate::lang::t(sub);
     let short = sub.chars().count() <= 64;
     if !sub.is_empty() && short {
         i.label(&sub.trim_end_matches('.').replace(". ", " · "), R::new(col.x, y, col.w - 48.0, 18.0), th.faint);
@@ -1875,7 +1885,7 @@ fn draw_secret(i: &mut Inner, col: R, st: R, y: f32, s: &UiState) -> f32 {
         }
         let tx = tile.right() + i.look.s3;
         let tw = (right - i.look.s3 - tx).max(60.0);
-        i.gfx.text(&f.name, R::new(tx, y + 9.0, tw, 20.0), i.look.body_strong, th.text);
+        i.gfx.text_own(&f.name, R::new(tx, y + 9.0, tw, 20.0), i.look.body_strong, th.text);
         i.gfx.text(&fmt_bytes(f.size as i64), R::new(tx, y + 29.0, tw, 18.0), i.look.small, th.faint);
         y += row_h;
     }
@@ -1996,7 +2006,7 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
             }
             let tx = tile.right() + i.look.s3;
             let tw = (right - i.look.s3 - tx).max(60.0);
-            i.gfx.text(&d.name, R::new(tx, y + 13.0, tw, 22.0), i.look.body_strong, if failed { th.dim } else { th.text });
+            i.gfx.text_own(&d.name, R::new(tx, y + 13.0, tw, 22.0), i.look.body_strong, if failed { th.dim } else { th.text });
             i.gfx.text(&status_line(d), R::new(tx, y + 35.0, tw, 18.0), i.look.small, th.faint);
             if d.state == "progress" || d.state == "paused" {
                 let raw = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
@@ -2077,7 +2087,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw - if hov { 30.0 } else { 0.0 };
             let name = if title.is_empty() { url.clone() } else { title };
-            i.gfx.text(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
+            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
             i.gfx.text(&host, R::new(hx, r.y, hw, ROW), hf.align(Align::Right), th.faint);
             i.hit(r, open);
             if hov {
@@ -2123,7 +2133,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw;
             let name = if a.title.is_empty() { a.url.clone() } else { a.title.clone() };
-            i.gfx.text(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
+            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
             i.gfx.text(&host, R::new(hx, r.y, hw, ROW), hf.align(Align::Right), th.faint);
             i.hit(r, open);
         }
@@ -2267,7 +2277,7 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw - if hov { 30.0 } else { 0.0 };
             let tx = r.x + 48.0;
-            i.gfx.text(&name, R::new(tx, r.y, (hx - lo.s4 - tx).max(60.0), BM_ROW_H), lo.body, th.text.alpha(fade));
+            i.gfx.text_own(&name, R::new(tx, r.y, (hx - lo.s4 - tx).max(60.0), BM_ROW_H), lo.body, th.text.alpha(fade));
             i.gfx.text(&host, R::new(hx, r.y, hw, BM_ROW_H), hf.align(Align::Right), th.faint.alpha(fade));
             i.hit(r, open);
             if hov && dragging.is_none() {
@@ -2389,10 +2399,10 @@ fn draw_changes(i: &mut Inner, st: R) {
                     }
                     1 => {
                         i.gfx.circle(card.x + 22.0, ly + CHANGE_LINE / 2.0, 2.0, th.dim);
-                        i.gfx.text(text, R::new(card.x + 34.0, ly, text_w - 16.0, CHANGE_LINE), lo.body, th.text);
+                        i.gfx.text_own(text, R::new(card.x + 34.0, ly, text_w - 16.0, CHANGE_LINE), lo.body, th.text);
                     }
-                    2 => i.gfx.text(text, R::new(card.x + 34.0, ly, text_w - 16.0, CHANGE_LINE), lo.body, th.text),
-                    _ => i.gfx.text(text, R::new(card.x + 18.0, ly, text_w, CHANGE_LINE), lo.body, th.dim),
+                    2 => i.gfx.text_own(text, R::new(card.x + 34.0, ly, text_w - 16.0, CHANGE_LINE), lo.body, th.text),
+                    _ => i.gfx.text_own(text, R::new(card.x + 18.0, ly, text_w, CHANGE_LINE), lo.body, th.dim),
                 }
                 ly += CHANGE_LINE;
             }
@@ -2474,7 +2484,7 @@ fn draw_bugreport(i: &mut Inner, st: R, s: &UiState) {
         if ly + LINE < below.y || ly > st.bottom() {
             continue;
         }
-        i.gfx.text(l, R::new(card.x + 18.0, ly, w, LINE), mono, if n == 0 { th.text } else { th.dim });
+        i.gfx.text_own(l, R::new(card.x + 18.0, ly, w, LINE), mono, if n == 0 { th.text } else { th.dim });
     }
     y = card.bottom() + lo.s5;
     i.gfx.unclip();
@@ -2572,8 +2582,18 @@ fn item_words(it: &Item) -> String {
     }
 }
 
+fn local_words(it: &Item) -> String {
+    use crate::lang::t;
+    use Item::*;
+    let hint = match it {
+        Seg(_, _, h, _) | Pick(_, _, h, _) | Toggle(_, _, h) | Range(_, _, h, _, _) | Fonts(_, _, h) | Text(_, _, h) | Button(_, h, _, _) => h,
+        _ => "",
+    };
+    format!("{} {}", t(&pal_label(it)), t(hint))
+}
+
 pub(super) fn item_matches(q: &str, section: &str, it: &Item) -> bool {
-    let hay = format!("{section} {}", item_words(it)).to_lowercase();
+    let hay = format!("{section} {} {} {}", crate::lang::t(section), item_words(it), local_words(it)).to_lowercase();
     q.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
 }
 
@@ -2997,8 +3017,8 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
     let bar_x = mem_r - 80.0 - i.look.s4 - 96.0;
     let name_w = (bar_x - i.look.s4 - col.x).max(80.0);
     i.label("Tab", R::new(col.x, y, 200.0, 20.0), th.faint);
-    for (label, right) in [("MEMORY", mem_r), ("CPU", cpu_r), ("NETWORK", net_r)] {
-        let lw = i.gfx.measure_tracked(&label.to_uppercase(), i.look.label, i.look.label_track);
+    for (label, right) in [("Memory", mem_r), ("CPU", cpu_r), ("Network", net_r)] {
+        let lw = i.gfx.measure_tracked(&crate::lang::t(label).to_uppercase(), i.look.label, i.look.label_track);
         i.label(label, R::new(right - lw, y, lw + 4.0, 20.0), th.faint);
     }
     y += 24.0;
@@ -3035,7 +3055,7 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         if name == "Helpers" && m <= 0.0 {
             continue;
         }
-        rows.push(UsageRow { id: 0, name: name.into(), state, mem: m, cpu: v["cpu"].as_f64(), net: None, live: true, unload: false });
+        rows.push(UsageRow { id: 0, name: crate::lang::t(name).into_owned(), state, mem: m, cpu: v["cpu"].as_f64(), net: None, live: true, unload: false });
     }
     for (n, row) in rows.iter().enumerate() {
         let r = R::new(col.x - i.look.s2, y + 2.0, col.w + 2.0 * i.look.s2, ROW_H - 4.0);
@@ -3048,8 +3068,8 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         }
         let c_text = if row.live { th.text } else { th.faint };
         let known = row.live && row.mem > 0.0;
-        let nw = i.gfx.measure(&row.name, i.look.body).min(name_w - 90.0).max(40.0);
-        i.gfx.text(&row.name, R::new(col.x, y, nw + 2.0, ROW_H), i.look.body, c_text);
+        let nw = i.gfx.measure_own(&row.name, i.look.body).min(name_w - 90.0).max(40.0);
+        i.gfx.text_own(&row.name, R::new(col.x, y, nw + 2.0, ROW_H), i.look.body, c_text);
         if !row.state.is_empty() {
             let c = if row.state == "Active" { th.text } else { th.faint };
             i.gfx.text(row.state, R::new(col.x + nw + i.look.s3, y, 90.0, ROW_H), i.look.small, c);

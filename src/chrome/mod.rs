@@ -51,6 +51,7 @@ use windows::{
 
 use crate::{
     engine::Ev,
+    lang,
     speeddial,
     store::{Settings, Shortcut},
 };
@@ -941,8 +942,10 @@ fn start_page_covered(s: &UiState) -> bool {
     s.lock.is_some() || !s.settings.first_run_done
 }
 
+const DRIVE_CUE: &str = "Find the cheapest X and put it in the cart, stop before paying";
+
 fn pal_words(row: &PalRow, q: &str) -> bool {
-    let hay = format!("{} {}", row.label, row.detail).to_lowercase();
+    let hay = format!("{} {} {}", row.label, row.detail, lang::t(&row.label)).to_lowercase();
     q.split_whitespace().all(|w| hay.contains(w))
 }
 
@@ -991,6 +994,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         .into_iter()
         .map(|(label, run)| PalRow { group: None, label: label.into(), detail: String::new(), run })
         .filter(|r| q.is_empty() || pal_words(r, q))
+        .map(|r| PalRow { label: lang::t(&r.label).into_owned(), ..r })
         .collect();
     add("ACTIONS", rows);
     if !q.is_empty() {
@@ -998,7 +1002,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         for (section, items) in pages::settings_schema() {
             for it in &items {
                 if pages::item_matches(q, section, it) {
-                    rows.push(PalRow { group: None, label: pages::pal_label(it), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
+                    rows.push(PalRow { group: None, label: lang::t(&pages::pal_label(it)).into_owned(), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
                 }
             }
         }
@@ -1417,7 +1421,7 @@ impl Chrome {
                 let old = SetWindowLongPtrW(e, GWLP_WNDPROC, edit_proc as *const () as isize);
                 SetWindowLongPtrW(e, GWLP_USERDATA, old);
             }
-            let cue = HSTRING::from("Find the cheapest X and put it in the cart, stop before paying");
+            let cue = HSTRING::from(DRIVE_CUE);
             let _ = SendMessageW(drive_edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize)));
             let dpi = GetDpiForWindow(hwnd) as f32;
             let gfx = Gfx::new(hwnd, dpi).expect("direct2d");
@@ -1944,6 +1948,10 @@ impl Inner {
         } else {
             Look::of(&s.settings, s.dark, motion::system_allows())
         };
+        if lang::set(&s.settings.language) {
+            let cue = HSTRING::from(&*lang::t(DRIVE_CUE));
+            unsafe { SendMessageW(self.drive_edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize))) };
+        }
         self.gfx.set_families(&s.settings.ui_font, &s.settings.display_font, &s.settings.mono_font);
         if self.gfx.ui_family() != self.edit_face && !self.edit.is_invalid() {
             self.make_fonts();
@@ -2910,7 +2918,7 @@ impl Inner {
 
     fn label(&self, text: &str, r: R, c: theme::Color) {
         let lo = &self.look;
-        self.gfx.text_tracked(&text.to_uppercase(), r, lo.label, c, lo.label_track);
+        self.gfx.text_tracked(&lang::t(text).to_uppercase(), r, lo.label, c, lo.label_track);
     }
 
     fn button(&mut self, r: R, icon: &str, h: Hit, enabled: bool) {
@@ -3208,7 +3216,7 @@ impl Inner {
         for (i, w) in s.workspaces.iter().enumerate() {
             let name = &w.name;
             let active = i == s.active_workspace;
-            let tw = (self.gfx.measure(name, lo.font(12.0, 500)) + 20.0).min(cap).max(44.0);
+            let tw = (self.gfx.measure_own(name, lo.font(12.0, 500)) + 20.0).min(cap).max(44.0);
             let r = R::new(wx, ws_y, tw, ws_h);
             let hit = Hit::Workspace(i);
             let hov = self.is_hover(&hit);
@@ -3216,12 +3224,12 @@ impl Inner {
             let label = R::new(r.x + 8.0, r.y, r.w - 16.0, r.h);
             if active {
                 self.gfx.round(r, lo.r_sm + 1.0, th.raise);
-                self.gfx.text(name, label, lo.font(12.0, 600).align(Align::Center), th.text);
+                self.gfx.text_own(name, label, lo.font(12.0, 600).align(Align::Center), th.text);
             } else {
                 if a > 0.01 {
                     self.gfx.round(r, lo.r_sm + 1.0, th.hover.alpha(a));
                 }
-                self.gfx.text(name, label, lo.font(12.0, 500).align(Align::Center), if hov { th.text } else { th.dim });
+                self.gfx.text_own(name, label, lo.font(12.0, 500).align(Align::Center), if hov { th.text } else { th.dim });
             }
             if let Some(c) = workspace_colour(th.dark, &w.colour) {
                 self.gfx.circle(r.x + 7.0, r.y + r.h / 2.0, 3.0, c);
@@ -3280,7 +3288,7 @@ impl Inner {
                 });
                 let f = lo.font(13.0, 400);
                 match text {
-                    Some(t) => self.gfx.text(&t, R::new(o.x + 32.0, o.y, o.w - 42.0, o.h), f, th.text),
+                    Some(t) => self.gfx.text_own(&t, R::new(o.x + 32.0, o.y, o.w - 42.0, o.h), f, th.text),
                     None => self.gfx.text("Search or enter address", R::new(o.x + 32.0, o.y, o.w - 42.0, o.h), f, th.faint),
                 }
             }
@@ -3613,7 +3621,7 @@ impl Inner {
         let title = if t.title.is_empty() { host(&t.url) } else { t.title.clone() };
         let btn = 20.0;
         let fixed = 6.0 + btn + 6.0 + 6.0 + btn + 6.0;
-        let tw = self.gfx.measure(&title, f).min(170.0).min(right - left - fixed);
+        let tw = self.gfx.measure_own(&title, f).min(170.0).min(right - left - fixed);
         if tw < 28.0 {
             return right;
         }
@@ -3630,7 +3638,7 @@ impl Inner {
         self.hit(pb, ph);
         let tr = R::new(pb.right() + 6.0, r.y, tw, r.h);
         let thh = Hit::MediaTitle(t.id);
-        self.gfx.text(&title, tr, f, if self.is_hover(&thh) { th.text } else { th.dim });
+        self.gfx.text_own(&title, tr, f, if self.is_hover(&thh) { th.text } else { th.dim });
         self.hit(tr, thh);
         let nb = R::new(tr.right() + 6.0, r.y + 2.0, btn, btn);
         let nh = Hit::MediaNext;
@@ -3814,7 +3822,7 @@ impl Inner {
             let site = host(&url);
             pages::site_icon(self, R::new(r.x + 10.0, r.y + 8.0, 16.0, 16.0), &site);
             let tx = if tag.is_empty() { r.right() - 8.0 } else { self.tag(&tag, r.right() - 8.0, r.y + r.h / 2.0, th.faint) - 6.0 };
-            self.gfx.text(&label, R::new(r.x + 34.0, r.y, tx - r.x - 34.0, r.h), lo.font(12.5, 450), th.text);
+            self.gfx.text_own(&label, R::new(r.x + 34.0, r.y, tx - r.x - 34.0, r.h), lo.font(12.5, 450), th.text);
             self.hit(r, h);
             y += 32.0;
         }
@@ -3878,7 +3886,7 @@ impl Inner {
             } else if !tab_url.is_empty() {
                 pages::site_icon(self, R::new(r.x + 10.0, r.y + 7.0, 16.0, 16.0), &host(&tab_url));
             }
-            self.gfx.text(&label, R::new(r.x + 34.0, r.y, tx - r.x - 34.0, r.h), lo.font(12.5, 450), th.text);
+            self.gfx.text_own(&label, R::new(r.x + 34.0, r.y, tx - r.x - 34.0, r.h), lo.font(12.5, 450), th.text);
             self.hit(r, h);
             y += 30.0;
         }
@@ -3984,7 +3992,7 @@ impl Inner {
             self.float_card(card, o);
             self.gfx.circle(card.x + 18.0, card.y + 21.0, 3.5, th.accent.alpha(o));
             self.gfx.text(&format!("{who} needs you"), R::new(card.x + 30.0, card.y + 10.0, card.w - 42.0, 22.0), lo.font(12.5, 600), th.text.alpha(o));
-            self.gfx.text_wrap(msg, R::new(card.x + 14.0, card.y + 36.0, card.w - 28.0, 18.0 * lines + 4.0), lo.font(12.5, 400), th.dim.alpha(o));
+            self.gfx.text_wrap_own(msg, R::new(card.x + 14.0, card.y + 36.0, card.w - 28.0, 18.0 * lines + 4.0), lo.font(12.5, 400), th.dim.alpha(o));
             let done = R::new(card.x + 12.0, card.bottom() - 42.0, card.w - 24.0, 30.0);
             self.pill_button(done, "Done, hand it back", Hit::HandoffDone, true, o);
         }
@@ -4038,12 +4046,12 @@ impl Inner {
                 SuggKind::Url(_, false) => ("clock", "History"),
             };
             self.gfx.icon(icon, r.x + 10.0, r.y + 9.0, 16.0, th.faint.alpha(a));
-            let ht = hint.to_uppercase();
+            let ht = lang::t(hint).to_uppercase();
             let hw = self.gfx.measure_tracked(&ht, lo.label, lo.label_track) + 12.0;
-            self.gfx.text(&sg.label, R::new(r.x + 36.0, r.y, r.w - 36.0 - hw - 8.0, 34.0), lo.font(13.0, 400), th.text.alpha(a));
+            self.gfx.text_own(&sg.label, R::new(r.x + 36.0, r.y, r.w - 36.0 - hw - 8.0, 34.0), lo.font(13.0, 400), th.text.alpha(a));
             self.gfx.text_tracked(&ht, R::new(r.right() - hw, r.y + 10.0, hw - 6.0, 16.0), lo.label, th.faint.alpha(a), lo.label_track);
             if !sg.detail.is_empty() {
-                self.gfx.text(&sg.detail, R::new(r.x + 36.0, r.y + 27.0, r.w - 44.0, 18.0), lo.font(11.5, 400), th.dim.alpha(a));
+                self.gfx.text_own(&sg.detail, R::new(r.x + 36.0, r.y + 27.0, r.w - 44.0, 18.0), lo.font(11.5, 400), th.dim.alpha(a));
             }
             self.hit(r, Hit::Sugg(i));
         }
@@ -4199,15 +4207,15 @@ impl Inner {
             b.x - 4.0
         };
         if t.agent {
-            right = tag(self, "AI", right);
+            right = tag(self, &lang::t("AI"), right);
         }
         if t.agent_ok {
-            right = tag(self, "AI OK", right);
+            right = tag(self, &lang::t("AI OK"), right);
         }
         if let Some(m) = t.burn {
             right = tag(self, &format!("{m} MIN"), right);
         } else if t.private {
-            right = tag(self, "PRIVATE", right);
+            right = tag(self, &lang::t("PRIVATE"), right);
         }
         if t.split {
             let b = R::new(right - 18.0, badge_y, 16.0, 16.0);
@@ -4226,18 +4234,18 @@ impl Inner {
             right = b.x - 4.0;
         }
         let title = if t.veiled {
-            "Locked tab".into()
+            lang::t("Locked tab").into_owned()
         } else if !t.title.is_empty() {
             t.title.clone()
         } else if t.status == "new" {
-            "Start".into()
+            lang::t("Start").into_owned()
         } else {
             let h = host(&t.url);
-            if h.is_empty() { "Untitled".into() } else { h }
+            if h.is_empty() { lang::t("Untitled").into_owned() } else { h }
         };
         let c = if active { th.pill_ink } else if self.is_hover(&Hit::Tab(t.id)) { th.text } else { th.dim };
         let f = if active { lo.font(13.0, 500) } else { lo.font(13.0, 400) };
-        self.gfx.text(&title, R::new(r.x + 34.0, r.y, (right - r.x - 34.0).max(0.0), r.h), f, c.alpha(alpha * dim));
+        self.gfx.text_own(&title, R::new(r.x + 34.0, r.y, (right - r.x - 34.0).max(0.0), r.h), f, c.alpha(alpha * dim));
     }
 
     fn draw_top(&mut self, s: &UiState) {
@@ -4422,18 +4430,18 @@ impl Inner {
             right = b.x - 3.0;
         }
         let title = if t.veiled {
-            "Locked tab".into()
+            lang::t("Locked tab").into_owned()
         } else if !t.title.is_empty() {
             t.title.clone()
         } else if t.status == "new" {
-            "Start".into()
+            lang::t("Start").into_owned()
         } else {
             let h = host(&t.url);
-            if h.is_empty() { "Untitled".into() } else { h }
+            if h.is_empty() { lang::t("Untitled").into_owned() } else { h }
         };
         let c = ink(if hov { th.text } else { th.dim });
         let c = if asleep { c.alpha(0.5) } else { c };
-        self.gfx.text(&title, R::new(fx + 24.0, r.y, (right - fx - 24.0).max(0.0), r.h), lo.font(12.5, if on_pill { 550 } else { 450 }), c);
+        self.gfx.text_own(&title, R::new(fx + 24.0, r.y, (right - fx - 24.0).max(0.0), r.h), lo.font(12.5, if on_pill { 550 } else { 450 }), c);
         let _ = s;
     }
 
@@ -4478,7 +4486,7 @@ impl Inner {
         let mut x = bm.x + 8.0;
         for (n, m) in s.bookmarks.iter().enumerate() {
             let name = if m.title.is_empty() { m.url.clone() } else { m.title.clone() };
-            let w = (self.gfx.measure(&name, f) + 20.0).min(220.0);
+            let w = (self.gfx.measure_own(&name, f) + 20.0).min(220.0);
             if x + w > bm.right() - 8.0 {
                 break;
             }
@@ -4489,7 +4497,7 @@ impl Inner {
             if a > 0.01 {
                 self.gfx.round(r, lo.r_sm, th.hover.alpha(a.min(1.0)));
             }
-            self.gfx.text(&name, r, f.align(Align::Center), if hov { th.text } else { th.dim });
+            self.gfx.text_own(&name, r, f.align(Align::Center), if hov { th.text } else { th.dim });
             self.hit(r, hit);
             x += w + 2.0;
         }
@@ -4637,7 +4645,7 @@ impl Inner {
                 self.label(&dated, R::new(x0, row.y + big * 0.92 + 10.0, field.w * 0.55, 18.0), th.faint.alpha(t1));
             }
             if !lo.greeting.is_empty() {
-                self.gfx.text(&lo.greeting, R::new(x0, row.y - 28.0, field.w, 22.0), lo.font(14.0, 500), th.dim.alpha(t1));
+                self.gfx.text_own(&lo.greeting, R::new(x0, row.y - 28.0, field.w, 22.0), lo.font(14.0, 500), th.dim.alpha(t1));
             }
             let stats_w = (field.w * 0.44).min(440.0);
             if field.w >= 640.0 {
@@ -4873,7 +4881,7 @@ impl Inner {
 
     fn tag(&self, text: &str, right: f32, cy: f32, c: theme::Color) -> f32 {
         let lo = &self.look;
-        let t = text.to_uppercase();
+        let t = lang::t(text).to_uppercase();
         let w = self.gfx.measure_tracked(&t, lo.label, lo.label_track) + 14.0;
         let r = R::new(right - w, cy - 9.0, w, 18.0);
         self.gfx.round_stroke(r, lo.round(r.h), lo.theme.line, 1.0);
@@ -4976,7 +4984,7 @@ impl Inner {
             }
             let name = if sp.title.is_empty() { host.as_str() } else { sp.title.as_str() };
             let w = r.w - 84.0;
-            self.gfx.text(name, R::new(r.x + 48.0, r.y + 9.0, w, 18.0), lo.font(13.0, 500), th.text.alpha(t3));
+            self.gfx.text_own(name, R::new(r.x + 48.0, r.y + 9.0, w, 18.0), lo.font(13.0, 500), th.text.alpha(t3));
             let when = format!("{} of {}", crate::progress::clock(sp.pos), crate::progress::clock(sp.len));
             self.gfx.text(&when, R::new(r.x + 48.0, r.y + 27.0, w, 16.0), lo.font(11.5, 450), th.faint.alpha(t3));
             let bar = R::new(r.x + 48.0, r.bottom() - 13.0, r.w - 62.0, 3.0);
@@ -5068,7 +5076,7 @@ impl Inner {
                 self.gfx.text(&letter, icon, lo.font(13.0, 700).align(Align::Center), th.dim.alpha(a));
             }
         }
-        self.gfx.text(name, R::new(r.x + 14.0, r.bottom() - 46.0, r.w - 28.0, 20.0), lo.font(12.5, 600), th.text.alpha(a));
+        self.gfx.text_own(name, R::new(r.x + 14.0, r.bottom() - 46.0, r.w - 28.0, 20.0), lo.font(12.5, 600), th.text.alpha(a));
         self.gfx.text(&host, R::new(r.x + 14.0, r.bottom() - 28.0, r.w - 28.0, 16.0), lo.mono_at(10.5, 450), th.faint.alpha(a));
     }
 
@@ -5987,8 +5995,11 @@ impl Now {
         let mi = (self.month as usize).saturating_sub(1) % 12;
         match fmt {
             style::DateFmt::Off => String::new(),
-            style::DateFmt::Long => format!("{}, {} {}", DAYS[self.dow], self.day, MONTHS[mi]),
-            style::DateFmt::Short => format!("{} {}", self.day, &MONTHS[mi][..3]),
+            style::DateFmt::Long => {
+                let of = if matches!(lang::code(), "es" | "pt") { "de " } else { "" };
+                format!("{}, {} {of}{}", lang::t(DAYS[self.dow]), self.day, lang::t(MONTHS[mi]))
+            }
+            style::DateFmt::Short => format!("{} {}", self.day, lang::t(MONTHS[mi]).chars().take(3).collect::<String>()),
             style::DateFmt::Iso => format!("{:04}-{:02}-{:02}", self.year, self.month, self.day),
         }
     }

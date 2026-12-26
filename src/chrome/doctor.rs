@@ -37,7 +37,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
     let sum = report.summary();
     let summary_w = i.gfx.measure(&sum, lo.small) + 4.0;
     let line = R::new(col.x + 4.0, y, col.w - 8.0, 18.0);
-    i.gfx.text(&report.head, R::new(line.x, y, line.w - summary_w - 12.0, 18.0), mono, th.faint);
+    i.gfx.text_own(&report.head, R::new(line.x, y, line.w - summary_w - 12.0, 18.0), mono, th.faint);
     i.gfx.text(&sum, line, lo.small.align(Align::Right), th.dim);
     y += 22.0;
     for row in &report.rows {
@@ -59,7 +59,7 @@ fn draw_row(i: &mut Inner, col: R, y: f32, row: &Row) -> f32 {
     mark_tile(i, tile, row.mark);
     let tx = tile.right() + 14.0;
     let w = card.right() - 20.0 - tx;
-    i.gfx.text(row.name, R::new(tx, card.y + 7.0, w, 19.0), lo.body_strong, th.text);
+    i.gfx.text_own(row.name, R::new(tx, card.y + 7.0, w, 19.0), lo.body_strong, th.text);
     i.gfx.text(&row.found, R::new(tx, card.y + 26.0, w, 17.0), lo.small, if row.mark == Mark::Fail { th.text } else { th.dim });
     if tall {
         let ink = if row.mark == Mark::Fail { th.text } else { th.dim };

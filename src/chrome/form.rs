@@ -314,7 +314,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
         let edit = if *secret { i.form_secret_edit } else { i.form_edits[n.min(i.form_edits.len() - 1)] };
         let value = super::wide_text(edit);
         let shown = if *secret { "•".repeat(value.chars().count()) } else { value };
-        i.gfx.text(&shown, R::new(b.x + 8.0, b.y, b.w - 16.0, b.h), lo.font(13.0, 450), th.text);
+        i.gfx.text_own(&shown, R::new(b.x + 8.0, b.y, b.w - 16.0, b.h), lo.font(13.0, 450), th.text);
     }
     let by = rect.bottom() - PAD - BTN_H;
     let cancel = R::new(rect.right() - PAD - BTN_W, by, BTN_W, BTN_H);
