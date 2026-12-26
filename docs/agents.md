@@ -91,8 +91,10 @@ stop fetching (quiet for 250 ms, up to 2.5 s) after the action. A covered elemen
 directly, as before.
 
 Waiting for a page is not a clock. WebView2 tells Lumen when a navigation starts and when it is
-done, and the tools wait on that: a page that loads in 40 ms costs 40 ms. A click that may navigate
-watches 120 ms for the page to start going somewhere, and goes on the moment it does.
+done, and the tools wait on that. `open`, `navigate`, `back`, `forward` and `reload` then wait for the
+page to stop fetching, the same 250 ms of quiet, so a page that loads its words late comes back with
+the words in it. A click that may navigate watches 120 ms for the page to start going somewhere, and
+goes on the moment it does.
 
 ### What a reply says
 

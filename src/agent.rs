@@ -1862,6 +1862,7 @@ fn run_tool(sh: &Arc<Shared>, who: &Who, name: &str, args: &Value, approval: &Ap
             let url = args["url"].as_str().ok_or("missing url")?.to_string();
             call(p, who, Op::Navigate { tab, url })?;
             wait_load(p, who, tab);
+            wait_network_idle(p, who, tab, IDLE_WAIT_MS);
             let status = call(p, who, Op::NavInfo { tab }).ok().and_then(|v| nav_status_line(&v));
             let snap = snapshot(sh, who, tab, &after_action())?;
             let mut out = String::new();
@@ -1878,6 +1879,7 @@ fn run_tool(sh: &Arc<Shared>, who: &Who, name: &str, args: &Value, approval: &Ap
             };
             call(p, who, op)?;
             wait_load(p, who, tab);
+            wait_network_idle(p, who, tab, IDLE_WAIT_MS);
             let status = call(p, who, Op::NavInfo { tab }).ok().and_then(|v| nav_status_line(&v));
             let snap = snapshot(sh, who, tab, &after_action())?;
             let mut out = String::new();
