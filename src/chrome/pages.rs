@@ -870,7 +870,7 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
         i.hit(chip, Hit::Page(PageHit::Color(k)));
         if !custom.is_empty() {
             let clear = R::new(chip.x - 56.0, cy - 10.0, 48.0, 20.0);
-            let ch = self_hover(i, PageHit::Color(""));
+            let ch = self_hover(i, PageHit::ColorClear(k));
             i.gfx.text("Clear", clear, i.look.small.align(Align::Right), if ch { th.text } else { th.faint });
             i.hit(clear, Hit::Page(PageHit::ColorClear(k)));
         }
@@ -1001,9 +1001,9 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let _ = s;
     let th = i.theme;
     let right = r.right();
-    let mut y = r.y;
-    i.gfx.text("Saved themes", R::new(r.x, y, r.w, 30.0), i.look.body_strong, th.text);
-    let save_w = i.gfx.measure("Save this look…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
+    let mut y = r.y + 12.0;
+    i.gfx.text("Saved themes", R::new(r.x, y - 2.0, r.w, 30.0), i.look.body_strong, th.text);
+    let save_w = i.gfx.measure("Save this look…", i.look.body_strong.align(Align::Center)) + 2.0 * i.look.s4;
     let export_w = i.gfx.measure("Export…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
     let import_w = i.gfx.measure("Import…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
     let save = outline_button(i, right - save_w, y - 2.0, "Save this look…", PageHit::ThemeSave, true).x;
@@ -1042,7 +1042,7 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
 
 fn draw_layout(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let th = i.theme;
-    let mut y = r.y;
+    let mut y = r.y + 10.0;
     i.gfx.text_wrap(
         "Where the chrome lives. Switching moves the chrome and the page at once; nothing reloads.",
         R::new(r.x, y, r.w, 34.0),
@@ -1216,9 +1216,9 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Reset(group, hint) => {
             let bw = i.gfx.measure("Reset", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 40.0), "", hint, bw);
-            draw_button(i, right, r.y + h / 2.0, "Reset", PageHit::ResetGroup(group));
-            h
+            i.gfx.text(hint, R::new(r.x, r.y, r.w - bw - i.look.s5, 54.0), i.look.small, th.faint);
+            draw_button(i, right, r.y + 27.0, "Reset", PageHit::ResetGroup(group));
+            54.0
         }
         Item::Seg(k, label, hint, opts) => {
             let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, seg_width(i, opts));
@@ -1233,8 +1233,9 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             i.gfx.text(label, R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 20.0;
             if !hint.is_empty() {
-                i.gfx.text_wrap(hint, R::new(r.x, y, r.w, 34.0), i.look.small, th.faint);
-                y += 36.0;
+                let lines = i.gfx.lines(hint, i.look.small, r.w).min(3) as f32;
+                i.gfx.text_wrap(hint, R::new(r.x, y, r.w, 16.0 * lines + 2.0), i.look.small, th.faint);
+                y += 16.0 * lines + 4.0;
             }
             y += 4.0;
             let widths: Vec<f32> = opts.iter().map(|(_, l)| i.gfx.measure(l, f) + 22.0).collect();
@@ -1384,7 +1385,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             y - r.y
         }
         Item::PopupSites => {
-            let mut y = r.y;
+            let mut y = r.y + 8.0;
             i.gfx.text("Sites allowed to open pop-ups", R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 22.0;
             i.gfx.text(
@@ -1410,11 +1411,11 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
                 y += 30.0;
             }
             draw_button(i, right, y + 13.0, "Add a site…", PageHit::PopupSiteAdd);
-            y += 30.0;
+            y += 38.0;
             y - r.y
         }
         Item::RedirectSites => {
-            let mut y = r.y;
+            let mut y = r.y + 8.0;
             i.gfx.text("Sites allowed to redirect", R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 22.0;
             i.gfx.text(
@@ -1440,7 +1441,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
                 y += 30.0;
             }
             draw_button(i, right, y + 13.0, "Add a site…", PageHit::RedirectSiteAdd);
-            y += 30.0;
+            y += 38.0;
             y - r.y
         }
         Item::Keys => {
@@ -2551,7 +2552,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
             i.gfx.round(r, lo.round(r.h), th.hover);
         }
         let ink = if on { th.pill_ink } else if empty { th.faint.alpha(0.6) } else { th.dim };
-        i.gfx.icon(section_icon(name), r.x + 12.0, r.y + 8.0, 16.0, ink.alpha(if on { 1.0 } else { 0.85 }));
+        i.gfx.icon(section_icon(name), r.x + 12.0, r.y + (r.h - 16.0) / 2.0, 16.0, ink.alpha(if on { 1.0 } else { 0.85 }));
         i.gfx.text(name, R::new(r.x + 38.0, r.y, r.w - 44.0, r.h), lo.body, ink);
         i.hit(r, h);
     }
