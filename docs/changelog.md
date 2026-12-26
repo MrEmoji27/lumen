@@ -60,6 +60,8 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
   `utm_` tags before Lumen asked again without them. One time is enough: the site had them. Now the first request is
   the clean one. Same hole, same fix: the one try over plain http before https, and the one hit on a site from the danger list.
 - **A form sent to an address with tags arrives.** The site got an empty request, and what you wrote was lost.
+- **Middle click and Ctrl+click open a link to another site.** The pop-up blocker took the new tab for an ad, unless the
+  link itself asked for one. Now the link you clicked opens, and only that one: an ad the page adds to your click stays shut.
 - **A click beside a menu closes it.** The search, the command palette, the site card, the colours and the fonts too.
   Empty space, the page, or the same button again: gone. Escape still works. Words you typed in a form stay.
 - **Shift+click on a link shows it again.** The page opens in a card over the one you read. For some versions the card

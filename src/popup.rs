@@ -19,27 +19,30 @@ pub fn script(token: &str) -> String {
 const T='__TOKEN__';
 const P=W.postMessage.bind(W);
 const say=(k,link,url,alone)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0})}catch(_){}};
+const attr=Element.prototype.getAttribute;
 const opens=t=>!!t&&t!=='_self'&&t!=='_top'&&t!=='_parent';
+const goal=el=>{const t=attr.call(el,'target');if(t!==null)return t;const b=document.querySelector('base[target]');return b?b.getAttribute('target'):''};
 const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;
  while(el&&el.nodeType===1){const tag=el.tagName;
-  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';if(opens(el.getAttribute('target')))link=1;
+  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';const to=goal(el),tab=e.ctrlKey||e.metaKey||e.button===1;
+   if(opens(to)||(tab&&/^https?:/i.test(url)))link=1;
    const rel=el.getAttribute('rel')||'';
-   if(e.ctrlKey||e.metaKey||e.button===1||/(^|\s)no(opener|referrer)(\s|$)/i.test(rel)||(/^_blank$/i.test(el.getAttribute('target')||'')&&!/(^|\s)opener(\s|$)/i.test(rel)))alone=1;
+   if(tab||/(^|\s)no(opener|referrer)(\s|$)/i.test(rel)||(/^_blank$/i.test(to)&&!/(^|\s)opener(\s|$)/i.test(rel)))alone=1;
    break}
-  if(tag==='FORM'){if(opens(el.getAttribute('target')))link=1;break}
+  if(tag==='FORM'){if(opens(goal(el)))link=1;break}
   if(tag==='BUTTON'||tag==='INPUT'){if(opens(el.getAttribute('formtarget')))link=1;
-   else if(el.form&&opens(el.form.getAttribute('target')))link=1;break}
+   else if(el.form&&opens(goal(el.form)))link=1;break}
   el=el.parentElement}
  say('click',link,url,alone)};
 window.addEventListener('click',onClick,true);
 window.addEventListener('auxclick',onClick,true);
 const onKey=e=>{if(!e.isTrusted)return;if(e.key==='Enter'||e.key===' '||e.key==='Spacebar')say('key',0,'')};
 window.addEventListener('keydown',onKey,true);
-let by=null;const attr=Element.prototype.getAttribute;
+let by=null;
 window.addEventListener('submit',e=>{by=e.submitter},true);
 window.addEventListener('formdata',e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
  const a=n=>(s&&attr.call(s,'form'+n))||attr.call(f,n)||'';
- say('form',0,'',/^_blank$/i.test(a('target'))&&!/^(post|dialog)$/i.test(a('method'))?1:0)},true);
+ say('form',0,'',/^_blank$/i.test((s&&attr.call(s,'formtarget'))||goal(f))&&!/^(post|dialog)$/i.test(a('method'))?1:0)},true);
 const O=window.open;
 if(typeof O==='function')window.open=function(u){say('open',0,String(u||''));return O.apply(this,arguments)};
 })()}catch(e){}"#;
