@@ -1,7 +1,7 @@
 //! Downloads run on many wires at once, so aria2 runs them.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Read,
     net::TcpListener,
@@ -13,7 +13,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ const BOOT_SLEEP: Duration = Duration::from_millis(100);
 const FLAGS: &[&str] = &[
     "--enable-rpc",
     "--rpc-listen-all=false",
-    "--continue=true",
+    "--continue=false",
     "--max-connection-per-server=16",
     "--split=16",
     "--min-split-size=1M",
@@ -55,7 +55,6 @@ const FLAGS: &[&str] = &[
     "--timeout=30",
     "--max-tries=5",
     "--retry-wait=3",
-    "--lowest-speed-limit=10K",
     "--save-session-interval=10",
     "--console-log-level=warn",
     "--summary-interval=0",
@@ -150,7 +149,9 @@ pub struct Aria {
     limit: AtomicU64,
     boot: Boot,
     woken: AtomicBool,
-    failed: AtomicBool,
+    failed_at: Mutex<Option<Instant>>,
+    died_at: Mutex<Option<Instant>>,
+    trying: Mutex<HashSet<String>>,
     me: Weak<Aria>,
 }
 
@@ -162,12 +163,16 @@ struct Boot {
 }
 
 const WAKE_WAIT: Duration = Duration::from_secs(20);
+const REST: Duration = Duration::from_secs(10 * 60);
+const TRIAL: Duration = Duration::from_secs(10);
+const TRIAL_TRIES: &str = "20";
 
 struct Engine {
     child: Child,
     port: u16,
     secret: String,
     stopped: bool,
+    born: Instant,
 }
 
 impl Drop for Engine {
@@ -204,12 +209,21 @@ impl Aria {
             limit: AtomicU64::new(limit_kbps as u64 * 1024),
             boot: Boot { data: data_dir.to_path_buf(), downloads: download_dir.to_path_buf(), keep_seeding, bt_port },
             woken: AtomicBool::new(false),
-            failed: AtomicBool::new(false),
+            failed_at: Mutex::new(None),
+            died_at: Mutex::new(None),
+            trying: Mutex::new(HashSet::new()),
             me: me.clone(),
         })
     }
 
     pub fn wake(&self) {
+        {
+            let mut failed = lock(&self.failed_at);
+            if failed.is_some_and(|t| t.elapsed() >= REST) {
+                *failed = None;
+                self.woken.store(false, Ordering::Release);
+            }
+        }
         if self.woken.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -222,7 +236,7 @@ impl Aria {
                 let engine = Engine::boot(&data, &dl, keep_seeding, bt_port);
                 let Some(aria) = weak.upgrade() else { return };
                 let Some(engine) = engine else {
-                    aria.failed.store(true, Ordering::Release);
+                    *lock(&aria.failed_at) = Some(Instant::now());
                     return;
                 };
                 *lock(&aria.engine) = Some(engine);
@@ -232,7 +246,13 @@ impl Aria {
     }
 
     pub fn failed(&self) -> bool {
-        self.failed.load(Ordering::Acquire)
+        lock(&self.failed_at).is_some()
+    }
+
+    /// When the aria2 that runs now was started: a job older than that may be lost.
+    pub fn born(&self) -> Option<Instant> {
+        self.line_opt()?;
+        lock(&self.engine).as_ref().map(|e| e.born)
     }
 
     pub fn has_session(data_dir: &Path) -> bool {
@@ -241,9 +261,9 @@ impl Aria {
 
     fn wait_ready(&self) -> Result<(), String> {
         self.wake();
-        let until = std::time::Instant::now() + WAKE_WAIT;
+        let until = Instant::now() + WAKE_WAIT;
         while !self.ready() {
-            if self.failed.load(Ordering::Acquire) || std::time::Instant::now() >= until {
+            if self.failed() || Instant::now() >= until {
                 return Err("aria2 did not start".into());
             }
             thread::sleep(Duration::from_millis(50));
@@ -252,7 +272,7 @@ impl Aria {
     }
 
     pub fn ready(&self) -> bool {
-        lock(&self.engine).is_some()
+        self.line_opt().is_some()
     }
 
     pub fn shutdown(&self) {
@@ -287,7 +307,80 @@ impl Aria {
         Ok(gid)
     }
 
+    /// Downloads on trial while the page's own download waits: Ok once the first bytes are here
+    /// and the size is the one the page was offered. On Err nothing of it is left on the disk.
+    pub fn take(&self, url: &str, headers: &[String], filename: Option<&str>, dir: Option<&Path>, size: u64) -> Result<String, String> {
+        let until = Instant::now() + TRIAL;
+        self.wake();
+        while !self.ready() {
+            if self.failed() || Instant::now() >= until {
+                return Err("aria2 did not start".into());
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        let (port, secret) = self.line()?;
+        let gid = random_hex().ok_or("no random numbers")?[..16].to_string();
+        lock(&self.trying).insert(gid.clone());
+        let mut options = uri_options(headers, filename, false);
+        if let Some(map) = options.as_object_mut() {
+            map.insert("gid".to_string(), json!(gid));
+            map.insert("max-tries".to_string(), json!(TRIAL_TRIES));
+            if let Some(dir) = dir {
+                map.insert("dir".to_string(), Value::String(dir.display().to_string()));
+            }
+        }
+        let tried = call(port, &secret, self.id(), "aria2.addUri", &[json!([url]), options]).and_then(|_| {
+            loop {
+                let now = call(port, &secret, self.id(), "aria2.tellStatus", &[json!(gid), json!(KEYS)])?;
+                match trial(&job_from(&now, url), size) {
+                    Some(Ok(())) => return Ok(()),
+                    Some(Err(why)) => return Err(why),
+                    None if Instant::now() >= until => return Err("aria2 got nothing in time".into()),
+                    None => thread::sleep(Duration::from_millis(100)),
+                }
+            }
+        });
+        match tried {
+            Ok(()) => {
+                lock(&self.urls).insert(gid.clone(), url.to_string());
+                Ok(gid)
+            }
+            Err(why) => {
+                let _ = self.discard(&gid);
+                self.settled(&gid);
+                Err(why)
+            }
+        }
+    }
+
+    pub fn settled(&self, gid: &str) {
+        lock(&self.trying).remove(gid);
+    }
+
+    /// Forgets a download and deletes its unfinished file. Only a file with aria2's own `.aria2`
+    /// file next to it is unfinished, and aria2's.
+    pub fn discard(&self, gid: &str) -> Result<(), String> {
+        let (port, secret) = self.line()?;
+        let look = || call(port, &secret, self.id(), "aria2.tellStatus", &[json!(gid), json!(KEYS)]);
+        let job = look().map(|v| (v["bittorrent"].is_null(), job_from(&v, "")));
+        let _ = call(port, &secret, self.id(), "aria2.forceRemove", &[json!(gid)]);
+        if let Ok((true, job)) = job
+            && job.status != "complete"
+            && !job.path.is_empty()
+        {
+            for _ in 0..20 {
+                if look().is_ok_and(|v| matches!(v["status"].as_str(), Some("removed" | "error" | "complete"))) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            delete_partial(Path::new(&job.path));
+        }
+        self.remove(gid)
+    }
+
     pub fn add_torrent(&self, b64: &str, headers: &[String]) -> Result<String, String> {
+        self.wait_ready()?;
         let (port, secret) = self.line()?;
         let mut options = serde_json::Map::new();
         if !headers.is_empty() {
@@ -327,7 +420,12 @@ impl Aria {
     }
 
     pub fn jobs(&self) -> Vec<Job> {
-        let Some((port, secret)) = self.line_opt() else { return Vec::new() };
+        let Some((port, secret)) = self.line_opt() else {
+            if lock(&self.died_at).is_some() {
+                self.wake();
+            }
+            return Vec::new();
+        };
         let known = lock(&self.urls).clone();
         let mut out: Vec<Job> = Vec::new();
         let keys = json!(KEYS);
@@ -343,6 +441,8 @@ impl Aria {
             }
         }
         *lock(&self.urls) = fresh;
+        let trying = lock(&self.trying);
+        out.retain(|j| !trying.contains(&j.gid));
         out
     }
 
@@ -372,7 +472,19 @@ impl Aria {
     }
 
     fn line_opt(&self) -> Option<(u16, String)> {
-        lock(&self.engine).as_ref().map(|e| (e.port, e.secret.clone()))
+        let mut engine = lock(&self.engine);
+        if engine.as_mut().is_some_and(|e| matches!(e.child.try_wait(), Ok(Some(_)))) {
+            if let Some(mut gone) = engine.take() {
+                gone.stopped = true;
+            }
+            let again = lock(&self.died_at).replace(Instant::now()).is_some_and(|t| t.elapsed() < REST);
+            if again {
+                *lock(&self.failed_at) = Some(Instant::now());
+            } else {
+                self.woken.store(false, Ordering::Release);
+            }
+        }
+        engine.as_ref().map(|e| (e.port, e.secret.clone()))
     }
 
     fn id(&self) -> u64 {
@@ -423,7 +535,7 @@ impl Engine {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         let child = cmd.spawn().ok()?;
-        let engine = Engine { child, port, secret, stopped: false };
+        let engine = Engine { child, port, secret, stopped: false, born: Instant::now() };
         for _ in 0..BOOT_TRIES {
             if call(engine.port, &engine.secret, 1, "aria2.getVersion", &[]).is_ok() {
                 return Some(engine);
@@ -431,6 +543,40 @@ impl Engine {
             thread::sleep(BOOT_SLEEP);
         }
         None
+    }
+}
+
+fn trial(job: &Job, size: u64) -> Option<Result<(), String>> {
+    match job.status {
+        "error" | "removed" => Some(Err(if job.error.is_empty() { "aria2 gave up".into() } else { job.error.clone() })),
+        _ if job.total != 0 && job.total != size => Some(Err("the site gave aria2 another file".into())),
+        "complete" => Some(Ok(())),
+        _ if job.total == size && job.done > 0 => Some(Ok(())),
+        _ => None,
+    }
+}
+
+fn delete_partial(path: &Path) {
+    let mut mark = path.as_os_str().to_owned();
+    mark.push(".aria2");
+    let mark = PathBuf::from(mark);
+    if !mark.is_file() {
+        return;
+    }
+    for _ in 0..10 {
+        if fs::remove_file(path).is_ok() || !path.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let _ = fs::remove_file(&mark);
+}
+
+/// The mark every browser puts on a downloaded file, so Windows checks it before it runs.
+pub fn mark_from_web(path: &str) {
+    let path = path.replace('/', "\\");
+    if Path::new(&path).is_file() {
+        let _ = fs::write(format!("{path}:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n");
     }
 }
 
@@ -884,7 +1030,6 @@ mod tests {
             "--disk-cache=64M",
             "--file-allocation=falloc",
             "--async-dns=true",
-            "--lowest-speed-limit=10K",
             "--max-tries=5",
             "--retry-wait=3",
             "--timeout=30",
@@ -902,6 +1047,8 @@ mod tests {
         ] {
             assert!(FLAGS.contains(&want), "{want} is missing from the aria2 flag list");
         }
+        assert!(FLAGS.contains(&"--continue=false"), "or a new file is glued to an old one of the same name");
+        assert!(!FLAGS.iter().any(|f| f.starts_with("--lowest-speed-limit")), "it ends every download on a slow line");
         assert!(!FLAGS.contains(&"--file-allocation=none"));
         assert!(!FLAGS.contains(&"--max-concurrent-downloads=4"));
         assert!(FLAGS.iter().all(|f| f.starts_with("--") && !f.contains(' ') && !f.is_empty()));
@@ -909,6 +1056,42 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), FLAGS.len(), "a flag is in there twice");
+    }
+
+    #[test]
+    fn a_trial_wants_the_same_file() {
+        let mut j = job_from(&json!({"gid": "a", "status": "active", "totalLength": "0", "completedLength": "0"}), "https://example.com/a.zip");
+        assert!(trial(&j, 500).is_none(), "nothing is known yet");
+        j.total = 500;
+        assert!(trial(&j, 500).is_none(), "the size is right, no byte came");
+        j.done = 1;
+        assert_eq!(trial(&j, 500), Some(Ok(())));
+        j.total = 42;
+        assert!(trial(&j, 500).unwrap().is_err(), "a login page is not the file");
+        j.status = "complete";
+        assert!(trial(&j, 500).unwrap().is_err());
+        j.total = 500;
+        assert_eq!(trial(&j, 500), Some(Ok(())));
+        j.status = "error";
+        assert!(trial(&j, 500).unwrap().is_err());
+    }
+
+    #[test]
+    fn only_aria2s_own_unfinished_file_is_deleted() {
+        let dir = std::env::temp_dir().join(format!("lumen-aria-partial-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mine = dir.join("mine.zip");
+        fs::write(&mine, b"the person's").unwrap();
+        delete_partial(&mine);
+        assert!(mine.exists(), "no .aria2 file next to it: not aria2's");
+        fs::write(dir.join("half.zip"), b"half").unwrap();
+        fs::write(dir.join("half.zip.aria2"), b"x").unwrap();
+        delete_partial(&dir.join("half.zip"));
+        assert!(!dir.join("half.zip").exists() && !dir.join("half.zip.aria2").exists());
+        mark_from_web(&mine.display().to_string());
+        assert!(fs::read_to_string(format!("{}:Zone.Identifier", mine.display())).unwrap().contains("ZoneId=3"));
+        assert_eq!(fs::read(&mine).unwrap(), b"the person's");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

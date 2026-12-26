@@ -50,6 +50,25 @@ pub struct Added {
     pub private: bool,
     pub person: bool,
     pub hold: Option<String>,
+    pub row: Option<u64>,
+}
+
+/// A download on its way to aria2. `held` is the page's own one, waiting to see if aria2 gets the file.
+#[derive(Debug)]
+pub struct Offer {
+    pub tab: u64,
+    pub url: String,
+    pub page: String,
+    pub name: String,
+    pub orphan: bool,
+    pub held: Option<Dl>,
+}
+
+pub struct Held {
+    args: ICoreWebView2DownloadStartingEventArgs,
+    deferral: ICoreWebView2Deferral,
+    op: ICoreWebView2DownloadOperation,
+    private: bool,
 }
 
 #[derive(Debug)]
@@ -111,7 +130,10 @@ pub enum Ev {
     VaultOpen(String, String),
     VaultReady(Result<Box<crate::kdbx::Vault>, String>),
     PasswordsIn(String, usize, Result<usize, String>),
-    Handoff(u64, String, String, String),
+    Handoff(Box<Offer>),
+    AriaRefused(u64),
+    IsFile(u64),
+    CutOff(u64, Instant),
     AriaAdded(Box<Added>),
     AriaFailed(u64, String, bool),
     AriaJobs(Vec<crate::aria::Job>),
@@ -215,6 +237,8 @@ pub struct Ctx {
     pub perms: RefCell<HashMap<u64, (ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>,
     pub waiting: RefCell<HashMap<u64, Waiting>>,
     pub aria_on: Cell<bool>,
+    pub held: RefCell<HashMap<u64, Held>>,
+    pub dl_tab: RefCell<HashMap<u64, u64>>,
     pub bypass: RefCell<std::collections::HashSet<String>>,
     pub dark_js: RefCell<Option<Rc<str>>>,
     pub rewrite: RefCell<Option<Rc<dyn Fn(&str, crate::privacy_stats::Who) -> Option<String>>>>,
@@ -1315,6 +1339,8 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
 }
 
 static NEXT_DL: AtomicU64 = AtomicU64::new(1);
+/// aria2 does not split a file smaller than this, so it would only ask the site twice.
+const WORTH_SPLITTING: i64 = 1 << 20;
 
 fn dl_state(op: &ICoreWebView2DownloadOperation, id: u64, private: bool) -> Dl {
     unsafe {
@@ -1342,7 +1368,7 @@ fn dl_state(op: &ICoreWebView2DownloadOperation, id: u64, private: bool) -> Dl {
             total,
             state,
             speed: 0,
-            note: String::new(),
+            note: if state == "failed" { why_it_stopped(op).into() } else { String::new() },
             private,
             name: String::new(),
             kind: "file",
@@ -1352,6 +1378,25 @@ fn dl_state(op: &ICoreWebView2DownloadOperation, id: u64, private: bool) -> Dl {
             ratio: 0.0,
             files: 1,
         }
+    }
+}
+
+fn why_it_stopped(op: &ICoreWebView2DownloadOperation) -> &'static str {
+    let mut r = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+    let _ = unsafe { op.InterruptReason(&mut r) };
+    match r {
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE => "the disk is full",
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_NAME_TOO_LONG => "Windows did not let Lumen write the file",
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_MALICIOUS
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED_BY_POLICY
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_SECURITY_CHECK_FAILED => "Windows blocked it as unsafe",
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_FAILED
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_TIMEOUT
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NETWORK_SERVER_DOWN => "the connection was lost",
+        r if (COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_FAILED.0..=COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_CROSS_ORIGIN_REDIRECT.0).contains(&r.0) => "the site refused it",
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED => "cancelled",
+        _ => "",
     }
 }
 
@@ -1385,58 +1430,91 @@ fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool) {
                 let mut u = PWSTR::null();
                 let _ = op.Uri(&mut u);
                 let url = take(u);
-                if ctx.aria_on.get() && url.starts_with("http") && !ctx.bypass.borrow_mut().remove(&url) {
-                    let mut p = PWSTR::null();
-                    let _ = args.ResultFilePath(&mut p);
-                    let path = take(p);
-                    let name = path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
-                    let page = sender
-                        .as_ref()
-                        .map(|w| {
-                            let mut s = PWSTR::null();
-                            let _ = w.Source(&mut s);
-                            take(s)
-                        })
-                        .unwrap_or_default();
-                    let mut back = Default::default();
-                    let _ = sender.as_ref().map(|w| w.CanGoBack(&mut back));
-                    let orphan = !back.as_bool() && (page.is_empty() || page == "about:blank" || page == url);
-                    args.SetCancel(true)?;
-                    let _ = ctx.proxy.send_event(Ev::Handoff(tab, url, page, name));
-                    if orphan {
-                        let _ = ctx.proxy.send_event(Ev::Orphan(tab));
-                    }
+                let id = NEXT_DL.fetch_add(1, Ordering::Relaxed);
+                let page = sender
+                    .as_ref()
+                    .map(|w| {
+                        let mut s = PWSTR::null();
+                        let _ = w.Source(&mut s);
+                        take(s)
+                    })
+                    .unwrap_or_default();
+                let mut back = Default::default();
+                let _ = sender.as_ref().map(|w| w.CanGoBack(&mut back));
+                let orphan = !back.as_bool() && (page.is_empty() || page == "about:blank" || page == url);
+                let _ = ctx.proxy.send_event(Ev::IsFile(tab));
+                ctx.dl_tab.borrow_mut().insert(id, tab);
+                let dl = dl_state(&op, id, private);
+                let plain = ctx.bypass.borrow_mut().remove(&url);
+                if ctx.aria_on.get()
+                    && !plain
+                    && url.starts_with("http")
+                    && dl.total >= WORTH_SPLITTING
+                    && let Ok(deferral) = args.GetDeferral()
+                {
+                    let name = dl.path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+                    ctx.held.borrow_mut().insert(id, Held { args, deferral, op, private });
+                    let _ = ctx.proxy.send_event(Ev::Handoff(Box::new(Offer { tab, url, page, name, orphan, held: Some(dl) })));
                     return Ok(());
                 }
-                let id = NEXT_DL.fetch_add(1, Ordering::Relaxed);
-                let mut t = 0i64;
-                let p = ctx.proxy.clone();
-                let _ = op.add_BytesReceivedChanged(
-                    &BytesReceivedChangedEventHandler::create(Box::new(move |op, _| {
-                        if let Some(op) = op {
-                            let _ = p.send_event(Ev::Download(dl_state(&op, id, private)));
-                        }
-                        Ok(())
-                    })),
-                    &mut t,
-                );
-                let p = ctx.proxy.clone();
-                let _ = op.add_StateChanged(
-                    &StateChangedEventHandler::create(Box::new(move |op, _| {
-                        if let Some(op) = op {
-                            let _ = p.send_event(Ev::Download(dl_state(&op, id, private)));
-                        }
-                        Ok(())
-                    })),
-                    &mut t,
-                );
-                let _ = ctx.proxy.send_event(Ev::Download(dl_state(&op, id, private)));
-                ctx.downloads.borrow_mut().insert(id, op);
+                follow_download(&ctx, id, op, private);
+                if orphan {
+                    let _ = ctx.proxy.send_event(Ev::Orphan(tab));
+                }
                 Ok(())
             })),
             &mut token,
         );
     }
+}
+
+fn follow_download(ctx: &Ctx, id: u64, op: ICoreWebView2DownloadOperation, private: bool) {
+    let mut t = 0i64;
+    unsafe {
+        let p = ctx.proxy.clone();
+        let _ = op.add_BytesReceivedChanged(
+            &BytesReceivedChangedEventHandler::create(Box::new(move |op, _| {
+                if let Some(op) = op {
+                    let _ = p.send_event(Ev::Download(dl_state(&op, id, private)));
+                }
+                Ok(())
+            })),
+            &mut t,
+        );
+        let p = ctx.proxy.clone();
+        let _ = op.add_StateChanged(
+            &StateChangedEventHandler::create(Box::new(move |op, _| {
+                if let Some(op) = op {
+                    let _ = p.send_event(Ev::Download(dl_state(&op, id, private)));
+                }
+                Ok(())
+            })),
+            &mut t,
+        );
+    }
+    let _ = ctx.proxy.send_event(Ev::Download(dl_state(&op, id, private)));
+    ctx.downloads.borrow_mut().insert(id, op);
+}
+
+/// The page's own copy came further than aria2 would save: it is over half here already.
+pub fn held_is_ahead(ctx: &Ctx, id: u64) -> bool {
+    ctx.held.borrow().get(&id).is_some_and(|h| {
+        let d = dl_state(&h.op, id, h.private);
+        d.received * 2 > d.total
+    })
+}
+
+/// Ends the wait of a held download: `taken` stops it, else the page's own download goes on
+/// with the answer it already has.
+pub fn settle_download(ctx: &Ctx, id: u64, taken: bool) {
+    let Some(h) = ctx.held.borrow_mut().remove(&id) else { return };
+    if taken {
+        let _ = unsafe { h.args.SetCancel(true) };
+        ctx.dl_tab.borrow_mut().remove(&id);
+    } else {
+        follow_download(ctx, id, h.op, h.private);
+    }
+    let _ = unsafe { h.deferral.Complete() };
 }
 
 pub fn dl_control(ctx: &Ctx, id: u64, action: &str) {

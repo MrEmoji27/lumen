@@ -259,6 +259,8 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   `progress.json` on this PC, cleared with your history. Settings > Performance turns it off.
 - Encrypted DNS for pages: Cloudflare, Quad9, Google, AdGuard, OpenDNS or your own server.
 - Reader view, dark pages, translation on the PC, read aloud.
+- Every download starts in the page and waits there until aria2 has the first bytes of the same file.
+  If aria2 cannot get it, the page's own download goes on. Files under 1 MB stay with the page.
 - Downloads through aria2, torrents, saving the video or just the sound on a page (right-click
   the tab). On YouTube and YouTube Music it saves the song that is playing, not the playlist in
   the address. A magnet you click starts at once; one a page starts on its own waits for you to

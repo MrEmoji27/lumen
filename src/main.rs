@@ -724,6 +724,10 @@ struct App {
     dl_seq: u64,
     dl_dirty: bool,
     dl_unseen: bool,
+    dl_pace: HashMap<u64, Pace>,
+    dl_meta: HashMap<u64, (String, Vec<String>, Option<String>)>,
+    parked: Vec<(u64, WebView)>,
+    cut_off: HashMap<u64, Instant>,
     test_magnet: bool,
     test_pending: bool,
     test_dl: Option<(String, Instant)>,
@@ -977,6 +981,8 @@ fn main() {
         perms: RefCell::new(HashMap::new()),
         waiting: RefCell::new(HashMap::new()),
         aria_on: Cell::new(false),
+        held: RefCell::new(HashMap::new()),
+        dl_tab: RefCell::new(HashMap::new()),
         bypass: RefCell::new(Default::default()),
         dark_js: RefCell::new(None),
         rewrite: RefCell::new(None),
@@ -1155,6 +1161,10 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         dl_seq: 0,
         dl_dirty: false,
         dl_unseen: false,
+        dl_pace: HashMap::new(),
+        dl_meta: HashMap::new(),
+        parked: Vec::new(),
+        cut_off: HashMap::new(),
         test_magnet: false,
         test_pending: false,
         test_dl: None,
@@ -1754,6 +1764,9 @@ enum TypedVerdict {
 
 const ERR_NAME_NOT_RESOLVED: i32 = 13;
 const ERR_CANCELED: i32 = 14;
+const ERR_ABORTED: i32 = 9;
+/// A link to a file ends its page load as "aborted", and only then says it is a download.
+const CUT_OFF_WAIT: Duration = Duration::from_millis(800);
 
 fn typed_verdict(started: bool, ok: bool, err: i32) -> TypedVerdict {
     if !started || (!ok && err == ERR_CANCELED) {
@@ -1849,6 +1862,34 @@ fn metadata_note(torrent: bool, peers: u32, looking: Duration) -> String {
 
 fn should_auto_resume(person: bool, status: &str, named: bool, partial: bool) -> bool {
     person && status == "paused" && named && partial
+}
+
+/// The speed of a download WebView2 runs: it only says how many bytes came.
+#[derive(Default)]
+struct Pace {
+    from: Option<(Instant, i64)>,
+    speed: u64,
+}
+
+impl Pace {
+    fn speed(&mut self, now: Instant, got: i64) -> u64 {
+        let Some((at, had)) = self.from else {
+            self.from = Some((now, got));
+            return 0;
+        };
+        let secs = now.duration_since(at).as_secs_f64();
+        if secs >= 1.0 {
+            let new = ((got - had).max(0) as f64 / secs) as u64;
+            self.speed = if self.speed == 0 { new } else { (self.speed + new) / 2 };
+            self.from = Some((now, got));
+        }
+        self.speed
+    }
+}
+
+/// The site refused aria2 (an old link, a login): asking the same way again gets the same answer.
+fn site_said_no(note: &str) -> bool {
+    note.contains("status=4") || note.contains("Resource not found") || note.contains("uthorization failed")
 }
 
 fn quiet_event(ev: &Ev) -> bool {
@@ -2699,7 +2740,10 @@ impl App {
                     let _ = v.set_bounds(logical_rect(sx, sy, sw, sh));
                     let _ = v.set_visible(true);
                 }
-            } else if t.agent_ok.is_some() {
+            } else {
+                engine::set_profile_download_dir(&v, &store::download_dir());
+            }
+            if !t.agent && t.agent_ok.is_some() {
                 agentkit::record(&v, t.id, &self.agent_logs, false);
             }
             t.view = Some(v);
@@ -3047,7 +3091,7 @@ impl App {
                 self.closed.remove(0);
             }
         }
-        drop(t.view);
+        self.let_go(id, t.view);
         if self.tabs.is_empty() {
             self.new_tab(None, None);
             return;
@@ -3086,6 +3130,10 @@ impl App {
     /// WebView2 holds its password file for as long as one page of the person's is open.
     fn import_passwords(&mut self, path: String) {
         if self.importing {
+            return;
+        }
+        if !self.ctx.dl_tab.borrow().is_empty() {
+            self.chrome.flash("Wait until the downloads are done, then import again.".into());
             return;
         }
         let busy = |t: &Tab| t.has_page() && (t.private || t.agent || t.call);
@@ -3141,7 +3189,9 @@ impl App {
         if let Some(w) = self.watches.remove(&t.id) {
             monitor::unwatch(None, w, true);
         }
-        t.view = None;
+        let (id, view) = (t.id, t.view.take());
+        self.let_go(id, view);
+        let t = &mut self.tabs[i];
         #[cfg(feature = "servo")]
         {
             t.servo = None;
@@ -3419,9 +3469,14 @@ impl App {
             .downloads
             .iter()
             .filter(|d| !d.private)
-            .filter(|d| d.state == "done" || d.state == "failed")
+            .filter(|d| d.kind == "file" || d.state == "done" || d.state == "failed")
+            .filter(|d| !self.aria_ids.values().any(|v| *v == d.id) || d.state == "done" || d.state == "failed")
             .take(100)
-            .map(|d| store::SavedDl { url: d.url.clone(), path: d.path.clone(), state: d.state.to_string(), size: d.received, note: d.note.clone() })
+            .map(|d| {
+                let over = d.state == "done" || d.state == "failed";
+                let (state, note) = if over { (d.state, d.note.clone()) } else { ("failed", "Lumen closed before it was done".to_string()) };
+                store::SavedDl { url: d.url.clone(), path: d.path.clone(), state: state.to_string(), size: d.received, note }
+            })
             .collect();
         store::save_downloads(&keep);
     }
@@ -3434,19 +3489,96 @@ impl App {
             self.aria_page.remove(&gid);
             self.aria_hold.remove(&gid);
             self.aria_since.remove(&gid);
-            let aria = self.aria.clone();
-            std::thread::spawn(move || {
-                let _ = aria.remove(&gid);
-            });
+            self.aria_drop(gid);
+        } else if self.ctx.held.borrow().contains_key(&id) {
+            engine::settle_download(&self.ctx, id, true);
         } else if let Some((_, _, slot, _)) = self.videos.remove(&id) {
             video::stop(&slot);
         } else if self.downloads.iter().any(|d| d.id == id && (d.state == "progress" || d.state == "paused")) {
             engine::dl_control(&self.ctx, id, "cancel");
         }
         self.ctx.downloads.borrow_mut().remove(&id);
+        self.dl_pace.remove(&id);
+        self.dl_meta.remove(&id);
+        self.download_over(id);
         self.downloads.retain(|d| d.id != id);
         self.dl_dirty = true;
         self.push();
+    }
+
+    /// aria2 was stopped from outside and started again, without the jobs it had not saved yet.
+    fn find_lost_jobs(&mut self, jobs: &[aria::Job]) {
+        if self.aria_ids.is_empty() {
+            return;
+        }
+        let Some(born) = self.aria.born() else { return };
+        let lost: Vec<u64> = self
+            .aria_ids
+            .iter()
+            .filter(|(gid, _)| self.aria_since.get(*gid).is_some_and(|t| *t < born) && !jobs.iter().any(|j| j.gid == **gid))
+            .map(|(_, id)| *id)
+            .collect();
+        for id in lost {
+            let Some(d) = self.downloads.iter_mut().find(|d| d.id == id) else { continue };
+            if d.state == "progress" && d.url.starts_with("http") {
+                self.retry_download(id);
+            } else if matches!(d.state, "progress" | "paused" | "seeding") {
+                d.state = "failed";
+                d.speed = 0;
+                d.note = "aria2 stopped".into();
+                self.dl_dirty = true;
+            }
+        }
+    }
+
+    /// Forgets it in aria2 and deletes the half file, off the UI thread.
+    fn aria_drop(&self, gid: String) {
+        let aria = self.aria.clone();
+        std::thread::spawn(move || {
+            let _ = aria.discard(&gid);
+        });
+    }
+
+    fn cancel_download(&mut self, id: u64) {
+        if let Some(gid) = self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone()) {
+            self.aria_ids.remove(&gid);
+            if let Some(meta) = self.aria_meta.remove(&gid) {
+                self.dl_meta.insert(id, meta);
+            }
+            self.aria_person.remove(&gid);
+            self.aria_page.remove(&gid);
+            self.aria_hold.remove(&gid);
+            self.aria_since.remove(&gid);
+            self.aria_drop(gid);
+        } else if self.ctx.held.borrow().contains_key(&id) {
+            engine::settle_download(&self.ctx, id, true);
+        } else {
+            engine::dl_control(&self.ctx, id, "cancel");
+        }
+        if let Some(d) = self.downloads.iter_mut().find(|d| d.id == id) {
+            d.state = "failed";
+            d.speed = 0;
+            d.note = "cancelled".into();
+        }
+        self.dl_dirty = true;
+        self.push();
+    }
+
+    /// A page that is still downloading cannot be let go: it waits, blank, until the file is here.
+    fn let_go(&mut self, tab: u64, view: Option<WebView>) {
+        let Some(view) = view else { return };
+        if self.ctx.dl_tab.borrow().values().any(|t| *t == tab) {
+            let _ = view.set_visible(false);
+            let _ = view.load_url("about:blank");
+            self.parked.push((tab, view));
+        }
+    }
+
+    fn download_over(&mut self, id: u64) {
+        let Some(tab) = self.ctx.dl_tab.borrow_mut().remove(&id) else { return };
+        if !self.ctx.dl_tab.borrow().values().any(|t| *t == tab) {
+            self.parked.retain(|(t, _)| *t != tab);
+        }
     }
 
     fn retry_download(&mut self, id: u64) {
@@ -3465,16 +3597,34 @@ impl App {
             return;
         }
         let private = d.private;
+        if site_said_no(&d.note) {
+            self.remove_download(id);
+            self.ctx.bypass.borrow_mut().insert(url.clone());
+            let tab = self.open_tab(Some(url), None, private);
+            if let Some(i) = self.idx(tab) {
+                self.tabs[i].popup = true;
+            }
+            return;
+        }
         let gid = self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone());
         let (headers, name) = gid
             .as_ref()
             .and_then(|g| self.aria_meta.get(g))
+            .or_else(|| self.dl_meta.get(&id))
             .map(|(_, h, n)| (h.clone(), n.clone()))
             .unwrap_or_else(|| (Vec::new(), d.path.rsplit(['\\', '/']).next().map(str::to_string).filter(|s| !s.is_empty())));
+        if let Some(gid) = &gid {
+            self.aria_ids.remove(gid);
+            self.aria_meta.remove(gid);
+            self.aria_since.remove(gid);
+        }
         self.remove_download(id);
         let (aria, proxy) = (self.aria.clone(), self.ctx.proxy.clone());
         let tab = self.active;
         std::thread::spawn(move || {
+            if let Some(gid) = gid {
+                let _ = aria.remove(&gid);
+            }
             let _ = match aria.add(&url, &headers, name.as_deref(), false) {
                 Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                     gid,
@@ -3484,6 +3634,7 @@ impl App {
                     private,
                     person: true,
                     hold: None,
+                    row: None,
                 }))),
                 Err(_) => proxy.send_event(Ev::AriaFailed(tab, url, private)),
             };
@@ -3513,6 +3664,7 @@ impl App {
                     private,
                     person,
                     hold,
+                    row: None,
                 }))),
                 Err(_) => proxy.send_event(Ev::AriaFailed(0, u, private)),
             };
@@ -4372,6 +4524,7 @@ impl App {
                 }
             }
             Ev::NavStart(id, url) => {
+                self.cut_off.remove(&id);
                 if self.block_notes.remove(&id).is_some() {
                     self.push();
                 }
@@ -4390,7 +4543,15 @@ impl App {
             Ev::NavDone(id, ok, err, http) => {
                 journal::nav_done(id, ok, err, http, self.blocked_count());
                 let typed = self.typed_done(id, ok, err);
-                if !ok && !typed && http == 0 && err != 0 && err != ERR_CANCELED {
+                if !ok && http == 0 && err == ERR_ABORTED {
+                    let at = Instant::now();
+                    self.cut_off.insert(id, at);
+                    let proxy = self.ctx.proxy.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(CUT_OFF_WAIT);
+                        let _ = proxy.send_event(Ev::CutOff(id, at));
+                    });
+                } else if !ok && !typed && http == 0 && err != 0 && err != ERR_CANCELED {
                     self.error_page(id, err);
                 }
                 if let Some(i) = self.idx(id) {
@@ -4400,6 +4561,17 @@ impl App {
                     } else {
                         self.tabs[i].nav_pending = None;
                     }
+                }
+            }
+            Ev::CutOff(id, at) => {
+                if self.cut_off.get(&id) == Some(&at) {
+                    self.cut_off.remove(&id);
+                    self.error_page(id, ERR_ABORTED);
+                }
+            }
+            Ev::IsFile(id) => {
+                if self.cut_off.remove(&id).is_some() {
+                    self.stay_on_page(id);
                 }
             }
             Ev::NavRedirected(id) => {
@@ -4581,7 +4753,15 @@ impl App {
             }
             Ev::CloseMe(id) => self.close(id),
             Ev::Usage(procs) => self.on_usage(procs),
-            Ev::Download(d) => {
+            Ev::Download(mut d) => {
+                if d.state == "progress" {
+                    d.speed = self.dl_pace.entry(d.id).or_default().speed(Instant::now(), d.received);
+                } else {
+                    self.dl_pace.remove(&d.id);
+                }
+                if matches!(d.state, "done" | "failed") {
+                    self.download_over(d.id);
+                }
                 journal::download(d.id, d.kind, d.state, d.received, d.private);
                 if matches!(d.state, "done" | "failed") {
                     self.dl_dirty = true;
@@ -4596,6 +4776,7 @@ impl App {
                     }
                 }
                 match self.downloads.iter_mut().find(|x| x.id == d.id) {
+                    Some(x) if x.state == "failed" && d.state == "failed" => {}
                     Some(x) => *x = d,
                     None => {
                         self.downloads.insert(0, d);
@@ -4642,7 +4823,16 @@ impl App {
                 self.ask_site_cookies();
                 self.push();
             }
-            Ev::Handoff(tab, url, page, name) => {
+            Ev::Handoff(offer) => {
+                let engine::Offer { tab, url, page, name, orphan, held } = *offer;
+                let row = held.as_ref().map(|d| d.id);
+                let size = held.as_ref().map_or(0, |d| d.total as u64);
+                if let Some(mut d) = held {
+                    d.note = "starting".into();
+                    self.downloads.insert(0, d);
+                    self.downloads.truncate(100);
+                    self.push();
+                }
                 let mut headers = Vec::new();
                 let view = self.idx(tab).and_then(|i| self.tabs[i].view.as_ref());
                 if let Some(v) = view {
@@ -4675,8 +4865,12 @@ impl App {
                     }
                     std::thread::spawn(move || {
                         let name = (!name.is_empty()).then_some(name);
-                        let _ = match aria.add_in(&u, &headers, name.as_deref(), false, agent_dir.as_deref()) {
-                            Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
+                        let got = match row {
+                            Some(_) => aria.take(&u, &headers, name.as_deref(), agent_dir.as_deref(), size),
+                            None => aria.add_in(&u, &headers, name.as_deref(), false, agent_dir.as_deref()),
+                        };
+                        let _ = match (got, row) {
+                            (Ok(gid), _) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                                 gid,
                                 url: u,
                                 headers,
@@ -4684,9 +4878,14 @@ impl App {
                                 private,
                                 person: false,
                                 hold: None,
+                                row,
                             }))),
-                            Err(_) => proxy.send_event(Ev::AriaFailed(tab, u, private)),
+                            (Err(_), Some(row)) => proxy.send_event(Ev::AriaRefused(row)),
+                            (Err(_), None) => proxy.send_event(Ev::AriaFailed(tab, u, private)),
                         };
+                        if orphan {
+                            let _ = proxy.send_event(Ev::Orphan(tab));
+                        }
                     });
                 };
                 let asker = self
@@ -4700,8 +4899,31 @@ impl App {
                     None => start(String::new()),
                 }
             }
+            Ev::AriaRefused(row) => {
+                engine::settle_download(&self.ctx, row, false);
+                journal::feature("aria2_passed", self.downloads.iter().find(|d| d.id == row).is_some_and(|d| d.private));
+                self.push();
+            }
             Ev::AriaAdded(a) => {
-                let engine::Added { gid, url, headers, name, private, person, hold } = *a;
+                let engine::Added { gid, url, headers, name, private, person, hold, row } = *a;
+                if let Some(row) = row {
+                    if engine::held_is_ahead(&self.ctx, row) {
+                        let (aria, proxy) = (self.aria.clone(), self.ctx.proxy.clone());
+                        std::thread::spawn(move || {
+                            let _ = aria.discard(&gid);
+                            aria.settled(&gid);
+                            let _ = proxy.send_event(Ev::AriaRefused(row));
+                        });
+                        return;
+                    }
+                    engine::settle_download(&self.ctx, row, true);
+                    self.aria.settled(&gid);
+                    if !self.downloads.iter().any(|d| d.id == row) {
+                        self.aria_drop(gid);
+                        return;
+                    }
+                    self.aria_ids.insert(gid.clone(), row);
+                }
                 if person {
                     self.aria_person.insert(gid.clone());
                 } else if hold.is_none() {
@@ -4795,6 +5017,8 @@ impl App {
                 }
             }
             Ev::AriaJobs(jobs) => {
+                self.find_lost_jobs(&jobs);
+                let none = jobs.is_empty();
                 if !jobs.is_empty() && !self.aria_adopted {
                     self.aria_adopted = true;
                     for j in &jobs {
@@ -4904,7 +5128,6 @@ impl App {
                             let looking = self.aria_since.get(&j.gid).map(|at| Instant::now().duration_since(*at)).unwrap_or_default();
                             metadata_note(true, j.connections, looking)
                         }
-                        "active" => format!("{} connections", j.connections),
                         "waiting" => "queued".to_string(),
                         "paused" => self.aria_hold.get(&j.gid).cloned().unwrap_or_default(),
                         "removed" => "cancelled".to_string(),
@@ -4923,6 +5146,9 @@ impl App {
                         }
                     }
                     let private = self.downloads.iter().find(|x| x.id == id).is_some_and(|x| x.private);
+                    if j.status == "complete" && j.files == 1 && was.is_some_and(|w| w == "progress") {
+                        aria::mark_from_web(&j.path);
+                    }
                     journal::download(id, kind, state, j.done as i64, private);
                     if state == "failed" && was.is_some_and(|w| w != "failed") && !note.is_empty() {
                         journal::error("download", &note);
@@ -4958,7 +5184,20 @@ impl App {
                 } else {
                     self.upnp.torrent_idle();
                 }
-                if !busy && !self.downloads.iter().any(|d| d.state == "paused" && d.id >= 1 << 40) {
+                let ours: Vec<u64> = self.aria_ids.values().copied().collect();
+                if none && self.downloads.iter().any(|d| d.state == "progress" && ours.contains(&d.id)) {
+                    if self.aria.failed() {
+                        for d in self.downloads.iter_mut().filter(|d| d.state == "progress" && ours.contains(&d.id)) {
+                            d.state = "failed";
+                            d.speed = 0;
+                            d.note = "aria2 stopped".into();
+                        }
+                        self.dl_dirty = true;
+                    } else {
+                        busy = true;
+                    }
+                }
+                if !busy && !self.downloads.iter().any(|d| d.state == "paused" && ours.contains(&d.id)) {
                     self.aria_poll.store(false);
                 }
                 self.push();
@@ -5082,8 +5321,9 @@ impl App {
                     if self.tabs[i].popup {
                         self.close(id);
                     } else {
+                        let view = self.tabs[i].view.take();
+                        self.let_go(id, view);
                         let t = &mut self.tabs[i];
-                        t.view = None;
                         t.url.clear();
                         t.title.clear();
                         t.favicon.clear();
@@ -5926,7 +6166,8 @@ impl App {
                     "retry" => self.retry_download(id),
                     "remove" => self.remove_download(id),
                     "pause" | "resume" | "cancel" if self.videos.contains_key(&id) => self.video_control(id, a),
-                    "pause" | "resume" | "cancel" => match self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone()) {
+                    "cancel" => self.cancel_download(id),
+                    "pause" | "resume" => match self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone()) {
                         Some(gid) => {
                             if a == "resume" {
                                 self.aria_hold.remove(&gid);
@@ -5940,8 +6181,7 @@ impl App {
                             std::thread::spawn(move || {
                                 let _ = match act.as_str() {
                                     "pause" => aria.pause(&gid),
-                                    "resume" => aria.resume(&gid),
-                                    _ => aria.remove(&gid),
+                                    _ => aria.resume(&gid),
                                 };
                             });
                         }
@@ -5979,6 +6219,7 @@ impl App {
                                         private,
                                         person: true,
                                         hold: None,
+                                        row: None,
                                     }))),
                                     Err(_) => proxy.send_event(Ev::AriaFailed(0, u, private)),
                                 };
@@ -6004,6 +6245,7 @@ impl App {
                                     private,
                                     person: true,
                                     hold: None,
+                                    row: None,
                                 }))),
                                 Err(_) => proxy.send_event(Ev::AriaFailed(0, String::new(), private)),
                             };
@@ -6781,6 +7023,18 @@ impl App {
         }
     }
 
+    /// The address was a file, so the tab still shows the page it had.
+    fn stay_on_page(&mut self, id: u64) {
+        let Some(i) = self.idx(id) else { return };
+        let t = &mut self.tabs[i];
+        t.loading = false;
+        t.last_nav = Some((true, 0, 0));
+        if let Some(url) = t.view.as_ref().and_then(|v| v.url().ok()).filter(|u| u.starts_with("http")) {
+            t.url = url;
+        }
+        self.push();
+    }
+
     fn error_page(&mut self, id: u64, err: i32) {
         let Some(i) = self.idx(id) else { return };
         let t = &self.tabs[i];
@@ -6944,7 +7198,7 @@ impl App {
 
         self.enforce_ram(now);
         self.settle_clear();
-        self.ctx.aria_on.set(self.settings.accelerate_downloads && !self.aria.failed());
+        self.ctx.aria_on.set(self.settings.accelerate_downloads);
         self.library.flush();
         if self.agent_seen.is_some_and(|t| now - t > Duration::from_secs(6)) {
             self.agent_seen = None;
@@ -7773,7 +8027,7 @@ impl App {
                     self.agent_dl.clear();
                 }
                 self.agent_dl.insert(url.clone(), who.downloads.clone());
-                let _ = self.ctx.proxy.send_event(Ev::Handoff(tab, url, page, String::new()));
+                let _ = self.ctx.proxy.send_event(Ev::Handoff(Box::new(engine::Offer { tab, url, page, name: String::new(), orphan: false, held: None })));
                 let _ = reply.send(Ok(Value::Null));
             }
             Op::Downloads => {
@@ -8424,9 +8678,28 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{Instant, burn_left};
+    use super::{Instant, Pace, burn_left, site_said_no};
     use super::{HEAVY_AFTER, HEAVY_MEM, METADATA_PATIENCE, NEVER, sleep_durations, SleepState, SleepStep, TRIM_AFTER, Tab, Unloadable, unload_victim, low_memory_victim, away_kind, Away, classify_input, due_sleep_step, magnet_label, metadata_note, next_sleep_step_after, keepable, magnet_hold, magnet_name, opens_private, resolve_input, same_page, should_auto_resume, typed_verdict};
     use std::time::Duration;
+
+    #[test]
+    fn a_page_download_gets_a_speed() {
+        let t = Instant::now();
+        let mut p = Pace::default();
+        assert_eq!(p.speed(t, 0), 0);
+        assert_eq!(p.speed(t + Duration::from_millis(300), 900), 0, "too early to say");
+        assert_eq!(p.speed(t + Duration::from_secs(2), 2000), 1000);
+        assert_eq!(p.speed(t + Duration::from_secs(4), 2000), 500, "it slows down, it does not jump to 0");
+    }
+
+    #[test]
+    fn a_refusal_is_not_asked_twice() {
+        assert!(site_said_no("The response status is not successful. status=403"));
+        assert!(site_said_no("Resource not found"));
+        assert!(!site_said_no("The response status is not successful. status=503"));
+        assert!(!site_said_no("aria2 stopped"));
+        assert!(!site_said_no("cancelled"));
+    }
 
     #[test]
     fn session_holds_normal_tabs_only() {
