@@ -34,6 +34,7 @@ mod monitor;
 mod mru;
 mod pacing;
 mod pagekit;
+mod passwords;
 mod privacy_stats;
 mod popup;
 mod progress;
@@ -713,6 +714,7 @@ struct App {
     aria_since: HashMap<String, Instant>,
     block_notes: HashMap<u64, BlockNote>,
     translator: Option<translate::Page>,
+    importing: bool,
     #[cfg(feature = "servo")]
     servo: Option<servo_engine::Engine>,
     tr_busy: Option<u64>,
@@ -1142,6 +1144,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria_since: HashMap::new(),
         block_notes: HashMap::new(),
         translator: None,
+        importing: false,
         #[cfg(feature = "servo")]
         servo: None,
         tr_busy: None,
@@ -2641,6 +2644,9 @@ impl App {
     }
 
     fn ensure_view(&mut self, i: usize) {
+        if self.importing {
+            return;
+        }
         #[cfg(feature = "servo")]
         {
             let url = self.tabs[i].url.clone();
@@ -3071,10 +3077,64 @@ impl App {
     }
 
     fn discard(&mut self, i: usize) {
-        let t = &mut self.tabs[i];
-        if t.id == self.active || !t.has_page() {
+        if self.tabs[i].id != self.active && self.tabs[i].has_page() {
+            self.drop_page(i);
+        }
+    }
+
+    /// WebView2 holds its password file for as long as one page of the person's is open.
+    fn import_passwords(&mut self, path: String) {
+        if self.importing {
             return;
         }
+        let busy = |t: &Tab| t.has_page() && (t.private || t.agent || t.call);
+        if self.tabs.iter().any(busy) {
+            self.chrome.flash("Close private tabs, agent tabs and calls first, then import again.".into());
+            return;
+        }
+        self.importing = true;
+        self.listen_stop();
+        self.drop_glance();
+        self.translator = None;
+        for i in 0..self.tabs.len() {
+            if self.tabs[i].has_page() {
+                self.drop_page(i);
+            }
+        }
+        self.push();
+        let proxy = self.ctx.proxy.clone();
+        std::thread::spawn(move || {
+            let list = passwords::from_file(std::path::Path::new(&path)).unwrap_or_default();
+            let root = store::data_dir().join("WebView2").join("EBWebView");
+            let done = passwords::add(&root, &list, Duration::from_secs(10));
+            let _ = proxy.send_event(Ev::PasswordsIn(path, list.len(), done));
+        });
+    }
+
+    fn passwords_in(&mut self, path: String, total: usize, done: Result<usize, String>) {
+        self.importing = false;
+        for id in [Some(self.active), self.split].into_iter().flatten() {
+            if let Some(i) = self.idx(id) {
+                self.ensure_view(i);
+                self.wake(i);
+            }
+        }
+        self.layout();
+        self.push();
+        match done {
+            Ok(new) => {
+                journal::feature("passwords_in", false);
+                self.chrome.ask_password_file(path, new, total - new.min(total));
+            }
+            Err(e) => {
+                journal::error("passwords_in", &e);
+                self.chrome.flash(e);
+            }
+        }
+    }
+
+    fn drop_page(&mut self, i: usize) {
+        let t = &mut self.tabs[i];
         self.ctx.docs.borrow_mut().remove(&t.id);
         self.ctx.api_nav.borrow_mut().remove(&t.id);
         if let Some(w) = self.watches.remove(&t.id) {
@@ -4983,6 +5043,7 @@ impl App {
                     self.chrome.flash(msg);
                 }
             },
+            Ev::PasswordsIn(path, total, done) => self.passwords_in(path, total, done),
             Ev::Video(id, up) => self.on_video(id, up),
             Ev::MediaId(tab, audio, playing) => {
                 if let Some(i) = self.idx(tab) {
@@ -6232,6 +6293,11 @@ impl App {
                     sites::set_default(&mut st.perm_defaults, kind, v);
                     self.apply_settings(st);
                 }
+            }
+            "passwordsIn" => self.import_passwords(m["path"].as_str().unwrap_or("").to_string()),
+            "passwordFileGone" => {
+                let gone = std::fs::remove_file(m["path"].as_str().unwrap_or("")).is_ok();
+                self.chrome.flash(if gone { "The file is deleted." } else { "That file would not delete. Delete it yourself." }.into());
             }
             "clearPasswords" => {
                 if let Some(v) = self.tabs.iter().filter(|t| !t.agent).find_map(|t| t.view.as_ref()) {

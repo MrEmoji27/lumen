@@ -30,6 +30,7 @@ use super::{
 pub enum FileWhat {
     Torrent,
     Kdbx,
+    Passwords,
     Image,
     ThemeSave { text: String, suggested: String },
     ThemeOpen,
@@ -40,6 +41,7 @@ impl FileWhat {
         match self {
             FileWhat::Torrent => "Open a torrent file",
             FileWhat::Kdbx => "Open a KeePass file",
+            FileWhat::Passwords => "Choose the password file (.csv)",
             FileWhat::Image => "Choose a wallpaper",
             FileWhat::ThemeSave { .. } => "Export this look",
             FileWhat::ThemeOpen => "Import a look",
@@ -53,13 +55,14 @@ impl FileWhat {
         match self {
             FileWhat::Torrent => ext == "torrent",
             FileWhat::Kdbx => ext == "kdbx",
+            FileWhat::Passwords => ext == "csv",
             FileWhat::Image => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif"),
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => ext == "json",
         }
     }
     fn start(&self) -> PathBuf {
         let wanted = match self {
-            FileWhat::Torrent => FOLDERID_Downloads,
+            FileWhat::Torrent | FileWhat::Passwords => FOLDERID_Downloads,
             FileWhat::Kdbx => FOLDERID_Documents,
             FileWhat::Image => FOLDERID_Pictures,
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => FOLDERID_Documents,
@@ -382,6 +385,17 @@ fn pick(i: &mut Inner, path: &Path) {
                 &[(&format!("Master password for {name}"), "", true)],
                 super::form::FormAct::VaultOpen { path: path.to_string_lossy().to_string() },
             );
+        }
+        FileWhat::Passwords => {
+            let Some(list) = crate::passwords::from_file(&path) else {
+                if let Some(c) = i.files.as_mut() {
+                    c.note = Some("There are no website passwords in that file".into());
+                }
+                i.invalidate();
+                return;
+            };
+            cancel(i);
+            super::confirm::open(i, super::confirm::ConfirmKind::Passwords { path: path.to_string_lossy().to_string(), count: list.len() });
         }
         FileWhat::Image => {
             cancel(i);

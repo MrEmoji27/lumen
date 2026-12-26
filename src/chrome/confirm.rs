@@ -12,10 +12,14 @@ pub enum ConfirmKind {
     External { origin: String, uri: String, remember: bool, scheme: String },
     Replace { path: String, text: String },
     Update { version: String },
+    Passwords { path: String, count: usize },
+    PasswordFile { path: String, new: usize, had: usize },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
 
 const UPDATE: &str = "Lumen closes, installs it and comes back with your tabs. Private tabs close for good.";
+const IMPORT: &str = "Your pages close for a moment and come back. Text you typed and did not send is lost.";
+const PLAIN: &str = "Anyone who opens the file you imported can read every password in it. Delete it?";
 const STOP: &str = "Stop this page asking";
 
 fn page_words(text: &str) -> String {
@@ -43,6 +47,8 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::ResetStats => vec!["Reset".into(), "Cancel".into()],
         ConfirmKind::Replace { .. } => vec!["Replace".into(), "Cancel".into()],
         ConfirmKind::Update { .. } => vec!["Update".into(), "Not now".into()],
+        ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
+        ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
         ConfirmKind::Page { ask, many, .. } => {
             use crate::engine::Ask;
             let mut b: Vec<String> = match ask {
@@ -68,7 +74,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
 }
 
 fn destructive(act: &ConfirmKind, n: usize) -> bool {
-    matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. }) && n == 0
+    matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::PasswordFile { .. }) && n == 0
 }
 
 pub fn external_parts(origin: &str, scheme: &str) -> (String, String) {
@@ -89,8 +95,8 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
             let n = super::pages::wrap_lines(i, &page_words(t), i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
             n as f32 * LINE_H
         }
-        ConfirmKind::Update { .. } => {
-            let n = super::pages::wrap_lines(i, UPDATE, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
+        ConfirmKind::Update { .. } | ConfirmKind::Passwords { .. } | ConfirmKind::PasswordFile { .. } => {
+            let n = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
             n as f32 * LINE_H
         }
         _ => 36.0,
@@ -121,8 +127,8 @@ pub fn open(i: &mut Inner, act: ConfirmKind) {
     open_over(i, act);
 }
 
-pub fn open_over(i: &mut Inner, act: ConfirmKind) {
-    let (title, text) = match &act {
+fn words(act: &ConfirmKind) -> (String, String) {
+    match act {
         ConfirmKind::ResetStats => ("Reset statistics".into(), "Forget every count in the privacy report?".into()),
         ConfirmKind::External { origin, scheme, .. } => external_parts(origin, scheme),
         ConfirmKind::Replace { path, .. } => {
@@ -130,12 +136,21 @@ pub fn open_over(i: &mut Inner, act: ConfirmKind) {
             ("Replace the file?".into(), format!("{name} is already there. Replacing it cannot be taken back."))
         }
         ConfirmKind::Update { version } => (format!("Update to Lumen {version}?"), UPDATE.into()),
+        ConfirmKind::Passwords { count, .. } => (format!("Import passwords: {count}"), IMPORT.into()),
+        ConfirmKind::PasswordFile { new, had, .. } => (
+            format!("New passwords: {new}"),
+            if *had > 0 { format!("Already here, left as they were: {had}. {PLAIN}") } else { PLAIN.into() },
+        ),
         ConfirmKind::Page { host, ask, .. } => match ask {
             crate::engine::Ask::Leave => ("Leave this site?".into(), "Changes you made may not be saved.".into()),
             crate::engine::Ask::Alert(t) | crate::engine::Ask::Confirm(t) => (format!("{host} says"), page_words(t)),
             _ => (format!("{host} asks"), String::new()),
         },
-    };
+    }
+}
+
+pub fn open_over(i: &mut Inner, act: ConfirmKind) {
+    let (title, text) = words(&act);
     let (rect, buttons) = match geometry(i, &act) {
         Some(g) => g,
         None => return,
@@ -180,6 +195,16 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::Update { .. } => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "updateGet"}));
+            }
+        }
+        ConfirmKind::Passwords { path, .. } => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "passwordsIn", "path": path}));
+            }
+        }
+        ConfirmKind::PasswordFile { path, .. } => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "passwordFileGone", "path": path}));
             }
         }
         ConfirmKind::Page { aid, ask, many, .. } => {

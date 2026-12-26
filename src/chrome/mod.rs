@@ -1781,6 +1781,11 @@ impl Chrome {
         });
     }
 
+    pub fn ask_password_file(&self, path: String, new: usize, had: usize) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::PasswordFile { path, new, had });
+    }
+
     pub fn open_tab_search(&self) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         if i.search_open {

@@ -110,6 +110,7 @@ pub enum Ev {
     AloudLine(u64, usize),
     VaultOpen(String, String),
     VaultReady(Result<Box<crate::kdbx::Vault>, String>),
+    PasswordsIn(String, usize, Result<usize, String>),
     Handoff(u64, String, String, String),
     AriaAdded(Box<Added>),
     AriaFailed(u64, String, bool),

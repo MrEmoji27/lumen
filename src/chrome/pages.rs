@@ -38,6 +38,7 @@ pub enum PageHit {
     Unload(u64),
     Row(u64),
     ClearPasswords,
+    ImportPasswords,
     KdbxOpen,
     KdbxLock,
     CopyAgent,
@@ -342,6 +343,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
         ]),
         ("Passwords", vec![
             Toggle("save_passwords", "Offer to save passwords", "Saved by WebView2, encrypted by Windows with your sign-in. Fills them in next time."),
+            Button("Import passwords", "From the .csv file your old browser or password manager exports. Ones you already have stay as they are.", "Choose file…", PageHit::ImportPasswords),
             Button("Saved passwords", "WebView2 cannot list them. You can wipe them all.", "Clear all", PageHit::ClearPasswords),
             KeePass,
         ]),
@@ -3283,6 +3285,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::Row(_) => {}
         PageHit::Slider(_) => {}
         PageHit::ClearPasswords => send(&i.proxy, json!({"t": "clearPasswords"})),
+        PageHit::ImportPasswords => super::files::open(i, super::files::FileWhat::Passwords),
         PageHit::KdbxOpen => {
             super::files::open(i, super::files::FileWhat::Kdbx);
         }
