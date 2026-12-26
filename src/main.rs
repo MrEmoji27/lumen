@@ -260,6 +260,7 @@ struct Tab {
     servo: Option<servo_engine::Page>,
     hidden_at: Option<Instant>,
     last_nav: Option<(bool, i32, i32)>,
+    nav_to: String,
     stage_idle: bool,
     nav_pending: Option<Instant>,
     nav_started: bool,
@@ -523,6 +524,7 @@ impl Tab {
             servo: None,
             hidden_at: None,
             last_nav: None,
+            nav_to: String::new(),
             stage_idle: false,
             nav_pending: None,
             nav_started: false,
@@ -1449,8 +1451,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             app.progress.save(true);
             app.clear_on_exit();
             app.save_session();
+            app.save_downloads();
             app.upnp.release();
-            app.aria.shutdown();
+            app.close_aria();
             journal::stop(true, app.born.elapsed());
             privacy_stats::flush();
             if let Some((setup, sha)) = app.run_setup.take()
@@ -1765,7 +1768,8 @@ enum TypedVerdict {
 const ERR_NAME_NOT_RESOLVED: i32 = 13;
 const ERR_CANCELED: i32 = 14;
 const ERR_ABORTED: i32 = 9;
-/// A link to a file ends its page load as "aborted", and only then says it is a download.
+/// A link to a file ends its page load as "aborted", and only then says it is a download. An
+/// answer with nothing to show (204) does the same, and leaves the page as it was.
 const CUT_OFF_WAIT: Duration = Duration::from_millis(800);
 
 fn typed_verdict(started: bool, ok: bool, err: i32) -> TypedVerdict {
@@ -3237,7 +3241,7 @@ impl App {
             {
                 let _ = r.send(Err("the tab was closed".into()));
             }
-            drop(t);
+            self.let_go(t.id, t.view);
         }
         self.active = 0;
     }
@@ -3552,6 +3556,7 @@ impl App {
             self.aria_drop(gid);
         } else if self.ctx.held.borrow().contains_key(&id) {
             engine::settle_download(&self.ctx, id, true);
+            self.unpark();
         } else {
             engine::dl_control(&self.ctx, id, "cancel");
         }
@@ -3575,10 +3580,56 @@ impl App {
     }
 
     fn download_over(&mut self, id: u64) {
-        let Some(tab) = self.ctx.dl_tab.borrow_mut().remove(&id) else { return };
-        if !self.ctx.dl_tab.borrow().values().any(|t| *t == tab) {
-            self.parked.retain(|(t, _)| *t != tab);
+        self.ctx.dl_tab.borrow_mut().remove(&id);
+        self.unpark();
+    }
+
+    fn unpark(&mut self) {
+        let busy = self.ctx.dl_tab.borrow();
+        self.parked.retain(|(tab, _)| busy.values().any(|t| t == tab));
+    }
+
+    /// The browser process is gone, and every download a page ran went with it.
+    fn page_downloads_lost(&mut self) {
+        let lost: Vec<u64> = self.ctx.dl_tab.borrow_mut().drain().map(|(id, _)| id).collect();
+        self.ctx.held.borrow_mut().clear();
+        self.ctx.downloads.borrow_mut().clear();
+        self.parked.clear();
+        for id in lost {
+            self.fail_download(id, "the connection was lost");
         }
+    }
+
+    fn fail_download(&mut self, id: u64, why: &str) {
+        if let Some(d) = self.downloads.iter_mut().find(|d| d.id == id && matches!(d.state, "progress" | "paused")) {
+            d.state = "failed";
+            d.speed = 0;
+            d.note = why.into();
+            self.dl_dirty = true;
+        }
+    }
+
+    /// The page's way, without aria2: in a tab that closes when the file starts.
+    fn fetch_in_tab(&mut self, url: String, private: bool) {
+        self.ctx.bypass.borrow_mut().insert(url.clone());
+        let tab = self.open_tab(Some(url), None, private);
+        if let Some(i) = self.idx(tab) {
+            self.tabs[i].popup = true;
+        }
+    }
+
+    /// A private download leaves no line in the list aria2 saves when it goes.
+    fn close_aria(&mut self) {
+        let private: Vec<String> = self
+            .aria_ids
+            .iter()
+            .filter(|(_, id)| self.downloads.iter().any(|d| d.id == **id && d.private))
+            .map(|(gid, _)| gid.clone())
+            .collect();
+        for gid in private {
+            let _ = self.aria.discard(&gid);
+        }
+        self.aria.shutdown();
     }
 
     fn retry_download(&mut self, id: u64) {
@@ -3597,13 +3648,9 @@ impl App {
             return;
         }
         let private = d.private;
-        if site_said_no(&d.note) {
+        if private || site_said_no(&d.note) {
             self.remove_download(id);
-            self.ctx.bypass.borrow_mut().insert(url.clone());
-            let tab = self.open_tab(Some(url), None, private);
-            if let Some(i) = self.idx(tab) {
-                self.tabs[i].popup = true;
-            }
+            self.fetch_in_tab(url, private);
             return;
         }
         let gid = self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone());
@@ -4531,6 +4578,7 @@ impl App {
                 if let Some(i) = self.idx(id) {
                     self.tabs[i].nav_pending = Some(Instant::now());
                     self.tabs[i].nav_started = true;
+                    self.tabs[i].nav_to = url.clone();
                     match self.tabs[i].typed.as_mut() {
                         Some(t) if same_page(&t.url, &url) => t.started = true,
                         Some(_) => self.tabs[i].typed = None,
@@ -4543,7 +4591,7 @@ impl App {
             Ev::NavDone(id, ok, err, http) => {
                 journal::nav_done(id, ok, err, http, self.blocked_count());
                 let typed = self.typed_done(id, ok, err);
-                if !ok && http == 0 && err == ERR_ABORTED {
+                if !ok && !typed && http == 0 && err == ERR_ABORTED {
                     let at = Instant::now();
                     self.cut_off.insert(id, at);
                     let proxy = self.ctx.proxy.clone();
@@ -4566,7 +4614,15 @@ impl App {
             Ev::CutOff(id, at) => {
                 if self.cut_off.get(&id) == Some(&at) {
                     self.cut_off.remove(&id);
-                    self.error_page(id, ERR_ABORTED);
+                    let kept = self.idx(id).is_some_and(|i| {
+                        let t = &self.tabs[i];
+                        t.view.as_ref().and_then(|v| v.url().ok()).is_some_and(|u| u.starts_with("http") && u != t.nav_to)
+                    });
+                    if kept {
+                        self.stay_on_page(id);
+                    } else {
+                        self.error_page(id, ERR_ABORTED);
+                    }
                 }
             }
             Ev::IsFile(id) => {
@@ -4667,6 +4723,7 @@ impl App {
                     for t in &mut self.tabs {
                         t.view = None;
                     }
+                    self.page_downloads_lost();
                 } else if let Some(i) = self.idx(id) {
                     self.tabs[i].crashed = true;
                 }
@@ -4779,6 +4836,7 @@ impl App {
                     Some(x) if x.state == "failed" && d.state == "failed" => {}
                     Some(x) => *x = d,
                     None => {
+                        self.dl_dirty = true;
                         self.downloads.insert(0, d);
                         self.downloads.truncate(100);
                     }
@@ -4829,6 +4887,7 @@ impl App {
                 let size = held.as_ref().map_or(0, |d| d.total as u64);
                 if let Some(mut d) = held {
                     d.note = "starting".into();
+                    self.dl_dirty = true;
                     self.downloads.insert(0, d);
                     self.downloads.truncate(100);
                     self.push();
@@ -4900,7 +4959,9 @@ impl App {
                 }
             }
             Ev::AriaRefused(row) => {
-                engine::settle_download(&self.ctx, row, false);
+                if !engine::settle_download(&self.ctx, row, false) {
+                    self.fail_download(row, "the connection was lost");
+                }
                 journal::feature("aria2_passed", self.downloads.iter().find(|d| d.id == row).is_some_and(|d| d.private));
                 self.push();
             }
@@ -4918,7 +4979,8 @@ impl App {
                     }
                     engine::settle_download(&self.ctx, row, true);
                     self.aria.settled(&gid);
-                    if !self.downloads.iter().any(|d| d.id == row) {
+                    self.unpark();
+                    if !self.downloads.iter().any(|d| d.id == row && d.state != "failed") {
                         self.aria_drop(gid);
                         return;
                     }
@@ -4962,6 +5024,10 @@ impl App {
                         );
                         self.push();
                     }
+                }
+                if !private {
+                    let aria = self.aria.clone();
+                    std::thread::spawn(move || aria.save_now());
                 }
                 self.aria_meta.insert(gid.clone(), (url, headers, name));
                 if self.test_pending {
@@ -5146,7 +5212,7 @@ impl App {
                         }
                     }
                     let private = self.downloads.iter().find(|x| x.id == id).is_some_and(|x| x.private);
-                    if j.status == "complete" && j.files == 1 && was.is_some_and(|w| w == "progress") {
+                    if j.status == "complete" && j.files == 1 && was != Some("done") {
                         aria::mark_from_web(&j.path);
                     }
                     journal::download(id, kind, state, j.done as i64, private);
@@ -5970,7 +6036,8 @@ impl App {
                 self.tabs[i].url.clear();
                 self.tabs[i].title.clear();
                 self.tabs[i].typed = None;
-                self.tabs[i].view = None;
+                let (tab, view) = (self.tabs[i].id, self.tabs[i].view.take());
+                self.let_go(tab, view);
                 self.tabs[i].visible = false;
                 self.tabs[i].suspended = false;
                 self.tabs[i].trimmed = false;
@@ -6131,7 +6198,7 @@ impl App {
                     if let Some(w) = self.watches.remove(&t.id) {
                         monitor::unwatch(None, w, true);
                     }
-                    drop(t);
+                    self.let_go(t.id, t.view);
                     if let Some(ws) = self.workspaces.get_mut(to) {
                         ws.saved.push(saved);
                     }
@@ -6206,6 +6273,10 @@ impl App {
                             self.add_magnet(&url, private, None);
                         } else if url.starts_with("http") {
                             let private = self.active_tab().is_some_and(|t| t.private);
+                            if private {
+                                self.fetch_in_tab(url, true);
+                                return;
+                            }
                             let (aria, proxy) = (self.aria.clone(), self.ctx.proxy.clone());
                             let u = url.clone();
                             let headers: Vec<String> = Vec::new();
@@ -6851,7 +6922,8 @@ impl App {
             return;
         }
         if wants {
-            self.tabs[i].view = None;
+            let (tab, view) = (self.tabs[i].id, self.tabs[i].view.take());
+            self.let_go(tab, view);
             self.tabs[i].visible = false;
             self.tabs[i].trimmed = false;
             self.tabs[i].suspended = false;
@@ -7023,7 +7095,7 @@ impl App {
         }
     }
 
-    /// The address was a file, so the tab still shows the page it had.
+    /// The address was no page, so the tab still shows the one it had.
     fn stay_on_page(&mut self, id: u64) {
         let Some(i) = self.idx(id) else { return };
         let t = &mut self.tabs[i];
@@ -7129,8 +7201,9 @@ impl App {
             self.progress.save(true);
             self.clear_on_exit();
             self.save_session();
+            self.save_downloads();
             self.upnp.release();
-            self.aria.shutdown();
+            self.close_aria();
             journal::stop(true, self.born.elapsed());
             privacy_stats::flush();
             std::process::exit(0);

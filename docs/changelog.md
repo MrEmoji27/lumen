@@ -24,6 +24,10 @@ Downloads you can trust. Your passwords come with you, Lumen speaks four languag
   never warned about a program it does not know. Now they do, like in any browser.
 - **A slow line no longer ends a download.** aria2 was told to give up under 10 KB/s for each connection. On weak Wi-Fi,
   with many connections, that is every one of them, and the download died after 11 seconds. Now it goes on.
+- **A private download stays private.** aria2 keeps a list of what it is fetching, and private files were on it, with their
+  address and cookies, until they were done. Now a private tab downloads by itself, without aria2. Only a torrent
+  you open from a private tab still goes through aria2, and is off its list when Lumen closes.
+- **A button that answers nothing no longer brings up an error page.** Some sites do that for "log out" or "save".
 - **A failed download says why:** the disk is full, the connection was lost, the site refused it.
 
 - **Bring your passwords.** Settings > Passwords > Import passwords takes the .csv file your old browser

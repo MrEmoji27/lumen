@@ -353,6 +353,13 @@ impl Aria {
         }
     }
 
+    /// aria2 saves its list every 10 s; a crash before that would lose a new download.
+    pub fn save_now(&self) {
+        if let Some((port, secret)) = self.line_opt() {
+            let _ = call(port, &secret, self.id(), "aria2.saveSession", &[]);
+        }
+    }
+
     pub fn settled(&self, gid: &str) {
         lock(&self.trying).remove(gid);
     }

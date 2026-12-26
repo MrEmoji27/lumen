@@ -1446,8 +1446,10 @@ fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool) {
                 ctx.dl_tab.borrow_mut().insert(id, tab);
                 let dl = dl_state(&op, id, private);
                 let plain = ctx.bypass.borrow_mut().remove(&url);
+                // aria2 writes what it downloads to its session file: nothing of a private tab goes there.
                 if ctx.aria_on.get()
                     && !plain
+                    && !private
                     && url.starts_with("http")
                     && dl.total >= WORTH_SPLITTING
                     && let Ok(deferral) = args.GetDeferral()
@@ -1506,8 +1508,9 @@ pub fn held_is_ahead(ctx: &Ctx, id: u64) -> bool {
 
 /// Ends the wait of a held download: `taken` stops it, else the page's own download goes on
 /// with the answer it already has.
-pub fn settle_download(ctx: &Ctx, id: u64, taken: bool) {
-    let Some(h) = ctx.held.borrow_mut().remove(&id) else { return };
+/// False: there is no such download any more.
+pub fn settle_download(ctx: &Ctx, id: u64, taken: bool) -> bool {
+    let Some(h) = ctx.held.borrow_mut().remove(&id) else { return false };
     if taken {
         let _ = unsafe { h.args.SetCancel(true) };
         ctx.dl_tab.borrow_mut().remove(&id);
@@ -1515,6 +1518,7 @@ pub fn settle_download(ctx: &Ctx, id: u64, taken: bool) {
         follow_download(ctx, id, h.op, h.private);
     }
     let _ = unsafe { h.deferral.Complete() };
+    true
 }
 
 pub fn dl_control(ctx: &Ctx, id: u64, action: &str) {
