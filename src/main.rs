@@ -2175,7 +2175,8 @@ impl App {
     }
 
     fn layout(&mut self) {
-        let moving = self.step_side(Instant::now());
+        let sliding = self.side_anim.is_some();
+        let moving = self.step_side(Instant::now()) || sliding;
         let (w, h) = logical_size(&self.ctx);
         let fs = self.fullscreen_view();
         self.chrome.set_visible(!fs);
