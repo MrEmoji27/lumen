@@ -1647,6 +1647,12 @@ impl Chrome {
         }
     }
 
+    pub fn paint_now(&self) {
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::UpdateWindow(self.hwnd);
+        }
+    }
+
     pub fn flash(&self, msg: String) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         i.page.flash = Some((msg, Instant::now()));

@@ -852,6 +852,10 @@ pub fn startup_line(what: &str, ms: f64) {
     }
 }
 
+fn startup_mark(what: &str) {
+    startup_line(what, since_born());
+}
+
 pub fn since_born() -> f64 {
     BORN.get().map_or(0.0, |b| b.elapsed().as_secs_f64() * 1000.0)
 }
@@ -911,6 +915,7 @@ fn main() {
         eprintln!("lumen: the DNS setting could not be written; it is tried again at the next start");
     }
     let unclean = journal::start(&settings, restored_tabs(&session));
+    startup_mark("settings_at");
 
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     event_loop.set_device_event_filter(DeviceEventFilter::Always);
@@ -934,6 +939,7 @@ fn main() {
         .build(&event_loop)
         .expect("window");
     fill_maximized(HWND(window.hwnd() as _));
+    startup_mark("window_at");
 
     let dark = resolve_dark(&settings, window.theme());
     let popup_token = popup::token();
@@ -1007,7 +1013,9 @@ fn main() {
         ctx.on_built.replace(Some(Box::new(move |wv: &WebView, who| b.attach(wv, who))));
     }
 
+    startup_mark("blocker_at");
     let chrome = chrome::Chrome::new(HWND(ctx.window.hwnd() as _), ctx.proxy.clone());
+    startup_mark("chrome_at");
     let divider = split::Divider::new(HWND(ctx.window.hwnd() as _), ctx.proxy.clone());
 
 let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
@@ -1151,6 +1159,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         secret_open: false,
     };
     app.unclean_last = unclean;
+    startup_mark("app_at");
     app.app_locked = app.settings.lock_app && !headless();
     {
         let proxy = app.ctx.proxy.clone();
@@ -1198,14 +1207,22 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     app.apply_limits(None);
     app.refresh_dark();
     app.load_downloads();
+    startup_mark("ready_at");
     app.restore(session);
+    startup_mark("restored_at");
+    app.shown = true;
+    show_window(&app.ctx.window);
+    startup_mark("shown_at");
+    app.layout();
+    // Making the first page waits for the whole browser to start (0.4 to 2 s), so the window is
+    // on screen and drawn before that, not after.
+    app.flush();
+    app.chrome.paint_now();
+    app.activate(app.active);
     for o in &cli.opens {
         app.open_launched(o);
     }
     app.flush();
-    app.shown = true;
-    show_window(&app.ctx.window);
-    app.layout();
     if !headless() {
         app.focus_page();
     }
@@ -1276,6 +1293,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
 
     watch_end_session(HWND(app.ctx.window.hwnd() as _));
     watch_hangs();
+    startup_mark("loop_at");
     let test_env = |k: &str| if cfg!(debug_assertions) { std::env::var(k).ok() } else { None };
     let mut test_freeze = test_env("LUMEN_TEST_FREEZE").and_then(|v| v.parse::<u64>().ok());
     let mut test_crash = test_env("LUMEN_TEST_CRASH").is_some();
@@ -2591,8 +2609,8 @@ impl App {
             ws.saved.clear();
             ws.active = self.tabs.iter().position(|t| Some(t.id) == active).unwrap_or(0);
         }
-        let id = active.filter(|id| self.idx(*id).is_some()).unwrap_or(self.tabs[0].id);
-        self.activate(id);
+        self.active = active.filter(|id| self.idx(*id).is_some()).unwrap_or(self.tabs[0].id);
+        self.push();
     }
 
     fn tab_profile(&self, t: &Tab) -> engine::Profile {
