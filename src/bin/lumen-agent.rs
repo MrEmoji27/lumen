@@ -41,7 +41,12 @@ impl Door {
         let port = settings["agent_port"].as_u64().unwrap_or(47615);
         let token = std::fs::read_to_string(dir.join("agent_token")).map(|s| s.trim().to_string()).unwrap_or_default();
         let agent = ureq::Agent::new_with_config(
-            ureq::config::Config::builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(16 * 60))).build(),
+            // Windows takes 2 s to say that a port of its own is closed; an open one answers at once.
+            ureq::config::Config::builder()
+                .http_status_as_error(false)
+                .timeout_connect(Some(Duration::from_millis(300)))
+                .timeout_global(Some(Duration::from_secs(16 * 60)))
+                .build(),
         );
         Ok(Door { url: format!("http://127.0.0.1:{port}/mcp"), token, agent })
     }
@@ -53,7 +58,7 @@ impl Door {
         }
         let mut res = req.send(msg.to_string()).map_err(|e| match &e {
             ureq::Error::Io(io) if io.kind() == std::io::ErrorKind::ConnectionRefused => Lost::Unsent(e.to_string()),
-            ureq::Error::ConnectionFailed => Lost::Unsent(e.to_string()),
+            ureq::Error::ConnectionFailed | ureq::Error::Timeout(ureq::Timeout::Connect) => Lost::Unsent(e.to_string()),
             _ => Lost::Midway(e.to_string()),
         })?;
         let status = res.status().as_u16();
@@ -97,7 +102,7 @@ fn reach() -> Result<Door, String> {
     start_detached(&exe)?;
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(25) {
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(50));
         let door = Door::find()?;
         match door.post(&ping, "") {
             Ok((200, ..)) => return Ok(door),
