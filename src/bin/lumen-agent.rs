@@ -395,7 +395,7 @@ fn parse_args(a: &[String]) -> Result<Value, String> {
         let val = match v {
             "true" => json!(true),
             "false" => json!(false),
-            _ if (k == "tab" || k.ends_with("_ms") || k == "pixels" || k == "width" || k == "height" || k == "x" || k == "y" || k.starts_with("max")) && v.parse::<f64>().is_ok() => {
+            _ if (matches!(k, "tab" | "pixels" | "width" | "height" | "x" | "y" | "index" | "limit") || k.ends_with("_ms") || k.starts_with("max")) && v.parse::<f64>().is_ok() => {
                 serde_json::from_str(v).unwrap_or(json!(v))
             }
             _ if v.starts_with('[') || v.starts_with('{') => serde_json::from_str(v).unwrap_or(json!(v)),
@@ -837,6 +837,7 @@ mod tests {
         let v = parse_args(&a).unwrap();
         assert_eq!(v, json!({"tab": 3, "ref": "e5", "text": "hello world", "submit": true, "paths": ["C:/a.txt"], "timeout_ms": 500}));
         assert_eq!(parse_args(&["text=42".into()]).unwrap(), json!({"text": "42"}));
+        assert_eq!(parse_args(&["index=2".into(), "limit=5".into()]).unwrap(), json!({"index": 2, "limit": 5}));
         assert_eq!(parse_args(&["{\"tab\": 1}".into()]).unwrap(), json!({"tab": 1}));
         assert!(parse_args(&["oops".into()]).is_err());
     }
