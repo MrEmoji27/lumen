@@ -3335,6 +3335,7 @@ impl App {
         let rect = logical_rect(x + w * 0.1, y + h * 0.1, w * 0.8, h * 0.8);
         let Ok(v) = engine::build_tab(&self.ctx, id, Some(url), rect, engine::Profile::Main, false, false) else { return };
         glance::hook_keys(&v, self.ctx.proxy.clone());
+        let _ = v.set_visible(true);
         if !headless() {
             let _ = v.focus();
         }
