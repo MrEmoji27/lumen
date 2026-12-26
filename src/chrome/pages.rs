@@ -3017,6 +3017,9 @@ pub fn press(i: &mut Inner, p: PageHit, x: f32, y: f32) {
         && let Some((_, track, scale)) = i.page.sliders.iter().find(|(k, _, _)| *k == key).map(|t| (t.0, t.1, t.2))
     {
         i.page.slide = Some(Slide { key, track, scale });
+        unsafe {
+            windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(i.hwnd);
+        }
         drag_to(i, x);
     }
 }
@@ -3060,7 +3063,13 @@ pub fn drag_end(i: &mut Inner, y: f32) -> bool {
         i.invalidate();
         return true;
     }
-    i.page.slide.take().is_some()
+    if i.page.slide.take().is_none() {
+        return false;
+    }
+    unsafe {
+        let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+    }
+    true
 }
 
 pub fn click(i: &mut Inner, p: PageHit) {
