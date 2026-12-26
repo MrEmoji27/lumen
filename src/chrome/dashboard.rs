@@ -162,7 +162,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
             }
             let name = if name.trim().is_empty() { "agent".to_string() } else { name.trim().to_string() };
             i.gfx.circle(r.x + 22.0, r.y + ROW / 2.0, 4.0, super::agent_color(owner));
-            let note = s.agent_notes.iter().find(|(id, _)| id == owner).map(|(_, m)| m.clone()).unwrap_or_else(|| format!("{tabs} tab{}", if *tabs == 1 { "" } else { "s" }));
+            let note = s.agent_notes.iter().find(|(id, _)| id == owner).map(|(_, m)| m.clone()).unwrap_or_else(|| crate::lang::t(&format!("{tabs} tab{}", if *tabs == 1 { "" } else { "s" })).into_owned());
             let f = i.look.small_strong.align(Align::Center);
             let stop_w = i.gfx.measure("Stop", f) + 34.0;
             let msg_w = i.gfx.measure("Message", f) + 34.0;

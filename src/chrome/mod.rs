@@ -757,7 +757,7 @@ impl SwitchRow {
     fn label(&self) -> String {
         match (self.title.is_empty(), host(&self.url)) {
             (false, _) => self.title.clone(),
-            (true, h) if h.is_empty() => "Start".into(),
+            (true, h) if h.is_empty() => lang::t("Start").into_owned(),
             (true, h) => h,
         }
     }

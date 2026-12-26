@@ -3036,7 +3036,7 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
             _ if tab.id == s.active => "Active",
             _ => "",
         };
-        let name = if tab.veiled { "Locked tab".into() } else if tab.title.is_empty() { if tab.status == "new" { "Start".into() } else { super::host(&tab.url) } } else { tab.title.clone() };
+        let name = if tab.veiled { crate::lang::t("Locked tab").into_owned() } else if tab.title.is_empty() { if tab.status == "new" { crate::lang::t("Start").into_owned() } else { super::host(&tab.url) } } else { tab.title.clone() };
         rows.push(UsageRow {
             id: tab.id,
             name,
