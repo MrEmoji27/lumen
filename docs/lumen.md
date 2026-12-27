@@ -266,9 +266,10 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   the tab). On YouTube and YouTube Music it saves the song that is playing, not the playlist in
   the address. A magnet you click starts at once; one a page starts on its own waits for you to
   press Resume.
-- The download folder is yours to choose. Or Lumen asks for each file: a folder and a name.
-- A PiP button on a tab that has sound, and a switch that takes a playing video along by itself when you leave
-  its tab, and puts it back when you return. A now-playing card in the footer with pause and
+- The download folder is yours to choose, or Lumen asks for each file (Settings > Performance). It never
+  writes over a file that is there.
+- A PiP button on a tab that has sound, and a switch (Settings > Performance) that takes a playing video along
+  when you leave its tab and puts it back when you return. A now-playing card in the footer with pause and
   next, and the keyboard's media keys acting on the tab that is playing.
 - Hidden tabs sleep: trimmed, then frozen, then unloaded, never one with sound or in a call
   (a microphone, camera or call link that is live, talking or not). When Windows runs short of
@@ -322,7 +323,8 @@ config holds a path, never a secret.
 - Every agent gets its own tabs and its own profile, with its own cookies and storage. One agent
   cannot see another's tabs, and none can see yours unless you lend one. In a tab you lent, you
   see the agent's cursor glide to each click with its name, and a pill with **Stop**.
-- When a login, a captcha or a payment needs a person, the agent hands the tab over and waits.
+- When a login, a captcha or a payment needs a person, the agent hands the tab over and waits. After a login
+  it goes on by itself. Everything else waits for your Done.
 - `lumen.exe --headless` runs Lumen off-screen: no focus, no taskbar button, no sound.
 - Drive: type a task, press Run, and Lumen starts an agent CLI on it. The page shows the steps in
   plain words ("going to amazon.com", "typing ...") with how long each took, and what the agent
