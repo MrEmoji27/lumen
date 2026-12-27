@@ -44,7 +44,9 @@ const onForm=e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
 const ears=w=>{for(const [k,f] of [['click',onClick],['auxclick',onClick],['keydown',onKey],['submit',onSubmit],['formdata',onForm]])w.addEventListener(k,f,true);
  for(const k of ['load','pointerover'])w.document.addEventListener(k,into,true)};
 const mute=f=>{try{return !!f&&f.tagName==='IFRAME'&&f.hasAttribute('sandbox')&&!f.sandbox.contains('allow-scripts')}catch(_){return false}};
-const into=e=>{if(mute(e.target))try{ears(e.target.contentWindow)}catch(_){}};
+const told={};
+const into=e=>{if(!mute(e.target))return;const w=e.target.contentWindow;if(!w)return;let k='open_frame';try{ears(w)}catch(_){k='sealed_frame'}
+ if(!told[k]){told[k]=1;say(k,0,'')}};
 ears(window);
 if(window!==window.top&&!mute(window.frameElement))say('here',0,'');
 for(const k of ['open','write','writeln']){const F=Document.prototype[k];if(typeof F==='function')Document.prototype[k]=function(){const r=F.apply(this,arguments);if(this===document)ears(window);return r}}
@@ -205,6 +207,9 @@ pub struct Page {
     pub trial: Option<(u64, String)>,
     /// The click asked for a tab that stays behind: the middle button or Ctrl, without Shift.
     pub behind: bool,
+    /// It has a frame that may run no script: one its own scripts can reach into, one they cannot.
+    pub open_frame: bool,
+    pub sealed_frame: bool,
     /// The same, for each frame in the page.
     pub frames: HashMap<u32, Page>,
 }
@@ -219,8 +224,10 @@ impl Page {
         if let Some(p) = self.frames.get(&frame) {
             return p.clone();
         }
-        let last = self.frames.values().chain([self]).filter(|p| p.at.is_some()).max_by_key(|p| p.at);
-        match last.filter(|p| p.at.is_some_and(|t| t.elapsed() <= NAV_ASK)) {
+        let all = || self.frames.values().chain([self]);
+        let sealed = all().any(|p| p.sealed_frame) && !all().any(|p| p.open_frame);
+        let last = all().filter(|p| p.at.is_some()).max_by_key(|p| p.at);
+        match last.filter(|p| !sealed && p.at.is_some_and(|t| t.elapsed() <= NAV_ASK)) {
             Some(p) => p.clone(),
             None => Page { link: true, alone: true, url: to.to_string(), at: Some(Instant::now()), ..Page::default() },
         }
@@ -239,6 +246,8 @@ impl Page {
                 (self.url, self.at) = (url, Some(now));
             }
             "key" => self.keyed = Some(now),
+            "open_frame" => self.open_frame = true,
+            "sealed_frame" => self.sealed_frame = true,
             "form" => self.form = Some((now, yes("alone"))),
             "open" => (self.opened, self.opened_alone) = (Some((url, now)), yes("alone")),
             _ => {}
@@ -468,6 +477,12 @@ mod tests {
         }
         tab.at = Some(Instant::now() - Duration::from_secs(6));
         assert!(link_click(&tab.click_in(9, to), "news.example.net"), "an old click has nothing to do with it");
+        tab.hear(0, &click(0, ""));
+        assert!(!link_click(&tab.click_in(9, to), "news.example.net"));
+        tab.hear(3, &serde_json::json!({"lumen": "sealed_frame"}));
+        assert!(link_click(&tab.click_in(9, to), "news.example.net"), "no script can reach into it");
+        tab.hear(0, &serde_json::json!({"lumen": "open_frame"}));
+        assert!(!link_click(&tab.click_in(9, to), "news.example.net"), "there is one a script can reach into");
     }
 
     #[test]
