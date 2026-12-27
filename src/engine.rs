@@ -12,7 +12,7 @@ use std::{
 use tao::{event_loop::EventLoopProxy, window::Window};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, BytesReceivedChangedEventHandler,
-    ClearBrowsingDataCompletedHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
+    ClearBrowsingDataCompletedHandler, ContentLoadingEventHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     FocusChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
     StateChangedEventHandler, ZoomFactorChangedEventHandler, CallDevToolsProtocolMethodCompletedHandler,
     FaviconChangedEventHandler, GetCookiesCompletedHandler, GetFaviconCompletedHandler, HistoryChangedEventHandler, IsDefaultDownloadDialogOpenChangedEventHandler,
@@ -458,6 +458,7 @@ fn build_tab_in(
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
         .with_initialization_script(if init_on("WEBRTC") { WEBRTC_JS } else { "" })
         .with_initialization_script(if init_on("CALL") { CALL_JS } else { "" })
+        .with_initialization_script(if init_on("PAINT") { PAINT_JS } else { "" })
         .with_initialization_script(if !agent_tab && !private && init_on("SPOT") { crate::progress::JS } else { "" })
         .with_initialization_script(if init_on("POPUP") { ctx.popup_js.as_str() } else { "" })
         .with_theme(theme(dark))
@@ -560,6 +561,7 @@ fn build_tab_in(
     hook_external(&wv, id, ctx.proxy.clone(), agent_page);
     hook_popup_sensor(&wv, ctx.popup_info.clone(), id);
     hook_popup_page(&wv, id, ctx);
+    hook_ground(&wv, ctx);
     hook_rtc(&wv, who);
     hook_call(&wv, id, ctx.proxy.clone());
     set_passwords(&wv, ctx.passwords.get() && !agent_page && !private);
@@ -1374,6 +1376,13 @@ const GPC_JS: &str = "try{Object.defineProperty(Navigator.prototype,'globalPriva
 
 const WEBRTC_JS: &str = "try{const O=window.RTCPeerConnection;if(O){window.RTCPeerConnection=function(c,i){const pc=new O(c,i);let n=false;pc.addEventListener('icecandidate',e=>{if(!n&&e.candidate){n=true;try{window.chrome.webview.postMessage({lumen:'rtc'})}catch(_){}}});return pc};window.RTCPeerConnection.prototype=O.prototype}}catch(e){}";
 
+const PAINTED: &str = r#"{"lumen":"painted"}"#;
+
+const PAINT_JS: &str = r#"try{(()=>{if(window!==window.top)return;const W=window.chrome&&window.chrome.webview;if(!W)return;
+const P=W.postMessage.bind(W);
+new PerformanceObserver((l,o)=>{if(!l.getEntriesByName('first-contentful-paint').length)return;o.disconnect();P({lumen:'painted'})}).observe({type:'paint',buffered:true});
+})()}catch(e){}"#;
+
 const CALL_JS: &str = r#"try{(()=>{if(window!==window.top)return;const W=window.chrome&&window.chrome.webview;if(!W)return;
 const live=new Set(),pcs=new Set();let last=false,tick=0;
 const up=s=>s==='connected'||s==='connecting'||s==='checking'||s==='completed'||s==='new';
@@ -2025,6 +2034,37 @@ fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
                         p.opened = Some((msg["url"].as_str().unwrap_or("").to_string(), Instant::now()));
                     }
                     _ => {}
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+    }
+}
+
+/// Under a page that sets no colours is white, as its author expects. While a page loads it is the theme's, or the window flashes.
+fn hook_ground(wv: &WebView, ctx: &Rc<Ctx>) {
+    let core = wv.webview();
+    let Ok(view) = wv.controller().cast::<ICoreWebView2Controller2>() else { return };
+    let mut token = 0i64;
+    let paint = move |(r, g, b, a): (u8, u8, u8, u8)| unsafe {
+        let _ = view.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: a, R: r, G: g, B: b });
+    };
+    let (white, paint) = (paint.clone(), paint);
+    let c = ctx.clone();
+    unsafe {
+        let _ = core.add_ContentLoading(
+            &ContentLoadingEventHandler::create(Box::new(move |_, _| {
+                paint(page_bg(c.dark.get()));
+                Ok(())
+            })),
+            &mut token,
+        );
+        let _ = core.add_WebMessageReceived(
+            &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                let mut j = PWSTR::null();
+                if args.is_some_and(|a| a.WebMessageAsJson(&mut j).is_ok()) && take(j) == PAINTED {
+                    white((255, 255, 255, 255));
                 }
                 Ok(())
             })),
