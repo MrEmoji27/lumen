@@ -1,5 +1,6 @@
 //! Pop-up protection: what a page may open, and which sites the person trusts.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 pub fn token() -> String {
@@ -21,10 +22,10 @@ const P=W.postMessage.bind(W);
 const say=(k,link,url,alone)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0})}catch(_){}};
 const attr=Element.prototype.getAttribute;
 const opens=t=>!!t&&t!=='_self'&&t!=='_top'&&t!=='_parent';
-const goal=el=>{const t=attr.call(el,'target');if(t!==null)return t;const b=document.querySelector('base[target]');return b?b.getAttribute('target'):''};
-const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;
+const goal=el=>{const t=attr.call(el,'target');if(t!==null)return t;const b=el.ownerDocument.querySelector('base[target]');return b?b.getAttribute('target'):''};
+const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;const tab=e.ctrlKey||e.metaKey||e.button===1;
  while(el&&el.nodeType===1){const tag=el.tagName;
-  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';const to=goal(el),tab=e.ctrlKey||e.metaKey||e.button===1;
+  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';const to=goal(el);
    if(opens(to)||(tab&&/^https?:/i.test(url)))link=1;
    const rel=el.getAttribute('rel')||'';
    if(tab||/(^|\s)no(opener|referrer)(\s|$)/i.test(rel)||(/^_blank$/i.test(to)&&!/(^|\s)opener(\s|$)/i.test(rel)))alone=1;
@@ -34,17 +35,22 @@ const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;
    else if(el.form&&opens(goal(el.form)))link=1;break}
   el=el.parentElement}
  say('click',link,url,alone)};
-window.addEventListener('click',onClick,true);
-window.addEventListener('auxclick',onClick,true);
 const onKey=e=>{if(!e.isTrusted)return;if(e.key==='Enter'||e.key===' '||e.key==='Spacebar')say('key',0,'')};
-window.addEventListener('keydown',onKey,true);
 let by=null;
-window.addEventListener('submit',e=>{by=e.submitter},true);
-window.addEventListener('formdata',e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
+const onSubmit=e=>{by=e.submitter};
+const onForm=e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
  const a=n=>(s&&attr.call(s,'form'+n))||attr.call(f,n)||'';
- say('form',0,'',/^_blank$/i.test((s&&attr.call(s,'formtarget'))||goal(f))&&!/^(post|dialog)$/i.test(a('method'))?1:0)},true);
+ say('form',0,'',/^_blank$/i.test((s&&attr.call(s,'formtarget'))||goal(f))&&!/^(post|dialog)$/i.test(a('method'))?1:0)};
+const ears=w=>{for(const [k,f] of [['click',onClick],['auxclick',onClick],['keydown',onKey],['submit',onSubmit],['formdata',onForm]])w.addEventListener(k,f,true);
+ for(const k of ['load','pointerover'])w.document.addEventListener(k,into,true)};
+const mute=f=>{try{return !!f&&f.tagName==='IFRAME'&&f.hasAttribute('sandbox')&&!f.sandbox.contains('allow-scripts')}catch(_){return false}};
+const into=e=>{if(mute(e.target))try{ears(e.target.contentWindow)}catch(_){}};
+ears(window);
+if(window!==window.top&&!mute(window.frameElement))say('here',0,'');
+for(const k of ['open','write','writeln']){const F=Document.prototype[k];if(typeof F==='function')Document.prototype[k]=function(){const r=F.apply(this,arguments);if(this===document)ears(window);return r}}
 const O=window.open;
-if(typeof O==='function')window.open=function(u){say('open',0,String(u||''));return O.apply(this,arguments)};
+if(typeof O==='function')window.open=function(u,n,f){let a=String(u||'');try{if(a)a=new URL(a,document.baseURI).href}catch(_){}
+ say('open',0,a,/\bno(opener|referrer)\b/i.test(String(f||''))?1:0);return O.apply(this,arguments)};
 })()}catch(e){}"#;
     SCRIPT.replace("__TOKEN__", token)
 }
@@ -193,8 +199,49 @@ pub struct Page {
     pub at: Option<Instant>,
     pub keyed: Option<Instant>,
     pub opened: Option<(String, Instant)>,
+    /// That one was asked for with no opener.
+    pub opened_alone: bool,
     /// This page is a window on trial: the tab and the site that opened it.
     pub trial: Option<(u64, String)>,
+    /// The same, for each frame in the page.
+    pub frames: HashMap<u32, Page>,
+}
+
+impl Page {
+    /// The click behind a window that frame wants to open. A frame that may run no script never says a word (`here` is the first one):
+    /// then the page round it heard the click, or nobody could, and no script can have made the window.
+    pub fn click_in(&self, frame: u32, to: &str) -> Page {
+        if frame == 0 {
+            return self.clone();
+        }
+        if let Some(p) = self.frames.get(&frame) {
+            return p.clone();
+        }
+        let last = self.frames.values().chain([self]).filter(|p| p.at.is_some()).max_by_key(|p| p.at);
+        match last.filter(|p| p.at.is_some_and(|t| t.elapsed() <= NAV_ASK)) {
+            Some(p) => p.clone(),
+            None => Page { link: true, alone: true, url: to.to_string(), at: Some(Instant::now()), ..Page::default() },
+        }
+    }
+
+    pub fn hear(&mut self, frame: u32, msg: &serde_json::Value) {
+        if frame != 0 {
+            return self.frames.entry(frame).or_default().hear(0, msg);
+        }
+        let yes = |k: &str| msg[k].as_u64() == Some(1);
+        let url = msg["url"].as_str().unwrap_or("").to_string();
+        let now = Instant::now();
+        match msg["lumen"].as_str().unwrap_or("") {
+            "click" => {
+                (self.link, self.alone) = (yes("link"), yes("alone"));
+                (self.url, self.at) = (url, Some(now));
+            }
+            "key" => self.keyed = Some(now),
+            "form" => self.form = Some((now, yes("alone"))),
+            "open" => (self.opened, self.opened_alone) = (Some((url, now)), yes("alone")),
+            _ => {}
+        }
+    }
 }
 
 pub fn clicked_magnet(page: &Page, url: &str) -> bool {
@@ -202,11 +249,11 @@ pub fn clicked_magnet(page: &Page, url: &str) -> bool {
 }
 
 /// A click that opens a plain GET in a window with no opener. Lumen may open that one itself, and nothing is lost.
-/// Not `window.open`, which wants its window back, and not a POST. A click on no link and no form is a link a script made.
+/// Not a plain `window.open`, which wants its window back, and not a POST. A click on no link and no form is a link a script made.
 pub fn alone_click(page: &Page) -> bool {
     let Some(at) = page.at.filter(|t| t.elapsed() <= CLICK_WINDOW) else { return false };
     if page.opened.as_ref().is_some_and(|(_, opened)| *opened >= at) {
-        return false;
+        return page.opened_alone;
     }
     if let Some((_, alone)) = page.form.filter(|(sent, _)| *sent >= at) {
         return alone;
@@ -215,21 +262,23 @@ pub fn alone_click(page: &Page) -> bool {
 }
 
 pub fn link_click(page: &Page, target: &str) -> bool {
-    if !page.link {
-        return false;
-    }
     let Some(at) = page.at else { return false };
     if at.elapsed() > CLICK_WINDOW {
         return false;
     }
+    let host = crate::privacy_stats::host(&page.url);
     if let Some((url, opened)) = &page.opened
         && *opened >= at
         && crate::privacy_stats::host(url) == target
     {
-        return false;
+        // Some pages open the clicked link by script: a video player's title does.
+        return !host.is_empty() && host == target && bare(url) == bare(&page.url);
     }
-    let host = crate::privacy_stats::host(&page.url);
-    host.is_empty() || host == target
+    page.link && (host.is_empty() || host == target)
+}
+
+fn bare(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or("")
 }
 
 const REDIRECT_GRACE: Duration = Duration::from_secs(1);
@@ -272,16 +321,18 @@ pub fn web_page(url: &str) -> bool {
 const NAV_ASK: Duration = Duration::from_secs(5);
 
 pub fn asked_nav(page: &Page, to: &str) -> bool {
+    // A click beside a link counts for the page, not for a frame: an advert in one may not take the page away.
+    if page.frames.values().any(|f| linked(f, to)) {
+        return true;
+    }
     if page.keyed.is_some_and(|t| t.elapsed() <= NAV_ASK) {
         return true;
     }
-    if !page.at.is_some_and(|t| t.elapsed() <= NAV_ASK) {
-        return false;
-    }
-    if page.url.is_empty() {
-        return true;
-    }
-    same_site(&crate::privacy_stats::host(&page.url), &crate::privacy_stats::host(to))
+    linked(page, to) || (page.url.is_empty() && page.at.is_some_and(|t| t.elapsed() <= NAV_ASK))
+}
+
+fn linked(page: &Page, to: &str) -> bool {
+    page.at.is_some_and(|t| t.elapsed() <= NAV_ASK) && same_site(&crate::privacy_stats::host(&page.url), &crate::privacy_stats::host(to))
 }
 
 pub fn host_of(text: &str) -> String {
@@ -369,6 +420,7 @@ mod tests {
         assert!(alone_click(&link));
         assert!(!alone_click(&Page { alone: false, ..link.clone() }), "a named window keeps its opener");
         assert!(!alone_click(&Page { opened: Some((String::new(), later)), ..link.clone() }), "window.open wants its window");
+        assert!(alone_click(&Page { opened: Some((String::new(), later)), opened_alone: true, ..link.clone() }), "unless it said noopener");
         assert!(alone_click(&Page { opened: Some((String::new(), now - Duration::from_secs(3))), ..link.clone() }));
         assert!(!alone_click(&Page { at: Some(now - Duration::from_secs(60)), ..link.clone() }));
         assert!(!alone_click(&Page::default()));
@@ -377,6 +429,53 @@ mod tests {
         assert!(!alone_click(&Page { form: Some((later, false)), ..button.clone() }), "a POST keeps its body");
         assert!(alone_click(&Page { form: Some((later, true)), link: true, ..button.clone() }));
         assert!(!alone_click(&Page { link: true, ..button }), "a form nobody told us about");
+    }
+
+    fn click(link: u8, url: &str) -> serde_json::Value {
+        serde_json::json!({"lumen": "click", "link": link, "url": url, "alone": link})
+    }
+
+    #[test]
+    fn a_frame_is_judged_by_its_own_click() {
+        let mut tab = Page::default();
+        tab.hear(0, &click(1, "https://ads.example.net/"));
+        tab.hear(7, &serde_json::json!({"lumen": "here"}));
+        assert!(!link_click(&tab.click_in(7, "https://ads.example.net/"), "ads.example.net"), "the click was in the page, not in the frame");
+        tab.hear(7, &click(1, "https://news.example.net/a"));
+        assert!(link_click(&tab.click_in(7, "https://news.example.net/a"), "news.example.net"));
+        assert!(!link_click(&tab.click_in(7, "https://ads.example.net/"), "ads.example.net"));
+        assert!(!link_click(&tab.click_in(0, "https://news.example.net/a"), "news.example.net"));
+    }
+
+    #[test]
+    fn a_frame_without_scripts_is_heard_by_the_page_round_it_or_by_nobody() {
+        let to = "https://news.example.net/a";
+        let mut tab = Page::default();
+        assert!(link_click(&tab.click_in(9, to), "news.example.net"), "nobody could hear it, and no script could do it");
+        assert!(alone_click(&tab.click_in(9, to)));
+        tab.hear(0, &click(0, ""));
+        assert!(!link_click(&tab.click_in(9, to), "news.example.net"), "a click in the page that a script passed on");
+        tab.hear(3, &click(1, to));
+        assert!(link_click(&tab.click_in(9, to), "news.example.net"), "the newest click counts");
+        for p in tab.frames.values_mut() {
+            p.at = Some(Instant::now() - Duration::from_secs(7));
+        }
+        tab.at = Some(Instant::now() - Duration::from_secs(6));
+        assert!(link_click(&tab.click_in(9, to), "news.example.net"), "an old click has nothing to do with it");
+    }
+
+    #[test]
+    fn a_link_in_a_frame_may_move_the_page_and_a_bare_click_may_not() {
+        let mut tab = Page::default();
+        tab.hear(4, &click(0, ""));
+        assert!(!asked_nav(&tab, "https://ads.example.org/"));
+        tab.hear(4, &serde_json::json!({"lumen": "key"}));
+        assert!(!asked_nav(&tab, "https://ads.example.org/"));
+        tab.hear(4, &click(0, "https://news.example.net/a"));
+        assert!(asked_nav(&tab, "https://news.example.net/a"));
+        assert!(!asked_nav(&tab, "https://ads.example.org/"));
+        tab.hear(0, &click(0, ""));
+        assert!(asked_nav(&tab, "https://ads.example.org/"), "a button in the page itself");
     }
 
     #[test]
@@ -493,6 +592,11 @@ mod tests {
             ..Page::default()
         };
         assert!(!link_click(&page, "other.example.org"));
+        let asked = Page { link: false, opened: Some(("https://other.example.org/x?from=player".into(), now + Duration::from_millis(1))), ..page };
+        assert!(link_click(&asked, "other.example.org"), "the very link that was clicked");
+        assert!(!link_click(&asked, "ads.example.net"));
+        assert!(!link_click(&Page { url: String::new(), ..asked.clone() }, "other.example.org"), "no link was clicked");
+        assert!(!link_click(&Page { url: String::new(), opened: Some((String::new(), now + Duration::from_millis(1))), ..asked }, ""), "an empty window is no link");
     }
 
     #[test]
