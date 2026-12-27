@@ -241,6 +241,7 @@ struct Tab {
     translated: Option<String>,
     translating: bool,
     popup: bool,
+    opener: Option<u64>,
     workspace: usize,
     private: bool,
     burn_at: Option<Instant>,
@@ -506,6 +507,7 @@ impl Tab {
             translated: None,
             translating: false,
             popup: false,
+            opener: None,
             workspace: 0,
             private: false,
             burn_at: None,
@@ -1707,6 +1709,14 @@ fn resolve_dark(s: &Settings, os: WinTheme) -> bool {
     }
 }
 
+fn put_on_stage(stage: &mut Option<stage::Stage>, id: u64, v: &WebView, size: (f64, f64)) {
+    let stage = stage.get_or_insert_with(stage::Stage::new);
+    let (x, y, w, h) = stage.slot(id, size);
+    let _ = v.reparent(stage.hwnd());
+    let _ = v.set_bounds(logical_rect(x, y, w, h));
+    let _ = v.set_visible(true);
+}
+
 fn logical_rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
     Rect {
         position: LogicalPosition::new(x, y).into(),
@@ -2774,12 +2784,7 @@ impl App {
                 let _ = v.load_url(&t.url);
                 let watched = t.id == self.active || self.split == Some(t.id);
                 if !watched {
-                    let stage = self.stage.get_or_insert_with(stage::Stage::new);
-                    let (sx, sy, sw, sh) = stage.slot(t.id, (w, h));
-                    let hwnd = stage.hwnd();
-                    let _ = v.reparent(hwnd);
-                    let _ = v.set_bounds(logical_rect(sx, sy, sw, sh));
-                    let _ = v.set_visible(true);
+                    put_on_stage(&mut self.stage, t.id, &v, (w, h));
                 }
             } else {
                 engine::set_profile_download_dir(&v, &store::download_dir());
@@ -2885,14 +2890,9 @@ impl App {
             let pid = self.tabs[pidx].id;
             let was_agent = self.tabs[pidx].agent;
             if was_agent {
+                let page = self.stage();
                 if let Some(v) = self.tabs[pidx].view.as_ref() {
-                    let page = self.stage();
-                    let stage = self.stage.get_or_insert_with(stage::Stage::new);
-                    let (sx, sy, sw, sh) = stage.slot(pid, (page.2, page.3));
-                    let hwnd = stage.hwnd();
-                    let _ = v.reparent(hwnd);
-                    let _ = v.set_bounds(logical_rect(sx, sy, sw, sh));
-                    let _ = v.set_visible(true);
+                    put_on_stage(&mut self.stage, pid, v, (page.2, page.3));
                 }
             }
             let p = &mut self.tabs[pidx];
@@ -3099,6 +3099,7 @@ impl App {
         self.spb.remove(&id);
         self.ctx.docs.borrow_mut().remove(&id);
         self.ctx.api_nav.borrow_mut().remove(&id);
+        self.ctx.clicks.borrow_mut().remove(&id);
         let keep = if id == self.active { self.split.take() } else { None };
         if self.split == Some(id) {
             self.split = None;
@@ -4612,7 +4613,7 @@ impl App {
                 if popup::web_page(&url)
                     && let Some(parent) = self.on_trial.remove(&id)
                 {
-                    self.show_popup(id, parent);
+                    self.show_popup(id, parent, false);
                 }
                 self.cut_off.remove(&id);
                 if self.block_notes.remove(&id).is_some() {
@@ -5541,7 +5542,7 @@ impl App {
                 privacy_stats::popup(&site, privacy_stats::Who { tab: parent, private: t.private, agent: t.agent });
                 self.on_event(Ev::PopupBlocked(parent, String::new(), site));
             }
-            Ev::Popup(id, parent) if self.ctx.clicks.borrow().get(&id).is_some_and(|p| p.trial.is_some()) => {
+            Ev::Popup(id, parent, _) if self.ctx.clicks.borrow().get(&id).is_some_and(|p| p.trial.is_some()) => {
                 self.on_trial.insert(id, parent);
                 let proxy = self.ctx.proxy.clone();
                 std::thread::spawn(move || {
@@ -5549,7 +5550,7 @@ impl App {
                     let _ = proxy.send_event(Ev::PopupWaited(id));
                 });
             }
-            Ev::Popup(id, parent) => self.show_popup(id, parent),
+            Ev::Popup(id, parent, behind) => self.show_popup(id, parent, behind),
         }
     }
 
@@ -5558,7 +5559,7 @@ impl App {
         self.ctx.clicks.borrow_mut().remove(&id);
     }
 
-    fn show_popup(&mut self, id: u64, parent: u64) {
+    fn show_popup(&mut self, id: u64, parent: u64, behind: bool) {
         if self.idx(parent).is_none() {
             self.drop_popup(id);
             return;
@@ -5589,15 +5590,37 @@ impl App {
             t.downloads = downloads;
             t.own_env = own_env;
             t.popup = true;
+            t.workspace = self.active_workspace;
+            t.opener = Some(parent);
             if agent {
                 agentkit::watch(&v, id, &self.agent_logs);
             }
+            let watched = parent == self.active || self.split == Some(parent);
+            let behind = if agent { !watched } else { behind };
+            let page = self.stage();
+            let mut at = (self.active_idx() + 1).max(self.pinned_count());
+            if behind {
+                if agent {
+                    put_on_stage(&mut self.stage, id, &v, (page.2, page.3));
+                } else {
+                    let _ = v.set_bounds(logical_rect(page.0, page.1, page.2, page.3));
+                    t.hidden_at = Some(Instant::now());
+                    t.idle_at = t.hidden_at;
+                }
+                at = self.idx(parent).map_or(at, |i| (i + 1).max(self.pinned_count()));
+                at += self.tabs[at.min(self.tabs.len())..].iter().take_while(|t| t.opener == Some(parent)).count();
+            }
             t.view = Some(v);
             t.title = "Loading…".into();
-            let at = (self.active_idx() + 1).max(self.pinned_count()).min(self.tabs.len());
+            let at = at.min(self.tabs.len());
             self.tabs.insert(at, t);
             self.limit_tab(at);
-            self.activate(id);
+            if behind {
+                self.dirty = true;
+                self.push();
+            } else {
+                self.activate(id);
+            }
         }
     }
 

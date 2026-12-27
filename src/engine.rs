@@ -95,7 +95,8 @@ pub enum Ev {
     Front(bool),
     FullScreen(u64, bool),
     CloseMe(u64),
-    Popup(u64, u64),
+    /// A new window: its tab, the opener's, and if it stays behind.
+    Popup(u64, u64, bool),
     PopupBlocked(u64, String, String),
     /// A window on trial went to a place no pop-up may go: its tab, the opener's, where to, from where.
     PopupStray(u64, u64, String, String),
@@ -523,7 +524,7 @@ fn build_tab_in(
                 Ok(wv) => {
                     let core = wv.webview();
                     ctx.popups.borrow_mut().push((new_id, wv));
-                    let _ = ctx.proxy.send_event(Ev::Popup(new_id, id));
+                    let _ = ctx.proxy.send_event(Ev::Popup(new_id, id, crate::popup::behind(&page)));
                     if own.is_some() { NewWindowResponse::Deny } else { NewWindowResponse::Create { webview: core } }
                 }
                 Err(_) => {

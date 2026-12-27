@@ -19,7 +19,7 @@ pub fn script(token: &str) -> String {
     const SCRIPT: &str = r#"try{(()=>{const W=window.chrome&&window.chrome.webview;if(!W)return;
 const T='__TOKEN__';
 const P=W.postMessage.bind(W);
-const say=(k,link,url,alone)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0})}catch(_){}};
+const say=(k,link,url,alone,behind)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0,behind:behind||0})}catch(_){}};
 const attr=Element.prototype.getAttribute;
 const opens=t=>!!t&&t!=='_self'&&t!=='_top'&&t!=='_parent';
 const goal=el=>{const t=attr.call(el,'target');if(t!==null)return t;const b=el.ownerDocument.querySelector('base[target]');return b?b.getAttribute('target'):''};
@@ -34,7 +34,7 @@ const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;c
   if(tag==='BUTTON'||tag==='INPUT'){if(opens(el.getAttribute('formtarget')))link=1;
    else if(el.form&&opens(goal(el.form)))link=1;break}
   el=el.parentElement}
- say('click',link,url,alone)};
+ say('click',link,url,alone,tab&&!e.shiftKey?1:0)};
 const onKey=e=>{if(!e.isTrusted)return;if(e.key==='Enter'||e.key===' '||e.key==='Spacebar')say('key',0,'')};
 let by=null;
 const onSubmit=e=>{by=e.submitter};
@@ -203,6 +203,8 @@ pub struct Page {
     pub opened_alone: bool,
     /// This page is a window on trial: the tab and the site that opened it.
     pub trial: Option<(u64, String)>,
+    /// The click asked for a tab that stays behind: the middle button or Ctrl, without Shift.
+    pub behind: bool,
     /// The same, for each frame in the page.
     pub frames: HashMap<u32, Page>,
 }
@@ -233,7 +235,7 @@ impl Page {
         let now = Instant::now();
         match msg["lumen"].as_str().unwrap_or("") {
             "click" => {
-                (self.link, self.alone) = (yes("link"), yes("alone"));
+                (self.link, self.alone, self.behind) = (yes("link"), yes("alone"), yes("behind"));
                 (self.url, self.at) = (url, Some(now));
             }
             "key" => self.keyed = Some(now),
@@ -242,6 +244,10 @@ impl Page {
             _ => {}
         }
     }
+}
+
+pub fn behind(page: &Page) -> bool {
+    page.behind && page.at.is_some_and(|t| t.elapsed() <= CLICK_WINDOW)
 }
 
 pub fn clicked_magnet(page: &Page, url: &str) -> bool {
@@ -432,7 +438,7 @@ mod tests {
     }
 
     fn click(link: u8, url: &str) -> serde_json::Value {
-        serde_json::json!({"lumen": "click", "link": link, "url": url, "alone": link})
+        serde_json::json!({"lumen": "click", "link": link, "url": url, "alone": link, "behind": 0})
     }
 
     #[test]
@@ -476,6 +482,14 @@ mod tests {
         assert!(!asked_nav(&tab, "https://ads.example.org/"));
         tab.hear(0, &click(0, ""));
         assert!(asked_nav(&tab, "https://ads.example.org/"), "a button in the page itself");
+    }
+
+    #[test]
+    fn a_tab_stays_behind_only_while_its_click_is_fresh() {
+        let page = Page { behind: true, at: Some(Instant::now()), ..Page::default() };
+        assert!(behind(&page));
+        assert!(!behind(&Page { at: Some(Instant::now() - Duration::from_secs(60)), ..page.clone() }));
+        assert!(!behind(&Page { behind: false, ..page }));
     }
 
     #[test]
