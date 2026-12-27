@@ -61,6 +61,7 @@ use motion::{Ease, Id, Motion, Prop};
 use style::Look;
 use theme::Theme;
 
+const BY_ITSELF: &str = "Lumen goes on by itself once you are signed in.";
 const MEM_WARN: u64 = 1 << 30;
 const MEM_HOT: u64 = 2 << 30;
 const MEM_BREATH: f32 = 4.0;
@@ -230,7 +231,7 @@ pub struct UiState {
     pub agent_notes: Vec<(String, String)>,
     pub agent_cmd: String,
     pub prompt: Option<(u64, String, &'static str)>,
-    pub handoff: Option<(String, String)>,
+    pub handoff: Option<(String, String, bool)>,
     pub rules: Vec<(String, String, bool)>,
     pub workspaces: Vec<UiWorkspace>,
     pub essentials: Vec<UiEssential>,
@@ -4123,10 +4124,11 @@ impl Inner {
         let th = lo.theme;
         let _ = compact;
         let foot = if self.sidebar().is_some() { 44.0 } else { 12.0 };
-        if let Some((who, msg)) = s.handoff.as_ref().filter(|_| s.prompt.is_none()) {
+        if let Some((who, msg, auto)) = s.handoff.as_ref().filter(|_| s.prompt.is_none()) {
             let (x, w) = float_col(sb, self.cards_right());
             let lines = pages::wrap_lines(self, msg, lo.font(12.5, 400), w - 28.0).len().clamp(1, 5) as f32;
-            let ch = 92.0 + 18.0 * lines;
+            let by_itself = if *auto { pages::wrap_lines(self, &crate::lang::t(BY_ITSELF), lo.font(11.5, 400), w - 28.0).len() as f32 * 16.0 + 6.0 } else { 0.0 };
+            let ch = 92.0 + 18.0 * lines + by_itself;
             let card = R::new(x, sb.bottom() - foot - ch, w, ch);
             let o = self.motion.enter(Id::Chip("handoff"), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic);
             let card = R::new(card.x, card.y + (1.0 - o) * 9.0, card.w, card.h);
@@ -4134,6 +4136,9 @@ impl Inner {
             self.gfx.circle(card.x + 18.0, card.y + 21.0, 3.5, th.accent.alpha(o));
             self.gfx.text(&format!("{who} needs you"), R::new(card.x + 30.0, card.y + 10.0, card.w - 42.0, 22.0), lo.font(12.5, 600), th.text.alpha(o));
             self.gfx.text_wrap_own(msg, R::new(card.x + 14.0, card.y + 36.0, card.w - 28.0, 18.0 * lines + 4.0), lo.font(12.5, 400), th.dim.alpha(o));
+            if *auto {
+                self.gfx.text_wrap(BY_ITSELF, R::new(card.x + 14.0, card.bottom() - 48.0 - by_itself, card.w - 28.0, by_itself), lo.font(11.5, 400), th.faint.alpha(o));
+            }
             let done = R::new(card.x + 12.0, card.bottom() - 42.0, card.w - 24.0, 30.0);
             self.pill_button(done, "Done, hand it back", Hit::HandoffDone, true, o);
         }

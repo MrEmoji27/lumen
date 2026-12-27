@@ -9,7 +9,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Sender, channel},
+        mpsc::{RecvTimeoutError, Sender, channel},
     },
     thread,
     time::{Duration, Instant},
@@ -23,6 +23,7 @@ use tao::event_loop::EventLoopProxy;
 use crate::{
     agent_policy::{self, Approval, PolicyCtx, authorize},
     engine::Ev,
+    handoff,
 };
 
 #[derive(Clone, Debug)]
@@ -126,8 +127,8 @@ pub enum Op {
     DragData { tab: u64, take: bool },
     Dialogs { tab: u64, accept: bool, text: Option<String> },
     Show { tab: u64 },
-    #[allow(dead_code)]
-    Handoff { tab: u64, message: String, reason: String, timeout_ms: u64 },
+    Handoff { tab: u64, message: String, auto: bool },
+    HandoffOver { tab: u64 },
     Consent { tab: u64, kind: String, message: String },
     Status,
     Close { tab: u64 },
@@ -219,6 +220,7 @@ impl std::fmt::Debug for Call {
             Op::Dialogs { tab, accept, .. } => format!("dialogs {tab} accept={accept}"),
             Op::Show { tab } => format!("show {tab}"),
             Op::Handoff { tab, .. } => format!("handoff {tab}"),
+            Op::HandoffOver { tab } => format!("handoff over {tab}"),
             Op::Consent { tab, kind, .. } => format!("consent {tab} {kind}"),
             Op::Status => "status".to_string(),            Op::Close { tab } => format!("close {tab}"),
             Op::End => "end".to_string(),
@@ -837,8 +839,8 @@ pub fn tools() -> Value {
           json!({"tab": tab, "device": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}}), &["tab"]),
         t("browser_tabs", "List your tabs.", json!({}), &[]),
         t("browser_show", "Agent tabs never come to the front; the person clicks one to watch it. Use browser_handoff when you need the person.", json!({"tab": tab}), &["tab"]),
-        t("browser_handoff", "Hand the tab to the person (log in, solve a captcha, choose something). Shows them your message and waits until they press Done (up to 15 min). Returns the page snapshot after.",
-          json!({"tab": tab, "message": {"type": "string"}, "reason": {"type": "string", "enum": ["captcha","login","consent","confirmation","other"]}, "timeout_ms": {"type": "integer"}}), &["tab", "message"]),        t("browser_download", "Download a file with Lumen's downloader (aria2). With a tab, its cookies go along. wait=true waits for it to finish and returns the path.",
+        t("browser_handoff", "Hand the tab to the person (log in, solve a captcha, choose something). Shows them your message and waits until they press Done (up to 15 min). With reason=login it also ends by itself when the login looks finished; until_url (part of the address) or until_text (words on the page) says what is only there after it. Returns the page snapshot after.",
+          json!({"tab": tab, "message": {"type": "string"}, "reason": {"type": "string", "enum": ["captcha","login","consent","confirmation","other"]}, "until_url": {"type": "string"}, "until_text": {"type": "string"}, "timeout_ms": {"type": "integer"}}), &["tab", "message"]),        t("browser_download", "Download a file with Lumen's downloader (aria2). With a tab, its cookies go along. wait=true waits for it to finish and returns the path.",
           json!({"url": {"type": "string"}, "tab": tab, "wait": {"type": "boolean"}}), &["url"]),
         t("browser_downloads", "List downloads: state, size, path.", json!({}), &[]),
         t("browser_close", "Close your tab.", json!({"tab": tab}), &["tab"]),
@@ -883,7 +885,7 @@ Use browser_help with topic=<tool name> for details and examples.";
         "browser_fill" => "browser_fill: tab, fields [{ref, value}], submit?. Selects pick by value or text; checkboxes take \"true\"/\"false\". Example: {\"tab\":3,\"fields\":[{\"ref\":\"e2\",\"value\":\"Ada\"},{\"ref\":\"e5\",\"value\":\"true\"}],\"submit\":\"e9\"}".into(),
         "browser_extract" => "browser_extract: tab, fields (name -> selector, or {selector, attr, all}), items?, limit?. With items: one object per item. Example: {\"tab\":3,\"items\":\"li\",\"fields\":{\"name\":\"a\",\"price\":\".price\",\"href\":{\"selector\":\"a\",\"attr\":\"href\"}}}".into(),
         "browser_script_run" => "browser_script_run: name, input?. Runs one of the person's Luau scripts (browser_scripts lists them, with their inputs). Example: {\"name\":\"links\",\"input\":{\"urls\":[\"example.com\"]}}".into(),
-        "browser_handoff" => "browser_handoff: tab, message, reason?, timeout_ms?. Hands the tab to the person. reason: captcha|login|consent|confirmation|other. Example: {\"tab\":3,\"message\":\"solve captcha\",\"reason\":\"captcha\"}".into(),
+        "browser_handoff" => "browser_handoff: tab, message, reason?, until_url?, until_text?, timeout_ms?. Hands the tab to the person. reason: captcha|login|consent|confirmation|other. Only a login ends without Done. If it starts on another site than the one it ends on, give until_url. Example: {\"tab\":3,\"message\":\"log in to the shop\",\"reason\":\"login\",\"until_url\":\"shop.example/account\"}".into(),
         _ => format!("No detailed help for {topic}. {all}"),
     }
 }
@@ -896,6 +898,46 @@ fn call_for(proxy: &EventLoopProxy<Ev>, who: &Who, op: Op, wait: Duration) -> Re
     let (tx, rx) = channel();
     proxy.send_event(Ev::Agent(Call { op, who: who.clone(), reply: tx })).map_err(|_| "browser is closing".to_string())?;
     rx.recv_timeout(wait).map_err(|_| "browser did not answer in time".to_string())?
+}
+
+const PRESSED: &str = "the person pressed Done";
+const SIGNED_IN: &str = "the login looks finished, so Lumen went on by itself; the person did not press Done. That is no yes to anything else";
+
+/// Waits for Done, or for a login to look finished. A run the person paused gets its tab back from the person only.
+fn hand_over(p: &EventLoopProxy<Ev>, who: &Who, tab: u64, message: String, watch: Option<handoff::Watch>, wait: Duration) -> Result<&'static str, String> {
+    let look = |w: &handoff::Watch| eval(p, who, tab, &w.js()).ok().and_then(|v| serde_json::from_value::<handoff::Seen>(v).ok());
+    let mut watch = watch.filter(|_| !who.paused);
+    if let Some(w) = watch.as_mut() {
+        w.start(&look(w).unwrap_or_default())?;
+    }
+    let (tx, rx) = channel();
+    let op = Op::Handoff { tab, message, auto: watch.is_some() };
+    p.send_event(Ev::Agent(Call { op, who: who.clone(), reply: tx })).map_err(|_| "browser is closing".to_string())?;
+    let until = Instant::now() + wait;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        let step = if watch.is_some() { handoff::LOOK.min(left) } else { left };
+        match rx.recv_timeout(step) {
+            Ok(answer) => return answer.map(|_| PRESSED),
+            Err(RecvTimeoutError::Disconnected) => return Err("the handoff was taken over: the person paused this run".into()),
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if Instant::now() >= until {
+            if !who.paused {
+                let _ = call(p, who, Op::HandoffOver { tab });
+            }
+            return Err("timeout: the person did not press Done in time".into());
+        }
+        if let Some(w) = watch.as_mut()
+            && look(w).is_some_and(|s| w.look(&s))
+        {
+            if call(p, who, Op::HandoffOver { tab })? == true {
+                crate::journal::feature("handoff_login", false);
+                return Ok(SIGNED_IN);
+            }
+            watch = None;
+        }
+    }
 }
 
 fn eval(proxy: &EventLoopProxy<Ev>, who: &Who, tab: u64, js: &str) -> Result<Value, String> {
@@ -2459,15 +2501,10 @@ fn run_tool(sh: &Arc<Shared>, who: &Who, name: &str, args: &Value, approval: &Ap
         "browser_handoff" => {
             let tab = tab_arg(args)?;
             let message = args["message"].as_str().unwrap_or("Please take over, then press Done.").to_string();
-            let reason = args["reason"].as_str().unwrap_or("other").to_string();
             let ms = args["timeout_ms"].as_u64().unwrap_or(15 * 60 * 1000).clamp(1000, 15 * 60 * 1000);
-            match call_for(p, who, Op::Handoff { tab, message, reason, timeout_ms: ms }, Duration::from_millis(ms)) {
-                Ok(_) => {}
-                Err(e) if e.contains("in time") => return Err("timeout: the person did not press Done in time".into()),
-                Err(e) => return Err(e),
-            }
+            let how = hand_over(p, who, tab, message, handoff::Watch::from_args(args)?, Duration::from_millis(ms))?;
             wait_load(p, who, tab);
-            Ok(text(format!("the person pressed Done\n\n{}", snapshot(sh, who, tab, &json!({}))?)))
+            Ok(text(format!("{how}\n\n{}", snapshot(sh, who, tab, &json!({}))?)))
         }
         "browser_consent" => {
             let tab = tab_arg(args)?;

@@ -246,6 +246,13 @@ tab comes to the front, a card shows the agent's message and a Done button (at t
 sidebar; in the horizontal layout, at the foot of the window, over the page), and the agent
 waits until the person presses it.
 
+**A login ends by itself.** Give `reason: "login"`, and Lumen looks at the page every 1.5 s: is the
+password box gone, is there no code to type, is the tab back on the site it started from. Two looks in a
+row must agree. When it is not sure it waits for Done. A login that starts on one site and ends on
+another needs `until_url` (a part of the address) or `until_text` (words that are only there after it).
+The agent gets told that nobody pressed Done: that is a yes to the login and to nothing else. A payment,
+a message, a deletion always waits for the person. What is typed never leaves the page.
+
 ## Many agents at once
 
 Every MCP session owns the tabs it opens. Agent A cannot list, read, click or close agent B's tabs.

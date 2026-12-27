@@ -454,7 +454,7 @@ pub fn fake(s: &mut UiState) {
         });
     }
     if fake_has("handoff") {
-        s.handoff = Some(("claude-code".into(), "Log in to the shop with your account, then press Done and I carry on.".into()));
+        s.handoff = Some(("claude-code".into(), "Log in to the shop with your account, then press Done and I carry on.".into(), fake_has("login")));
     }
     if fake_has("cardcolor") && s.settings.recent_colors.is_empty() {
         s.settings.recent_colors = vec!["#2f6bff".into(), "#13a36b".into(), "#f0a070".into(), "#5a43e6".into(), "#c4241c".into(), "#3c6e71".into()];

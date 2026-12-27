@@ -25,6 +25,7 @@ mod engine;
 mod extlink;
 mod favicons;
 mod glance;
+mod handoff;
 mod hello;
 mod journal;
 mod kdbx;
@@ -109,6 +110,15 @@ const HEAVY_AFTER: Duration = Duration::from_secs(300);
 const NEVER: Duration = Duration::from_secs(100 * 365 * 24 * 3600);
 const NET_WINDOW: usize = 5;
 const LENT_SHOW: Duration = Duration::from_secs(8);
+
+/// An agent that waits for the person. `auto`: a login, which Lumen can see is finished.
+struct Handoff {
+    tab: u64,
+    who: String,
+    message: String,
+    auto: bool,
+    reply: std::sync::mpsc::Sender<Result<Value, String>>,
+}
 
 struct Lent {
     tab: u64,
@@ -707,7 +717,7 @@ struct App {
     recall: recall::Recall,
     progress: progress::Progress,
     agent_logs: agentkit::Logs,
-    handoff: Option<(u64, String, String, std::sync::mpsc::Sender<Result<Value, String>>)>,
+    handoff: Option<Handoff>,
     consent: Option<(u64, String, String, String, std::sync::mpsc::Sender<Result<Value, String>>)>,
     agent_dl: HashMap<String, String>,
     pending_own: Vec<u64>,
@@ -2624,7 +2634,7 @@ impl App {
                 spots: self.spots(),
                 mark: self.active_tab().filter(|t| !t.url.is_empty()).and_then(|t| self.library.mark_for_url(&t.url)).map(ui_mark),
                 bm_folders: self.library.folders(),
-                handoff: self.handoff.as_ref().map(|h| (h.1.clone(), h.2.clone())),
+                handoff: self.handoff.as_ref().map(|h| (h.who.clone(), h.message.clone(), h.auto)),
                 prompt: self
                     .prompts
                     .iter()
@@ -3115,8 +3125,8 @@ impl App {
             stage.release(t.id);
         }
         self.agent_logs.borrow_mut().remove(&id);
-        if self.handoff.as_ref().is_some_and(|h| h.0 == id) {
-            if let Some((_, _, _, r)) = self.handoff.take() {
+        if self.handoff.as_ref().is_some_and(|h| h.tab == id) {
+            if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                 let _ = r.send(Err("the tab was closed".into()));
             }
         }
@@ -3274,8 +3284,8 @@ impl App {
                 monitor::unwatch(None, w, true);
             }
             self.prompts.retain(|p| p.1 != t.id);
-            if self.handoff.as_ref().is_some_and(|h| h.0 == t.id)
-                && let Some((_, _, _, r)) = self.handoff.take()
+            if self.handoff.as_ref().is_some_and(|h| h.tab == t.id)
+                && let Some(Handoff { reply: r, .. }) = self.handoff.take()
             {
                 let _ = r.send(Err("the tab was closed".into()));
             }
@@ -6735,7 +6745,7 @@ impl App {
                 }
             }
             "handoffDone" => {
-                if let Some((_, _, _, r)) = self.handoff.take() {
+                if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                     let _ = r.send(Ok(Value::Null));
                 }
                 if let Some(sid) = self.drive.as_ref().filter(|d| d.paused).and_then(|d| d.session.clone()) {
@@ -6750,7 +6760,7 @@ impl App {
             "driveStop" => self.drive_stop("stopped by the person"),
             "drivePause" => self.drive_pause(),
             "handoffDecline" => {
-                if let Some((_, _, _, r)) = self.handoff.take() {
+                if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                     let _ = r.send(Err("declined".into()));
                 }
                 self.push();
@@ -6768,7 +6778,7 @@ impl App {
                 self.push();
             }
             "agentStop" => {
-                if let Some((_, _, _, r)) = self.handoff.take() {
+                if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                     let _ = r.send(Err("the person stopped the agents".into()));
                 }
                 let mut s = self.settings.clone();
@@ -6840,7 +6850,7 @@ impl App {
             }
             "agentStopSession" => {
                 let session = m["session"].as_str().unwrap_or("");
-                if let Some((_, _, _, r)) = self.handoff.take() {
+                if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                     let _ = r.send(Err("the person stopped this agent".into()));
                 }
                 if let Some(who) = self.agent.end_session(session) {
@@ -7757,7 +7767,7 @@ impl App {
             Op::Navigate { tab, .. } | Op::Back { tab } | Op::Forward { tab } | Op::Reload { tab } | Op::NavInfo { tab }
             | Op::Eval { tab, .. } | Op::Cdp { tab, .. } | Op::Log { tab, .. } | Op::NetIdle { tab }
             | Op::Contexts { tab } | Op::CdpForSession { tab, .. } | Op::DragData { tab, .. }
-            | Op::Dialogs { tab, .. } | Op::Show { tab } | Op::Handoff { tab, .. } | Op::Consent { tab, .. } => Some(*tab),
+            | Op::Dialogs { tab, .. } | Op::Show { tab } | Op::Handoff { tab, .. } | Op::HandoffOver { tab } | Op::Consent { tab, .. } => Some(*tab),
             _ => None,
         };
         if let Some(i) = wake_tab.and_then(|t| self.idx(t))
@@ -7847,7 +7857,7 @@ impl App {
             }
             Op::TestDecline => {
                 if cfg!(debug_assertions) {
-                    if let Some((_, _, _, r)) = self.handoff.take() {
+                    if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                         let _ = r.send(Err("declined".into()));
                     }
                     let _ = reply.send(Ok(Value::Null));
@@ -7888,7 +7898,7 @@ impl App {
             }
             Op::TestDone => {
                 match self.handoff.take() {
-                    Some((_, _, _, r)) if cfg!(debug_assertions) => {
+                    Some(Handoff { reply: r, .. }) if cfg!(debug_assertions) => {
                         let _ = r.send(Ok(Value::Null));
                         let _ = reply.send(Ok(Value::Null));
                         self.push();
@@ -8155,7 +8165,7 @@ impl App {
             Op::Show { tab } => {
                 let _ = reply.send(if mine(self, tab).is_none() { no_tab(tab) } else { Ok(Value::Null) });
             }
-            Op::Handoff { tab, message, .. } => {
+            Op::Handoff { tab, message, auto } => {
                 if mine(self, tab).is_none() {
                     let _ = reply.send(no_tab(tab));
                     return;
@@ -8165,8 +8175,16 @@ impl App {
                     return;
                 }
                 self.activate(tab);
-                self.handoff = Some((tab, who.name.clone(), message, reply));
+                self.handoff = Some(Handoff { tab, who: who.name.clone(), message, auto, reply });
                 self.push();
+            }
+            Op::HandoffOver { tab } => {
+                let over = mine(self, tab).is_some() && self.handoff.as_ref().is_some_and(|h| h.tab == tab);
+                if over {
+                    self.handoff = None;
+                    self.push();
+                }
+                let _ = reply.send(Ok(json!(over)));
             }
             Op::Status => {
                 let tabs: Vec<Value> = self
@@ -8176,7 +8194,7 @@ impl App {
                     .map(|t| json!({"tab": t.id, "title": t.title, "url": t.url, "yours": t.agent, "loading": t.loading, "crashed": t.crashed}))
                     .collect();
                 let handoff = self.handoff.as_ref().map(|h| {
-                    if mine(self, h.0).is_some() { json!({"tab": h.0, "message": h.2}) } else { json!("the person is helping another agent") }
+                    if mine(self, h.tab).is_some() { json!({"tab": h.tab, "message": h.message}) } else { json!("the person is helping another agent") }
                 });
                 let _ = reply.send(Ok(json!({"tabs": tabs, "handoff": handoff, "downloads": self.agent_downloads(&who)})));
             }
@@ -8364,8 +8382,8 @@ impl App {
         let _ = d.child.kill();
         d.exit = Some(-1);
         let (name, session) = (d.name.clone(), d.session.clone());
-        if self.handoff.as_ref().is_some_and(|h| self.idx(h.0).is_some_and(|i| self.tabs[i].owner == session.clone().unwrap_or_default())) {
-            if let Some((_, _, _, r)) = self.handoff.take() {
+        if self.handoff.as_ref().is_some_and(|h| self.idx(h.tab).is_some_and(|i| self.tabs[i].owner == session.clone().unwrap_or_default())) {
+            if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                 let _ = r.send(Err("the Drive run was stopped".into()));
             }
         }
@@ -8400,7 +8418,13 @@ impl App {
         if let Some(id) = tab {
             self.activate(id);
             let (tx, _rx) = std::sync::mpsc::channel();
-            self.handoff = Some((id, name.clone(), "Paused: the tab is yours. Press Done when the run may have it back.".into(), tx));
+            self.handoff = Some(Handoff {
+                tab: id,
+                who: name.clone(),
+                message: "Paused: the tab is yours. Press Done when the run may have it back.".into(),
+                auto: false,
+                reply: tx,
+            });
         }
         self.chrome.flash(format!("{name} paused; it may only ask for the tab back now"));
         self.push();

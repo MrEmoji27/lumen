@@ -326,6 +326,9 @@ fn serve_page(mut s: TcpStream, probes: &Probes) {
             probes.lock().unwrap().push((role, cookie));
             ("text/plain", b"ok".to_vec())
         }
+        "/enter" => ("text/html", b"<title>Enter</title><h1>Welcome back</h1><form action=/code><input name=user><input type=password name=pw><button>Go</button></form>".to_vec()),
+        "/code" => ("text/html", b"<title>One more step</title><h1>Enter the code we sent you</h1><form action=/home><input autocomplete=one-time-code><button>Go</button></form>".to_vec()),
+        "/home" => ("text/html", b"<title>Your home</title><h1>Hello Ada</h1>".to_vec()),
         "/plain" => ("text/html", b"<title>Plain page</title><h1>Hello</h1><button>Go</button>".to_vec()),
         "/frames" => {
             let other: u16 = query.split('&').find_map(|kv| kv.strip_prefix("other=")).and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -375,7 +378,7 @@ fn serve_page(mut s: TcpStream, probes: &Probes) {
     };
     let code = if matches!(
         path,
-        "/page" | "/probe" | "/plain" | "/upload" | "/file.bin" | "/frames" | "/inner" | "/popup" | "/fetch" | "/api" | "/state" | "/steps" | "/list"
+        "/page" | "/probe" | "/plain" | "/enter" | "/code" | "/home" | "/upload" | "/file.bin" | "/frames" | "/inner" | "/popup" | "/fetch" | "/api" | "/state" | "/steps" | "/list"
     ) {
         "200 OK"
     } else {
@@ -897,6 +900,36 @@ fn the_agent_door() {
         assert!(got.contains("the person pressed Done") && got.contains("Plain page") && got.contains(&format!(":{p1}/plain")), "{got}");
         assert!(d.has_tab(&h, tab));
         say("handoff waited, Done was pressed, the snapshot came from the same tab");
+
+        let card = || !serde_json::from_str::<Value>(&d.tool(&h, "browser_status", json!({})).unwrap()).unwrap()["handoff"].is_null();
+        let hand = |args: Value| {
+            let (d, h) = (d.clone(), h.clone());
+            thread::spawn(move || d.tool(&h, "browser_handoff", args))
+        };
+        let go = |path: &str| d.tool(&h, "browser_navigate", json!({"tab": tab, "url": page(p1, path)})).unwrap();
+        go("/enter");
+        let waiter = hand(json!({"tab": tab, "message": "log in please", "reason": "login", "timeout_ms": 60000}));
+        poll("the login's card", 20, card);
+        thread::sleep(Duration::from_secs(4));
+        assert!(!waiter.is_finished(), "the password box is still there");
+        go("/code");
+        thread::sleep(Duration::from_secs(5));
+        assert!(!waiter.is_finished(), "a code to type is still the login");
+        go("/home");
+        let got = waiter.join().unwrap().expect("the login ends by itself");
+        assert!(got.contains("the login looks finished") && got.contains("Hello Ada") && !got.contains("pressed Done\n"), "{got}");
+        assert!(!card(), "the card went with it");
+        say("a login waited through the password and the code, then ended without Done");
+
+        let e = d.tool(&h, "browser_handoff", json!({"tab": tab, "message": "pay", "reason": "confirmation", "until_text": "Thank you"})).unwrap_err();
+        assert!(e.contains("reason=login"), "{e}");
+        go("/enter");
+        let waiter = hand(json!({"tab": tab, "message": "confirm please", "reason": "confirmation", "timeout_ms": 7000}));
+        poll("the question's card", 20, card);
+        go("/home");
+        assert!(waiter.join().unwrap().unwrap_err().contains("did not press Done"), "only a login ends by itself");
+        assert!(!card(), "a handoff that ran out of time must not block the next one");
+        say("a confirmation waits for Done, and one that ran out of time leaves nothing behind");
         d.tool(&h, "browser_close", json!({"tab": tab})).unwrap();
     }
 
