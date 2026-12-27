@@ -362,7 +362,7 @@ In order. Each step ships as its own version, with a line in the changelog (Sett
 7. **The comparison.** *Started in 0.6.7.2*: Lumen against Brave, above, with the method in
    `tools/vs_brave.py`. Chrome and Edge next.
 8. **An installer.** *Done in 0.6.7*: per user, no admin, WebView2 fetched when missing. Still
-   to come: signed, so Windows does not warn about an unknown publisher. Updates came in 0.9.0.
+   to come: signed, so Windows does not warn about an unknown publisher. Updates came in 0.8.5.
 9. **Source.** *Done*: public on GitHub, GPL-3.0, because uBlock's scriptlets are.
 
 Next to think through with the person, before anything is built: a scraping tool baked into
