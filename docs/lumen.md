@@ -266,7 +266,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   the tab). On YouTube and YouTube Music it saves the song that is playing, not the playlist in
   the address. A magnet you click starts at once; one a page starts on its own waits for you to
   press Resume.
-- A PiP button on a tab that has sound, a now-playing card in the footer with pause and
+- The download folder is yours to choose. Or Lumen asks for each file: a folder and a name.
+- A PiP button on a tab that has sound, and a switch that takes a playing video along by itself when you leave
+  its tab, and puts it back when you return. A now-playing card in the footer with pause and
   next, and the keyboard's media keys acting on the tab that is playing.
 - Hidden tabs sleep: trimmed, then frozen, then unloaded, never one with sound or in a call
   (a microphone, camera or call link that is live, talking or not). When Windows runs short of

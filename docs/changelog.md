@@ -9,14 +9,25 @@ a big batch of features bumps the middle one, everything else the last.
 
 ## 0.8.6 — 2026-12-27
 
-The three things 0.8.5 said it would fix, and three more behind them.
+Three new things, then the three fixes 0.8.5 promised, and what turned up behind them.
 
+- **Keep watching when you leave the tab.** A video that plays with sound moves to a small window on top. Go back to its tab
+  and it goes home. Its "back to tab" button brings the tab up, its X stops the video. A clip in a loop, a tiny one or a muted
+  one stays where it is. Off until you turn it on: Settings > Performance.
+- **Say where files go.** Settings > Performance > Download folder. If that folder is gone, a drive you pulled out, files go
+  to Downloads. Or be asked for each file: a folder, a name, Save. Esc saves nothing. A file that is already there is never
+  written over.
+- **A login you do for an agent ends by itself.** You sign in, Lumen sees that the password box is gone and the tab is back
+  where it started, and the agent goes on. No Done to press. Only a login: a payment, a message or a deletion still waits for you.
+- **The small-window button on a tab works every time.** A page only allows it right after a click in the page, so five
+  seconds later the button did nothing. Press it again and the video goes home.
+- **A big file you save with "Save link as" goes to the folder you named.** It went to Downloads.
 - **A page with no colours of its own can be read in the dark theme.** Black words on a nearly black page: that was Lumen's
   colour showing through. Now white comes under such a page, as its author expects, once it is there to see. Nothing flashes
   while a page loads. A page that asks for dark still gets dark.
 - **A link inside a frame opens.** An embedded post, the title on a video player, a comment box, a mail in webmail: Lumen
   heard your clicks on the page, but not in the frames in it, so it took the new tab for an ad. Now each frame is heard for
-  itself. An ad in a frame stays shut.
+  itself. An ad in a frame stays shut. In a mail it works at once, also right after another click.
 - **A frame can send the page on, if you clicked a link in it.** That was stopped too.
 - **Middle click and Ctrl+click open the tab behind.** You stay where you are. Several in a row stand in the order you clicked
   them. With Shift the new tab comes to the front.
