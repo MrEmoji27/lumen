@@ -243,6 +243,9 @@ struct Tab {
     asks_n: u32,
     asks_off: bool,
     call: bool,
+    /// One of its videos is in the small window. `float_ours`: Lumen put it there when the tab was left.
+    float: bool,
+    float_ours: bool,
     suspended: bool,
     trimmed: bool,
     agent: bool,
@@ -461,6 +464,10 @@ fn input_idle() -> Duration {
     }
 }
 
+fn just_clicked() -> bool {
+    input_idle() < Duration::from_secs(1) || cfg!(debug_assertions) && std::env::var_os("LUMEN_TEST_CLICKED").is_some()
+}
+
 fn next_sleep_step_after(t: &SleepState, sleep: Duration, discard: Duration) -> Option<Duration> {
     let discard = if t.heavy && discard < NEVER { discard.min(HEAVY_AFTER) } else { discard };
     if t.call {
@@ -508,6 +515,8 @@ impl Tab {
             asks_n: 0,
             asks_off: false,
             call: false,
+            float: false,
+            float_ours: false,
             muted: false,
             suspended: false,
             trimmed: false,
@@ -570,10 +579,15 @@ impl Tab {
         archive::idle(self.idle_ms, self.idle_at, now)
     }
 
+    /// Somebody talks in it or watches it, in front or not.
+    fn held(&self) -> bool {
+        self.call || self.float
+    }
+
     fn sleep_state(&self, mem: Option<u64>) -> SleepState {
         SleepState {
             audio: self.audio,
-            call: self.call,
+            call: self.held(),
             trimmed: self.trimmed,
             suspended: self.suspended,
             pinned: self.pinned,
@@ -2888,6 +2902,7 @@ impl App {
         }
         self.ensure_view(i);
         self.wake(i);
+        self.float_home(i);
         self.layout();
         if self.tabs[i].crashed {
             self.tabs[i].crashed = false;
@@ -2908,12 +2923,39 @@ impl App {
             let p = &mut self.tabs[pidx];
             if self.split != Some(p.id) {
                 p.hidden_at = Some(Instant::now());
+                self.float_left(pidx);
             }
         }
         self.focus_page();
         self.dirty = true;
         self.push();
         self.sync_watch();
+    }
+
+    /// A page may only float a video on a click, and Lumen's own button is not one to the page.
+    fn float(&self, i: usize, js: &str) {
+        let (id, proxy) = (self.tabs[i].id, self.ctx.proxy.clone());
+        let Some(v) = &self.tabs[i].view else { return };
+        let ask = json!({"expression": js, "userGesture": true, "awaitPromise": true, "returnByValue": true});
+        agentkit::cdp(v, "Runtime.evaluate", &ask, move |r| {
+            if let Some(what) = r.ok().and_then(|r| r["result"]["value"].as_str().map(String::from)) {
+                let _ = proxy.send_event(Ev::FloatSaid(id, what));
+            }
+        });
+    }
+
+    fn float_left(&self, i: usize) {
+        let t = &self.tabs[i];
+        let watched = t.audio && !t.muted && !t.agent && !t.call && !t.locked;
+        if self.settings.float_video && watched && !self.tabs.iter().any(|t| t.float) {
+            self.float(i, pagekit::FLOAT_LEFT_JS);
+        }
+    }
+
+    fn float_home(&mut self, i: usize) {
+        if std::mem::take(&mut self.tabs[i].float_ours) {
+            self.float(i, pagekit::FLOAT_HOME_JS);
+        }
     }
 
     fn wake(&mut self, i: usize) {
@@ -3255,6 +3297,8 @@ impl App {
         t.loading = false;
         t.audio = false;
         t.call = false;
+        t.float = false;
+        t.float_ours = false;
         t.visible = false;
     }
 
@@ -4725,6 +4769,47 @@ impl App {
                 }
             }
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
+            Ev::FloatSaid(id, what) => {
+                let Some(i) = self.idx(id) else { return };
+                if what == "left" {
+                    self.tabs[i].float = true;
+                    self.tabs[i].float_ours = true;
+                    if self.on_stage(id) {
+                        self.float_home(i);
+                    }
+                } else if what == "plays" && !self.on_stage(id) {
+                    self.activate(id);
+                    if !headless() {
+                        self.show_me();
+                    }
+                }
+            }
+            Ev::FloatOut(id) => {
+                if let Some(i) = self.idx(id)
+                    && !self.tabs.iter().any(|t| t.float)
+                {
+                    self.float(i, pagekit::FLOAT_PLAYS_JS);
+                }
+            }
+            Ev::Float(id, on) => {
+                let Some(i) = self.idx(id) else { return };
+                self.tabs[i].float = on;
+                if on {
+                    return;
+                }
+                // Its "back to tab" button tells us nothing: the video comes out and plays on. After the X it
+                // pauses, and one that another tab's video pushed out plays on too: both show a moment later.
+                if std::mem::take(&mut self.tabs[i].float_ours) && !self.on_stage(id) && just_clicked() {
+                    let proxy = self.ctx.proxy.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(200));
+                        let _ = proxy.send_event(Ev::FloatOut(id));
+                    });
+                }
+                if self.tabs[i].hidden_at.is_some() {
+                    self.tabs[i].hidden_at = Some(Instant::now());
+                }
+            }
             Ev::Call(id, on) => {
                 if let Some(i) = self.idx(id) {
                     self.tabs[i].call = on;
@@ -6141,10 +6226,8 @@ impl App {
                 self.push();
             }
             "pip" => {
-                if let Some(i) = self.idx(id)
-                    && let Some(v) = &self.tabs[i].view
-                {
-                    let _ = v.evaluate_script(crate::pagekit::PIP_JS);
+                if let Some(i) = self.idx(id) {
+                    self.float(i, pagekit::FLOAT_JS);
                 }
             }
             "media" => {
@@ -7275,7 +7358,7 @@ impl App {
             if self.on_stage(t.id) {
                 continue;
             }
-            if !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.call, t.agent, t.private) {
+            if !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.held(), t.agent, t.private) {
                 continue;
             }
             if t.idle(now) < after && self.test_idle.is_none_or(|d| d < after) {
@@ -8788,7 +8871,7 @@ impl App {
                 live: t.has_page(),
                 pinned: t.pinned,
                 audio: t.audio,
-                call: t.call,
+                call: t.held(),
                 agent_busy: t.agent && !t.stage_idle,
                 hidden_at: t.hidden_at,
             })
@@ -8804,7 +8887,7 @@ impl App {
             journal::low_memory(1);
             return;
         }
-        for t in self.tabs.iter().filter(|t| t.hidden_at.is_some() && t.has_page() && !t.call && !self.on_stage(t.id)) {
+        for t in self.tabs.iter().filter(|t| t.hidden_at.is_some() && t.has_page() && !t.held() && !self.on_stage(t.id)) {
             if let Some(v) = &t.view {
                 let _ = v.set_memory_usage_level(MemoryUsageLevel::Low);
             }

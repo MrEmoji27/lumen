@@ -85,6 +85,11 @@ pub enum Ev {
     NavRedirected(u64),
     Audio(u64, bool),
     Call(u64, bool),
+    /// A video of the page left for a small window, or came out of it.
+    Float(u64, bool),
+    FloatOut(u64),
+    /// What the page answered `App::float`.
+    FloatSaid(u64, String),
     /// A long video or recording on the page: what it did, the page's address, position and length in seconds.
     Spot(u64, crate::progress::Said, String, f64, f64),
     PageAsk { aid: u64, tab: u64, origin: String, ask: Ask },
@@ -2156,6 +2161,9 @@ fn hook_call(wv: &WebView, id: u64, proxy: EventLoopProxy<Ev>) {
                 let Ok(msg) = serde_json::from_str::<serde_json::Value>(&take(j)) else { return Ok(()) };
                 if msg["lumen"] == "call" {
                     let _ = proxy.send_event(Ev::Call(id, msg["on"].as_bool().unwrap_or(false)));
+                }
+                if msg["lumen"] == "float" {
+                    let _ = proxy.send_event(Ev::Float(id, msg["on"] == true));
                 }
                 if msg["lumen"] == "spot"
                     && let Some(said) = crate::progress::said(msg["k"].as_str().unwrap_or(""))

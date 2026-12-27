@@ -110,6 +110,7 @@ pub struct Settings {
     pub burn_after_min: u32,
     #[serde(default = "yes")]
     pub keep_place: bool,
+    pub float_video: bool,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -224,6 +225,7 @@ impl Default for Settings {
             dns_url: String::new(),
             burn_after_min: quarter(),
             keep_place: true,
+            float_video: false,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,

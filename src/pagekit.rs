@@ -130,10 +130,10 @@ window.__lumenMS={
 toggle:()=>{const el=pick();if(!el){const f=h.pause||h.play;if(f){try{f({})}catch(e){}}return;}
 if(el.paused){const p=el.play();if(p&&p.catch)p.catch(()=>{});}else el.pause();},
 next:()=>{const f=h.nexttrack;if(f){try{f({})}catch(e){}}},
-prev:()=>{const f=h.previoustrack;if(f){try{f({})}catch(e){}}},
-pip:()=>{const vs=[...document.querySelectorAll('video')].filter(v=>!v.ended&&v.videoWidth)
-.sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight);const v=vs[0];
-if(v&&v.requestPictureInPicture){const p=v.requestPictureInPicture();if(p&&p.catch)p.catch(()=>{});}}};
+prev:()=>{const f=h.previoustrack;if(f){try{f({})}catch(e){}}}};
+const W=window.chrome&&window.chrome.webview;if(W){const P=W.postMessage.bind(W);
+addEventListener('enterpictureinpicture',()=>P({lumen:'float',on:true}),true);
+addEventListener('leavepictureinpicture',()=>P({lumen:'float',on:false}),true);}
 function pick(){let best=null,bs=-1;for(const e of document.querySelectorAll('video,audio')){
 if(e.ended)continue;const s=(e.paused?0:1e9)+(e.videoWidth||0)*(e.videoHeight||0)+(e.duration||0);
 if(s>bs){best=e;bs=s;}}return best;}
@@ -154,10 +154,19 @@ if(checked&&!hw&&typeof t==='string'&&/av01/i.test(t))return false;
 return orig.apply(MS,arguments);};
 }catch(e){}})();"#;
 
-pub const PIP_JS: &str = r#"(()=>{try{const m=window.__lumenMS;if(m){m.pip();return;}
-const vs=[...document.querySelectorAll('video')].filter(v=>!v.ended&&v.videoWidth)
-.sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight);const v=vs[0];
-if(v&&v.requestPictureInPicture){const p=v.requestPictureInPicture();if(p&&p.catch)p.catch(()=>{});}}catch(e){}})()"#;
+/// The biggest video floats, or goes home. Only works as a click: `App::float`.
+pub const FLOAT_JS: &str = r#"(async()=>{if(document.pictureInPictureElement){await document.exitPictureInPicture();return 0}
+const v=[...document.querySelectorAll('video')].filter(v=>!v.ended&&v.videoWidth).sort((a,b)=>b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight)[0];
+if(!v)return 0;await v.requestPictureInPicture();return 1})().catch(()=>0)"#;
+
+/// The same for a tab that was left: only a video somebody was watching, not a clip in a feed.
+pub const FLOAT_LEFT_JS: &str = r#"(async()=>{if(document.pictureInPictureElement)return 0;const at=v=>{const r=v.getBoundingClientRect();return r.width*r.height};
+const v=[...document.querySelectorAll('video')].filter(v=>!v.paused&&!v.ended&&!v.muted&&v.volume>0&&!v.loop&&v.videoWidth&&at(v)>=22000&&v.checkVisibility({opacityProperty:true,visibilityProperty:true})).sort((a,b)=>at(b)-at(a))[0];
+if(!v)return 0;await v.requestPictureInPicture();return 'left'})().catch(()=>0)"#;
+
+pub const FLOAT_PLAYS_JS: &str = "[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended)?'plays':0";
+
+pub const FLOAT_HOME_JS: &str = "document.pictureInPictureElement&&document.exitPictureInPicture().catch(()=>0);0";
 
 const TOGGLE_JS: &str = r#"(()=>{try{const m=window.__lumenMS;if(m){m.toggle();return;}
 let best=null,bs=-1;for(const e of document.querySelectorAll('video,audio')){

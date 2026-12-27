@@ -174,6 +174,9 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                     "ui" => {
                         let _ = proxy.send_event(Ev::Ui(rest.to_string()));
                     }
+                    "audio" => {
+                        let _ = proxy.send_event(Ev::Audio(rest.trim().parse().unwrap_or(0), true));
+                    }
                     "shot" => {
                         *NEXT_NAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(rest.trim().to_string());
                         let _ = PostMessageW(Some(hwnd), WM_SHOT, WPARAM(0), LPARAM(0));
