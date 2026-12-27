@@ -7,6 +7,24 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
+## 0.8.6 — 2026-12-27
+
+The three things 0.8.5 said it would fix, and three more behind them.
+
+- **A page with no colours of its own can be read in the dark theme.** Black words on a nearly black page: that was Lumen's
+  colour showing through. Now white comes under such a page, as its author expects, once it is there to see. Nothing flashes
+  while a page loads. A page that asks for dark still gets dark.
+- **A link inside a frame opens.** An embedded post, the title on a video player, a comment box, a mail in webmail: Lumen
+  heard your clicks on the page, but not in the frames in it, so it took the new tab for an ad. Now each frame is heard for
+  itself. An ad in a frame stays shut.
+- **A frame can send the page on, if you clicked a link in it.** That was stopped too.
+- **Middle click and Ctrl+click open the tab behind.** You stay where you are. Several in a row stand in the order you clicked
+  them. With Shift the new tab comes to the front.
+- **No means no.** When an ad in a frame tried to take the whole page away, Lumen stopped it, but the ad's site had already
+  got the question. Now nothing leaves.
+- **An agent does not jump in front of you.** It clicked a link, a new tab opened, and that tab took your screen. Now it stays
+  with the agent's other tabs.
+
 ## 0.8.5 — 2026-12-27
 
 Downloads you can trust. Your passwords come with you, Lumen speaks four languages, and it tells you when there is a new Lumen.
