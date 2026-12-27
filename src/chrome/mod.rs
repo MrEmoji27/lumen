@@ -1830,6 +1830,11 @@ impl Chrome {
         files::list_landed(&mut i, m);
     }
 
+    pub fn ask_where(&self, id: u64, name: &str, dir: std::path::PathBuf) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        files::open_at(&mut i, files::FileWhat::Download { id, name: name.to_string() }, dir);
+    }
+
     pub fn ask_external(&self, origin: &str, scheme: &str, remember: bool, uri: &str) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         confirm::open(&mut i, confirm::ConfirmKind::External {
@@ -2153,7 +2158,7 @@ impl Inner {
                     form::FormAct::EditBookmark { id: 1, folder: String::new() },
                 ),
                 Ok("confirm") => confirm::open(self, confirm::ConfirmKind::ResetStats),
-                Ok("files") | Ok("files-open") | Ok("files-kdbx") | Ok("files-torrent") | Ok("files-image") => {
+                Ok("files") | Ok("files-open") | Ok("files-kdbx") | Ok("files-torrent") | Ok("files-image") | Ok("files-folder") | Ok("files-save") => {
                     let dir = crate::store::data_dir().join("files-demo");
                     let _ = std::fs::create_dir_all(dir.join("Projects"));
                     let _ = std::fs::create_dir_all(dir.join("Saved pages"));
@@ -2172,6 +2177,8 @@ impl Inner {
                         Ok("files-kdbx") => files::FileWhat::Kdbx,
                         Ok("files-torrent") => files::FileWhat::Torrent,
                         Ok("files-image") => files::FileWhat::Image,
+                        Ok("files-folder") => files::FileWhat::Folder,
+                        Ok("files-save") => files::FileWhat::Download { id: 0, name: "holiday-photos.zip".into() },
                         _ => files::FileWhat::ThemeSave { text: "{}".into(), suggested: "my-look.json".into() },
                     };
                     files::open_at(self, what, dir);
@@ -2479,7 +2486,7 @@ impl Inner {
         match &self.files {
             Some(f) => {
                 place(self.file_path_edit, R::new(f.path_box.x + 8.0, f.path_box.y + 4.0, f.path_box.w - 16.0, 20.0), true);
-                let save = matches!(f.what, files::FileWhat::ThemeSave { .. });
+                let save = f.what.save();
                 place(self.file_name_edit, R::new(f.name_box.x + 8.0, f.name_box.y + 4.0, f.name_box.w - 16.0, 18.0), save);
             }
             None => {

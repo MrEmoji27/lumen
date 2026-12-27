@@ -13,7 +13,35 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 
+static OWN_DOWNLOADS: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+pub fn set_download_dir(dir: &str) {
+    *OWN_DOWNLOADS.write().unwrap_or_else(|e| e.into_inner()) = (!dir.is_empty()).then(|| PathBuf::from(dir));
+}
+
+/// The folder the person chose while it is there, else Windows' own.
 pub fn download_dir() -> PathBuf {
+    let own = OWN_DOWNLOADS.read().unwrap_or_else(|e| e.into_inner()).clone();
+    own.filter(|d| d.is_dir()).unwrap_or_else(usual_download_dir)
+}
+
+/// Never over a file that is there: `a.pdf`, then `a (1).pdf`.
+pub fn free_name(dir: &std::path::Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    (1..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
+}
+
+pub fn usual_download_dir() -> PathBuf {
     let dir = std::env::var_os("LUMEN_DOWNLOADS")
         .map(PathBuf::from)
         .unwrap_or_else(|| dirs::download_dir().unwrap_or_else(data_dir));
@@ -116,6 +144,8 @@ pub struct Settings {
     pub archive_after: String,
     pub save_passwords: bool,
     pub accelerate_downloads: bool,
+    pub download_dir: String,
+    pub ask_download: bool,
     pub download_limit_kbps: u32,
     pub keep_seeding: bool,
     pub bt_port: u16,
@@ -230,6 +260,8 @@ impl Default for Settings {
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
             accelerate_downloads: true,
+            download_dir: String::new(),
+            ask_download: false,
             download_limit_kbps: 0,
             keep_seeding: true,
             bt_port: 0,

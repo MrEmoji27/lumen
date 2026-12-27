@@ -40,6 +40,7 @@ pub enum PageHit {
     Row(u64),
     ClearPasswords,
     ImportPasswords,
+    UsualDownloads,
     KdbxOpen,
     KdbxLock,
     CopyAgent,
@@ -186,6 +187,7 @@ pub(super) enum Item {
     Fonts(&'static str, &'static str, &'static str),
     Text(&'static str, &'static str, &'static str),
     Wallpaper,
+    DownloadDir,
     Layout,
     Reset(&'static str, &'static str),
     Engine,
@@ -342,6 +344,8 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("float_video", "Keep watching when I leave the tab", "A video that plays with sound moves to a small window on top. Go back to its tab and it goes home."),
             Toggle("sponsorblock", "Skip sponsors on YouTube", "Fetches hashed-prefix segments and the player skips them, with a toast."),
             Toggle("userscripts", "Run my userscripts", "Your *.user.js files in the userscripts folder of Lumen's data, in your own tabs. Never private or agent tabs. A new tab picks up a change."),
+            DownloadDir,
+            Toggle("ask_download", "Ask where to save each file", "You pick a folder and a name before a page's file comes in. Torrents and videos go to the folder above."),
             Toggle("accelerate_downloads", "Accelerate downloads", "aria2 splits files into up to 16 connections, resumes, and queues. Falls back to the built-in downloader when a site refuses it."),
             Toggle("keep_seeding", "Share torrents back after they finish", "Until ratio 1.0 or one hour, whichever first. Applies on next start."),
             Range("download_limit_kbps", "Download speed limit", "Caps aria2, the download engine. 0 is no limit.", Scale::Steps(DL_SPEEDS), "kbps"),
@@ -1243,6 +1247,23 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             draw_button(i, right, cy, "Choose image…", PageHit::Text("wallpaper"));
             h
         }
+        Item::DownloadDir => {
+            let own = s.settings.download_dir.clone();
+            let bw = i.gfx.measure("Choose…", i.look.font(13.0, 450)) + 26.0;
+            let back = if own.is_empty() { 0.0 } else { i.gfx.measure("Use Downloads", i.look.font(13.0, 450)) + 26.0 + 8.0 };
+            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Download folder", "Where files, torrents and videos go. If the folder is gone, they go to Downloads.", bw + back + 190.0);
+            let cy = r.y + h / 2.0;
+            let f = i.look.font(12.5, 500).align(Align::Right);
+            let at = R::new(right - bw - back - 8.0 - 176.0, cy - 10.0, 176.0, 20.0);
+            if own.is_empty() {
+                i.gfx.text("Downloads", at, f, th.dim);
+            } else {
+                i.gfx.text_own(&short_path(&own), at, f, th.dim);
+                draw_button(i, right - bw - 8.0, cy, "Use Downloads", PageHit::UsualDownloads);
+            }
+            draw_button(i, right, cy, "Choose…", PageHit::Text("download_dir"));
+            h
+        }
         Item::Reset(group, hint) => {
             let bw = i.gfx.measure("Reset", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
             i.gfx.text(hint, R::new(r.x, r.y, r.w - bw - i.look.s5, 54.0), i.look.small, th.faint);
@@ -1502,6 +1523,15 @@ fn update_words(u: &crate::update::View) -> (String, String, String, PageHit) {
         Step::Failed(why) => (label, format!("{why}. Nothing was changed."), "Try again…".into(), PageHit::UpdateGet),
         _ if u.can_install => (label, format!("{mb} MB. Lumen gets it, closes, installs it and opens again with your tabs."), "Update…".into(), PageHit::UpdateGet),
         _ => (label, "This copy did not come from the setup file, so it cannot replace itself. The new one is on the download page.".into(), "Open the page".into(), PageHit::UpdateGet),
+    }
+}
+
+/// The end of a path says more than its middle.
+fn short_path(p: &str) -> String {
+    let parts: Vec<&str> = p.split('\\').filter(|x| !x.is_empty()).collect();
+    match parts.as_slice() {
+        [drive, .., last] if parts.len() > 2 => format!("{drive}\\…\\{last}"),
+        _ => p.to_string(),
     }
 }
 
@@ -2463,7 +2493,7 @@ fn draw_bugreport(i: &mut Inner, st: R, s: &UiState) {
         i.gfx.round(r, lo.round(30.0), th.raise.alpha(0.55));
     }
     x = outline_button(i, x, y, "Copy report", PageHit::BugCopy, false).right() + lo.s2;
-    outline_button(i, x, y, "Save to Downloads", PageHit::BugSave, false);
+    outline_button(i, x, y, "Save report", PageHit::BugSave, false);
     y += 30.0 + lo.s4;
 
     let below = R::new(st.x, y - 4.0, st.w, (st.bottom() - y + 4.0).max(0.0));
@@ -2572,6 +2602,7 @@ fn item_words(it: &Item) -> String {
         Colors => "look signal glass precise colours colors palette accent".into(),
         Themes => "saved looks themes export import".into(),
         Wallpaper => "wallpaper image picture background".into(),
+        DownloadDir => "download folder where files go save".into(),
         Layout => "layout vertical horizontal sidebar toolbar".into(),
         Engine => format!("search engine {}", ENGINES.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(" ")),
         Keys => format!("keys keyboard shortcuts {}", KEYS.iter().map(|(n, k)| format!("{n} {k}")).collect::<Vec<_>>().join(" ")),
@@ -2608,6 +2639,7 @@ pub(super) fn pal_label(it: &Item) -> String {
         Colors => "Look".into(),
         Themes => "Saved themes".into(),
         Wallpaper => "Wallpaper".into(),
+        DownloadDir => "Download folder".into(),
         Layout => "Layout".into(),
         Engine => "Search engine".into(),
         Keys => "Keyboard shortcuts".into(),
@@ -3226,6 +3258,8 @@ pub fn click(i: &mut Inner, p: PageHit) {
             super::color::open(i, k, was, start, anchor);
         }
         PageHit::ColorClear(k) => set(i, k, json!("")),
+        PageHit::UsualDownloads => set(i, "download_dir", json!("")),
+        PageHit::Text("download_dir") => super::files::open_at(i, super::files::FileWhat::Folder, crate::store::download_dir()),
         PageHit::Text("wallpaper") => {
             super::files::open(i, super::files::FileWhat::Image);
         }

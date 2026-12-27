@@ -732,6 +732,9 @@ struct App {
     progress: progress::Progress,
     agent_logs: agentkit::Logs,
     handoff: Option<Handoff>,
+    /// Files that wait until the person says where, and the folder they said last.
+    asking: std::collections::VecDeque<(engine::Offer, bool)>,
+    asked_dir: Option<std::path::PathBuf>,
     consent: Option<(u64, String, String, String, std::sync::mpsc::Sender<Result<Value, String>>)>,
     agent_dl: HashMap<String, String>,
     pending_own: Vec<u64>,
@@ -972,6 +975,7 @@ fn main() {
     }
     let job = monitor::Job::adopt_self();
     let mut settings = store::load_settings();
+    store::set_download_dir(&settings.download_dir);
     if headless() && !(cfg!(debug_assertions) && std::env::var_os("LUMEN_TEST_FIRSTRUN").is_some()) {
         settings.first_run_done = true;
     }
@@ -1036,6 +1040,7 @@ fn main() {
         perms: RefCell::new(HashMap::new()),
         waiting: RefCell::new(HashMap::new()),
         aria_on: Cell::new(false),
+        ask_download: Cell::new(false),
         held: RefCell::new(HashMap::new()),
         dl_tab: RefCell::new(HashMap::new()),
         bypass: RefCell::new(Default::default()),
@@ -1184,7 +1189,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         prompts: Vec::new(),
         ext_gate: Default::default(),
         library: library::Library::load(&store::data_dir()),
-        aria: aria::Aria::idle(&store::data_dir(), &store::download_dir(), keep_seeding, dl_limit, bt_port),
+        aria: aria::Aria::idle(&store::data_dir(), &store::usual_download_dir(), keep_seeding, dl_limit, bt_port),
         aria_ids: HashMap::new(),
         aria_adopted: false,
         aria_left: false,
@@ -1194,6 +1199,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         progress: progress::Progress::load(),
         agent_logs: Default::default(),
         handoff: None,
+        asking: Default::default(),
+        asked_dir: None,
         consent: None,
         agent_dl: HashMap::new(),
         pending_own: Vec::new(),
@@ -1253,6 +1260,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         app.aria_poll.store(true);
     }
     app.ctx.aria_on.set(app.settings.accelerate_downloads);
+    app.ctx.ask_download.set(app.settings.ask_download && !headless());
     {
         let (aria, poll, proxy) = (app.aria.clone(), app.aria_poll.clone(), app.ctx.proxy.clone());
         std::thread::Builder::new()
@@ -3636,6 +3644,63 @@ impl App {
         });
     }
 
+    /// The next file that waits for a folder and a name.
+    fn ask_where(&mut self) {
+        while let Some((offer, _)) = self.asking.front() {
+            let id = offer.held.as_ref().map_or(0, |d| d.id);
+            if self.ctx.held.borrow().contains_key(&id) {
+                let dir = self.asked_dir.clone().filter(|d| d.is_dir()).unwrap_or_else(store::download_dir);
+                self.chrome.ask_where(id, &offer.name, dir);
+                return;
+            }
+            self.asking.pop_front();
+        }
+    }
+
+    /// None: the person does not want it after all.
+    fn asked_where(&mut self, id: u64, path: Option<std::path::PathBuf>) {
+        if self.asking.front().is_none_or(|(o, _)| o.held.as_ref().is_none_or(|d| d.id != id)) {
+            return;
+        }
+        let Some((mut offer, split)) = self.asking.pop_front() else { return };
+        let (tab, orphan) = (offer.tab, offer.orphan);
+        let path = path.and_then(|p| Some(store::free_name(p.parent()?, &p.file_name()?.to_string_lossy()))).filter(|p| engine::save_held_as(&self.ctx, id, p));
+        let handed_on = split && path.is_some();
+        match path {
+            Some(path) => {
+                offer.dir = path.parent().map(std::path::PathBuf::from);
+                self.asked_dir = offer.dir.clone();
+                offer.name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                if let Some(d) = offer.held.as_mut() {
+                    d.path = path.display().to_string();
+                }
+                if split {
+                    let _ = self.ctx.proxy.send_event(Ev::Handoff(Box::new(offer)));
+                } else {
+                    engine::settle_download(&self.ctx, id, false);
+                }
+            }
+            None => {
+                engine::settle_download(&self.ctx, id, true);
+                self.unpark();
+            }
+        }
+        if orphan && !handed_on {
+            let _ = self.ctx.proxy.send_event(Ev::Orphan(tab));
+        }
+        self.ask_where();
+        self.push();
+    }
+
+    fn aim_downloads(&self) {
+        for t in &self.tabs {
+            if let Some(v) = &t.view {
+                let dir = if t.agent { agent_policy::agent_downloads_dir_for(&t.downloads) } else { store::download_dir() };
+                engine::set_profile_download_dir(v, &dir);
+            }
+        }
+    }
+
     fn cancel_download(&mut self, id: u64) {
         if let Some(gid) = self.aria_ids.iter().find(|(_, v)| **v == id).map(|(g, _)| g.clone()) {
             self.aria_ids.remove(&gid);
@@ -3758,6 +3823,7 @@ impl App {
             self.aria_meta.remove(gid);
             self.aria_since.remove(gid);
         }
+        let dir = std::path::Path::new(&d.path).parent().filter(|p| p.is_absolute() && p.is_dir()).map_or_else(store::download_dir, std::path::PathBuf::from);
         self.remove_download(id);
         let (aria, proxy) = (self.aria.clone(), self.ctx.proxy.clone());
         let tab = self.active;
@@ -3765,7 +3831,7 @@ impl App {
             if let Some(gid) = gid {
                 let _ = aria.remove(&gid);
             }
-            let _ = match aria.add(&url, &headers, name.as_deref(), false) {
+            let _ = match aria.add_in(&url, &headers, name.as_deref(), false, Some(&dir)) {
                 Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                     gid,
                     url,
@@ -3795,7 +3861,7 @@ impl App {
         let u = url.to_string();
         let headers: Vec<String> = Vec::new();
         std::thread::spawn(move || {
-            let _ = match aria.add(&u, &headers, None, !person) {
+            let _ = match aria.add_in(&u, &headers, None, !person, Some(&store::download_dir())) {
                 Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                     gid,
                     url: u,
@@ -4467,6 +4533,10 @@ impl App {
         if old.journal != self.settings.journal {
             journal::set_enabled(self.settings.journal);
         }
+        if old.download_dir != self.settings.download_dir {
+            store::set_download_dir(&self.settings.download_dir);
+            self.aim_downloads();
+        }
         if old.download_limit_kbps != self.settings.download_limit_kbps {
             self.aria.set_speed_limit(self.settings.download_limit_kbps as u64 * 1024);
         }
@@ -5029,7 +5099,7 @@ impl App {
                 self.push();
             }
             Ev::Handoff(offer) => {
-                let engine::Offer { tab, url, page, name, orphan, held } = *offer;
+                let engine::Offer { tab, url, page, name, orphan, held, dir } = *offer;
                 let row = held.as_ref().map(|d| d.id);
                 let size = held.as_ref().map_or(0, |d| d.total as u64);
                 if let Some(mut d) = held {
@@ -5054,7 +5124,7 @@ impl App {
                 let u = url.clone();
                 let jar = self.idx(tab).map_or(0, |i| self.jar(&self.tabs[i]));
                 let private = jar == 2;
-                let agent_dir = self
+                let into = self
                     .agent_dl
                     .get(&url)
                     .cloned()
@@ -5064,7 +5134,9 @@ impl App {
                         let dir = agent_policy::agent_downloads_dir_for(&folder);
                         let _ = std::fs::create_dir_all(&dir);
                         dir
-                    });
+                    })
+                    .or(dir)
+                    .unwrap_or_else(store::download_dir);
                 let start = move |cookie: String| {
                     if !cookie.is_empty() {
                         headers.push(format!("Cookie: {cookie}"));
@@ -5072,8 +5144,8 @@ impl App {
                     std::thread::spawn(move || {
                         let name = (!name.is_empty()).then_some(name);
                         let got = match row {
-                            Some(_) => aria.take(&u, &headers, name.as_deref(), agent_dir.as_deref(), size),
-                            None => aria.add_in(&u, &headers, name.as_deref(), false, agent_dir.as_deref()),
+                            Some(_) => aria.take(&u, &headers, name.as_deref(), Some(&into), size),
+                            None => aria.add_in(&u, &headers, name.as_deref(), false, Some(&into)),
                         };
                         let _ = match (got, row) {
                             (Ok(gid), _) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
@@ -5103,6 +5175,12 @@ impl App {
                 match asker {
                     Some(v) => engine::cookie_header(v, &url, start),
                     None => start(String::new()),
+                }
+            }
+            Ev::AskWhere(offer, split) => {
+                self.asking.push_back((*offer, split));
+                if self.asking.len() == 1 {
+                    self.ask_where();
                 }
             }
             Ev::AriaRefused(row) => {
@@ -5975,13 +6053,14 @@ impl App {
                     let name = format!("lumen-report-{:04}{:02}{:02}-{:02}{:02}.txt", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
                     let path = store::download_dir().join(&name);
                     let msg = match std::fs::write(&path, text) {
-                        Ok(()) => format!("Saved {name} in Downloads"),
-                        Err(_) => "could not write the report to Downloads".to_string(),
+                        Ok(()) => format!("Saved {name} in your download folder"),
+                        Err(_) => "could not write the report to your download folder".to_string(),
                     };
                     self.chrome.flash(msg);
                     self.push();
                 }
             }
+            "saveAs" => self.asked_where(id, m["path"].as_str().map(std::path::PathBuf::from)),
             "newtab" => {
                 self.new_tab(None, None);
             }
@@ -6490,7 +6569,7 @@ impl App {
                             let u = url.clone();
                             let headers: Vec<String> = Vec::new();
                             std::thread::spawn(move || {
-                                let _ = match aria.add(&u, &headers, None, false) {
+                                let _ = match aria.add_in(&u, &headers, None, false, Some(&store::download_dir())) {
                                     Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                                         gid,
                                         url: u,
@@ -6516,7 +6595,7 @@ impl App {
                         let b64 = b64.to_string();
                         let (aria, proxy) = (self.aria.clone(), self.ctx.proxy.clone());
                         std::thread::spawn(move || {
-                            let _ = match aria.add_torrent(&b64, &[]) {
+                            let _ = match aria.add_torrent(&b64, &[], &store::download_dir()) {
                                 Ok(gid) => proxy.send_event(Ev::AriaAdded(Box::new(engine::Added {
                                     gid,
                                     url: String::new(),
@@ -7481,6 +7560,7 @@ impl App {
         self.enforce_ram(now);
         self.settle_clear();
         self.ctx.aria_on.set(self.settings.accelerate_downloads);
+        self.ctx.ask_download.set(self.settings.ask_download && !headless());
         self.library.flush();
         if self.agent_seen.is_some_and(|t| now - t > Duration::from_secs(6)) {
             self.agent_seen = None;
@@ -7742,7 +7822,7 @@ impl App {
                 }
             }
             "back" if self.secret_open => match secret::move_out(name) {
-                Ok(_) => self.chrome.flash("Moved back to your Downloads folder".into()),
+                Ok(_) => self.chrome.flash("Moved back to your download folder".into()),
                 Err(_) => self.chrome.flash("Could not move it back".into()),
             },
             _ => {}
@@ -8317,7 +8397,7 @@ impl App {
                     self.agent_dl.clear();
                 }
                 self.agent_dl.insert(url.clone(), who.downloads.clone());
-                let _ = self.ctx.proxy.send_event(Ev::Handoff(Box::new(engine::Offer { tab, url, page, name: String::new(), orphan: false, held: None })));
+                let _ = self.ctx.proxy.send_event(Ev::Handoff(Box::new(engine::Offer { tab, url, page, name: String::new(), orphan: false, held: None, dir: None })));
                 let _ = reply.send(Ok(Value::Null));
             }
             Op::Downloads => {

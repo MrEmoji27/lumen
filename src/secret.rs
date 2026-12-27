@@ -71,27 +71,12 @@ fn plain(name: &str) -> std::io::Result<&str> {
 
 fn move_into(file: &Path, to: &Path) -> std::io::Result<PathBuf> {
     let name = file.file_name().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no file name"))?;
-    let dest = free_name(to, &name.to_string_lossy());
+    let dest = crate::store::free_name(to, &name.to_string_lossy());
     if fs::rename(file, &dest).is_err() {
         fs::copy(file, &dest)?;
         fs::remove_file(file)?;
     }
     Ok(dest)
-}
-
-fn free_name(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
-        _ => (name.to_string(), String::new()),
-    };
-    (2..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|p| !p.exists())
-        .unwrap_or(first)
 }
 
 #[cfg(test)]
@@ -118,7 +103,7 @@ mod tests {
         assert_eq!(list_in(&secret), vec![SecretFile { name: "report.pdf".into(), size: 3 }]);
         fs::write(&f, b"new").unwrap();
         let back = move_into(&inside, &downloads).unwrap();
-        assert_eq!(back.file_name().unwrap(), "report (2).pdf");
+        assert_eq!(back.file_name().unwrap(), "report (1).pdf");
         assert_eq!(fs::read(&f).unwrap(), b"new");
         let _ = fs::remove_dir_all(&root);
     }

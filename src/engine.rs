@@ -63,6 +63,8 @@ pub struct Offer {
     pub name: String,
     pub orphan: bool,
     pub held: Option<Dl>,
+    /// Where the person wants it. None: the usual folder.
+    pub dir: Option<PathBuf>,
 }
 
 pub struct Held {
@@ -141,6 +143,8 @@ pub enum Ev {
     VaultReady(Result<Box<crate::kdbx::Vault>, String>),
     PasswordsIn(String, usize, Result<usize, String>),
     Handoff(Box<Offer>),
+    /// The person says where first. True: big enough for aria2 after that.
+    AskWhere(Box<Offer>, bool),
     AriaRefused(u64),
     IsFile(u64),
     CutOff(u64, Instant),
@@ -259,6 +263,7 @@ pub struct Ctx {
     pub perms: RefCell<HashMap<u64, (ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>,
     pub waiting: RefCell<HashMap<u64, Waiting>>,
     pub aria_on: Cell<bool>,
+    pub ask_download: Cell<bool>,
     pub held: RefCell<HashMap<u64, Held>>,
     pub dl_tab: RefCell<HashMap<u64, u64>>,
     pub bypass: RefCell<std::collections::HashSet<String>>,
@@ -568,7 +573,7 @@ fn build_tab_in(
     );
     hook_zoom(&wv, id, ctx.proxy.clone());
     crate::glance::hook(&wv, id, ctx.proxy.clone());
-    hook_downloads(ctx, &wv, id, private);
+    hook_downloads(ctx, &wv, id, private, agent_page);
     hook_crash(&wv, id, ctx.proxy.clone());
     hook_permissions(ctx, &wv, id, agent_page);
     if !agent_page {
@@ -1550,7 +1555,7 @@ fn why_it_stopped(op: &ICoreWebView2DownloadOperation) -> &'static str {
     }
 }
 
-fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool) {
+fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool, agent: bool) {
     if let Ok(c9) = wv.webview().cast::<ICoreWebView2_9>() {
         let mut token = 0i64;
         unsafe {
@@ -1594,19 +1599,26 @@ fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool) {
                 let orphan = !back.as_bool() && (page.is_empty() || page == "about:blank" || page == url);
                 let _ = ctx.proxy.send_event(Ev::IsFile(tab));
                 ctx.dl_tab.borrow_mut().insert(id, tab);
-                let dl = dl_state(&op, id, private);
+                let mut dl = dl_state(&op, id, private);
                 let plain = ctx.bypass.borrow_mut().remove(&url);
+                let name = dl.path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+                let mut dir = std::path::Path::new(&dl.path).parent().map(PathBuf::from).filter(|_| !agent);
+                let ours = crate::store::download_dir();
+                if dir.as_ref().is_some_and(|d| !d.is_dir()) {
+                    dl.path = crate::store::free_name(&ours, &name).display().to_string();
+                    let _ = args.SetResultFilePath(&HSTRING::from(dl.path.as_str()));
+                    dir = Some(ours.clone());
+                }
                 // aria2 writes what it downloads to its session file: nothing of a private tab goes there.
-                if ctx.aria_on.get()
-                    && !plain
-                    && !private
-                    && url.starts_with("http")
-                    && dl.total >= WORTH_SPLITTING
+                let split = ctx.aria_on.get() && !plain && !private && url.starts_with("http") && dl.total >= WORTH_SPLITTING;
+                // Any other folder: the person named it a moment ago, in the page menu's Save as.
+                let ask = ctx.ask_download.get() && dir.as_ref() == Some(&ours);
+                if (ask || split)
                     && let Ok(deferral) = args.GetDeferral()
                 {
-                    let name = dl.path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
                     ctx.held.borrow_mut().insert(id, Held { args, deferral, op, private });
-                    let _ = ctx.proxy.send_event(Ev::Handoff(Box::new(Offer { tab, url, page, name, orphan, held: Some(dl) })));
+                    let offer = Box::new(Offer { tab, url, page, name, orphan, held: Some(dl), dir });
+                    let _ = ctx.proxy.send_event(if ask { Ev::AskWhere(offer, split) } else { Ev::Handoff(offer) });
                     return Ok(());
                 }
                 follow_download(&ctx, id, op, private);
@@ -1654,6 +1666,10 @@ pub fn held_is_ahead(ctx: &Ctx, id: u64) -> bool {
         let d = dl_state(&h.op, id, h.private);
         d.received * 2 > d.total
     })
+}
+
+pub fn save_held_as(ctx: &Ctx, id: u64, path: &std::path::Path) -> bool {
+    ctx.held.borrow().get(&id).is_some_and(|h| unsafe { h.args.SetResultFilePath(&HSTRING::from(path.as_os_str())) }.is_ok())
 }
 
 /// Ends the wait of a held download: `taken` stops it, else the page's own download goes on

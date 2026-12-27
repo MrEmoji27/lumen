@@ -386,13 +386,14 @@ impl Aria {
         self.remove(gid)
     }
 
-    pub fn add_torrent(&self, b64: &str, headers: &[String]) -> Result<String, String> {
+    pub fn add_torrent(&self, b64: &str, headers: &[String], dir: &Path) -> Result<String, String> {
         self.wait_ready()?;
         let (port, secret) = self.line()?;
         let mut options = serde_json::Map::new();
         if !headers.is_empty() {
             options.insert("header".to_string(), json!(headers));
         }
+        options.insert("dir".to_string(), json!(dir.display().to_string()));
         let gid = call(
             port,
             &secret,

@@ -381,7 +381,7 @@ Search bookmarks|Buscar marcadores|Buscar favoritos|Cari markah
 New folder|Carpeta nueva|Nova pasta|Folder baru
 Send to zemo|Enviar a zemo|Enviar para zemo|Kirim ke zemo
 Copy report|Copiar informe|Copiar relatório|Salin laporan
-Save to Downloads|Guardar en Descargas|Salvar em Downloads|Simpan ke Unduhan
+Save report|Guardar informe|Salvar relatório|Simpan laporan
 Gathering…|Reuniendo…|Reunindo…|Mengumpulkan…
 Keyboard shortcuts|Atajos de teclado|Atalhos de teclado|Pintasan papan tik
 Check for updates|Buscar actualizaciones|Procurar atualizações|Periksa pembaruan
@@ -592,6 +592,18 @@ Up|Subir|Acima|Naik
 Places|Lugares|Locais|Tempat
 Drives|Unidades|Unidades|Drive
 Reading…|Leyendo…|Lendo…|Membaca…
+Save this file|Guardar este archivo|Salvar este arquivo|Simpan berkas ini
+Choose the download folder|Elegir la carpeta de descargas|Escolher a pasta de downloads|Pilih folder unduhan
+Use this|Usar esta|Usar esta|Pakai ini
+No folders in here|No hay carpetas aquí|Nenhuma pasta aqui|Tidak ada folder di sini
+There is no such folder|Esa carpeta no existe|Essa pasta não existe|Folder itu tidak ada
+A file name cannot have a slash or any of these: : * ? " < >|Un nombre no puede llevar barras ni estos signos: : * ? " < >|Um nome não pode ter barras nem estes sinais: : * ? " < >|Nama berkas tidak boleh memuat garis miring atau tanda ini: : * ? " < >
+Lumen may not write in that folder|Lumen no puede escribir en esa carpeta|O Lumen não pode gravar nessa pasta|Lumen tidak boleh menulis di folder itu
+Download folder|Carpeta de descargas|Pasta de downloads|Folder unduhan
+Where files, torrents and videos go. If the folder is gone, they go to Downloads.|Adónde van archivos, torrents y videos. Si la carpeta no está, van a Descargas.|Para onde vão arquivos, torrents e vídeos. Se a pasta sumir, vão para Downloads.|Tujuan berkas, torrent, dan video. Kalau foldernya hilang, masuk ke Unduhan.
+Use Downloads|Usar Descargas|Usar Downloads|Pakai Unduhan
+Ask where to save each file|Preguntar dónde guardar cada archivo|Perguntar onde salvar cada arquivo|Tanya tempat menyimpan tiap berkas
+You pick a folder and a name before a page's file comes in. Torrents and videos go to the folder above.|Eliges carpeta y nombre antes de que baje el archivo de una página. Torrents y videos van a la carpeta de arriba.|Você escolhe a pasta e o nome antes de o arquivo de uma página baixar. Torrents e vídeos vão para a pasta acima.|Kamu memilih folder dan nama sebelum berkas dari halaman masuk. Torrent dan video masuk ke folder di atas.
 Nothing here fits|Aquí no hay nada que sirva|Nada aqui serve|Tidak ada yang cocok di sini
 Save|Guardar|Salvar|Simpan
 Presets|Muestras|Predefinidas|Prasetel

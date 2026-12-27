@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::{Value, json};
 use windows::Win32::{
-    Foundation::FILETIME,
+    Foundation::{FILETIME, LPARAM, WPARAM},
     Storage::FileSystem::{FileTimeToLocalFileTime, GetDriveTypeW, GetLogicalDrives},
     System::Time::FileTimeToSystemTime,
     UI::{
@@ -16,7 +16,8 @@ use windows::Win32::{
             FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_OneDrive, FOLDERID_Pictures, FOLDERID_Profile, KF_FLAG_DEFAULT,
             SHGetKnownFolderPath,
         },
-        WindowsAndMessaging::SetWindowTextW,
+        Controls::EM_SETSEL,
+        WindowsAndMessaging::{SendMessageW, SetWindowTextW},
     },
 };
 use windows::core::HSTRING;
@@ -34,6 +35,9 @@ pub enum FileWhat {
     Image,
     ThemeSave { text: String, suggested: String },
     ThemeOpen,
+    /// A page's file, held until this card says where.
+    Download { id: u64, name: String },
+    Folder,
 }
 
 impl FileWhat {
@@ -45,10 +49,15 @@ impl FileWhat {
             FileWhat::Image => "Choose a wallpaper",
             FileWhat::ThemeSave { .. } => "Export this look",
             FileWhat::ThemeOpen => "Import a look",
+            FileWhat::Download { .. } => "Save this file",
+            FileWhat::Folder => "Choose the download folder",
         }
     }
-    fn save(&self) -> bool {
-        matches!(self, FileWhat::ThemeSave { .. })
+    pub(super) fn save(&self) -> bool {
+        matches!(self, FileWhat::ThemeSave { .. } | FileWhat::Download { .. })
+    }
+    fn only_folders(&self) -> bool {
+        matches!(self, FileWhat::Download { .. } | FileWhat::Folder)
     }
     fn takes(&self, name: &str) -> bool {
         let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -58,11 +67,12 @@ impl FileWhat {
             FileWhat::Passwords => ext == "csv",
             FileWhat::Image => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif"),
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => ext == "json",
+            FileWhat::Download { .. } | FileWhat::Folder => false,
         }
     }
     fn start(&self) -> PathBuf {
         let wanted = match self {
-            FileWhat::Torrent | FileWhat::Passwords => FOLDERID_Downloads,
+            FileWhat::Torrent | FileWhat::Passwords | FileWhat::Download { .. } | FileWhat::Folder => FOLDERID_Downloads,
             FileWhat::Kdbx => FOLDERID_Documents,
             FileWhat::Image => FOLDERID_Pictures,
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => FOLDERID_Documents,
@@ -218,15 +228,18 @@ pub fn open_at(i: &mut Inner, what: FileWhat, dir: PathBuf) {
     i.close_cards();
     let suggested = match &what {
         FileWhat::ThemeSave { suggested, .. } => suggested.clone(),
+        FileWhat::Download { name, .. } => name.clone(),
         _ => String::new(),
     };
+    let save = what.save();
+    let sel = if what.only_folders() { usize::MAX } else { 0 };
     i.files = Some(FileCard {
         what,
         dir: dir.clone(),
         entries: None,
         note: None,
         seq: 1,
-        sel: 0,
+        sel,
         scroll: 0.0,
         jump: String::new(),
         jump_at: Instant::now(),
@@ -249,14 +262,20 @@ pub fn open_at(i: &mut Inner, what: FileWhat, dir: PathBuf) {
     start_read(i, &dir, 1);
     i.layout_edits();
     unsafe {
-        let _ = SetFocus(Some(i.file_path_edit));
+        let _ = SetFocus(Some(if save { i.file_name_edit } else { i.file_path_edit }));
+        if save {
+            let stem = suggested.rfind('.').filter(|n| *n > 0).unwrap_or(suggested.len());
+            let end = suggested[..stem].encode_utf16().count() as isize;
+            let _ = SendMessageW(i.file_name_edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(end)));
+        }
     }
     i.invalidate();
 }
 
 pub fn cancel(i: &mut Inner) {
-    if i.files.take().is_none() {
-        return;
+    let Some(card) = i.files.take() else { return };
+    if let FileWhat::Download { id, .. } = card.what {
+        send(&i.proxy, json!({"t": "saveAs", "id": id}));
     }
     unsafe {
         if windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == i.file_path_edit
@@ -275,16 +294,34 @@ pub fn nav_to(i: &mut Inner, dir: PathBuf) {
 
 pub fn go(i: &mut Inner) {
     let Some(card) = i.files.as_ref() else { return };
+    let typed = PathBuf::from(super::wide_text(i.file_path_edit).trim());
+    if card.what.only_folders() {
+        if !typed.is_dir() {
+            say(i, "There is no such folder");
+            return;
+        }
+        if typed != card.dir && card.what.save() {
+            nav(i, typed);
+            return;
+        }
+    }
+    if matches!(card.what, FileWhat::Folder) {
+        pick(i, &typed);
+        return;
+    }
     if card.what.save() {
         let name = super::wide_text(i.file_name_edit).trim().to_string();
         if name.is_empty() {
+            return;
+        }
+        if name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+            say(i, "A file name cannot have a slash or any of these: : * ? \" < >");
             return;
         }
         let path = card.dir.join(name);
         pick(i, &path);
         return;
     }
-    let typed = PathBuf::from(super::wide_text(i.file_path_edit));
     if typed.is_file() {
         pick(i, &typed);
         return;
@@ -297,12 +334,25 @@ pub fn go(i: &mut Inner) {
     open_entry(i, sel);
 }
 
+fn say(i: &mut Inner, what: &str) {
+    if let Some(c) = i.files.as_mut() {
+        c.note = Some(what.into());
+    }
+    i.invalidate();
+}
+
+fn can_write(dir: &Path) -> bool {
+    let probe = dir.join(format!(".lumen-{}.tmp", std::process::id()));
+    let ok = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).is_ok();
+    ok && std::fs::remove_file(&probe).is_ok()
+}
+
 fn nav(i: &mut Inner, dir: PathBuf) {
     let Some(card) = i.files.as_mut() else { return };
     card.dir = dir.clone();
     card.entries = None;
     card.note = None;
-    card.sel = 0;
+    card.sel = if card.what.only_folders() { usize::MAX } else { 0 };
     card.scroll = 0.0;
     card.seq += 1;
     let seq = card.seq;
@@ -421,6 +471,23 @@ fn pick(i: &mut Inner, path: &Path) {
             cancel(i);
             super::pages::apply_theme(i, t);
         }
+        FileWhat::Download { id, .. } => {
+            if !can_write(path.parent().unwrap_or(&path)) {
+                say(i, "Lumen may not write in that folder");
+                return;
+            }
+            // The answer goes first: the no that `cancel` sends then finds nothing waiting.
+            send(&i.proxy, json!({"t": "saveAs", "id": id, "path": path.to_string_lossy()}));
+            cancel(i);
+        }
+        FileWhat::Folder => {
+            if !can_write(&path) {
+                say(i, "Lumen may not write in that folder");
+                return;
+            }
+            cancel(i);
+            super::pages::set(i, "download_dir", json!(path.to_string_lossy()));
+        }
     }
 }
 
@@ -455,9 +522,14 @@ pub fn key(i: &mut Inner, vk: u32) -> bool {
         v if v == VK_DOWN.0 as u32 || v == VK_UP.0 as u32 => {
             let n = i.files.as_ref().map(|c| shown(c).len()).unwrap_or(0);
             if n > 0 {
-                let step: isize = if v == VK_DOWN.0 as u32 { 1 } else { -1 };
+                let down = v == VK_DOWN.0 as u32;
                 if let Some(c) = i.files.as_mut() {
-                    c.sel = (c.sel as isize + step).rem_euclid(n as isize) as usize;
+                    c.sel = match (c.sel >= n, down) {
+                        (true, true) => 0,
+                        (true, false) => n - 1,
+                        (_, true) => (c.sel + 1) % n,
+                        (_, false) => (c.sel + n - 1) % n,
+                    };
                     c.scroll_to();
                 }
                 i.invalidate();
@@ -529,7 +601,7 @@ pub fn clicked_outside(i: &mut Inner, h: &Option<Hit>) {
 
 pub fn click_row(i: &mut Inner, n: usize) {
     let Some(card) = i.files.as_ref() else { return };
-    let was = card.sel;
+    let was = if card.what.only_folders() { n } else { card.sel };
     if let Some(c) = i.files.as_mut() {
         c.sel = n;
     }
@@ -678,7 +750,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
             i.gfx.unclip();
             if list.is_empty() {
                 if let Some(r) = card.rows.first() {
-                    i.gfx.text("Nothing here fits", R::new(r.x + 8.0, r.y, r.w, r.h), lo.font(12.5, 450), th.faint);
+                    i.gfx.text(if card.what.only_folders() { "No folders in here" } else { "Nothing here fits" }, R::new(r.x + 8.0, r.y, r.w, r.h), lo.font(12.5, 450), th.faint);
                 }
             }
         }
@@ -696,7 +768,11 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
         i.gfx.text_own(&name, R::new(name_box.x + 8.0, name_box.y, name_box.w - 16.0, name_box.h), lo.font(12.5, 450), th.text);
         i.hit(name_box, Hit::FileName);
     }
-    let go_label = if card.what.save() { "Save" } else { "Open" };
+    let go_label = match card.what {
+        FileWhat::Folder => "Use this",
+        _ if card.what.save() => "Save",
+        _ => "Open",
+    };
     i.pill_button(go, go_label, Hit::FileGo, true, 1.0);
     i.pill_button(cancel, "Cancel", Hit::FileCancel, false, 1.0);
     i.files = Some(card);
