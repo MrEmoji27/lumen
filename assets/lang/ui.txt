@@ -747,6 +747,13 @@ Agents are off. Settings > AI agent turns them on.|Los agentes están apagados. 
 This tab is an agent's own. Its row in the sidebar takes a message.|Esta pestaña es de un agente. Su fila en la barra lateral acepta mensajes.|Esta aba é de um agente. A linha dele na barra lateral aceita mensagens.|Tab ini milik agen. Barisnya di bilah samping menerima pesan.
 A private or a locked tab never goes to an agent.|Una pestaña privada o bloqueada nunca va a un agente.|Uma aba privada ou bloqueada nunca vai para um agente.|Tab privat atau terkunci tidak pernah diserahkan ke agen.
 Open a page first.|Abre primero una página.|Abra uma página primeiro.|Buka halaman dulu.
+What agents brought back  {n}|Lo que trajeron los agentes  {}|O que os agentes trouxeram  {}|Yang dibawa agen  {}
+Forget all|Olvidar todo|Esquecer tudo|Lupakan semua
+Forget|Olvidar|Esquecer|Lupakan
+Could not copy|No se pudo copiar|Não foi possível copiar|Tidak bisa menyalin
+1 page read|1 página leída|1 página lida|1 halaman dibaca
+{} pages read|{} páginas leídas|{} páginas lidas|{} halaman dibaca
+did not finish|no terminó|não terminou|tidak selesai
 Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
 One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
 Save to…|Guardar en…|Salvar em…|Simpan ke…

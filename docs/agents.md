@@ -321,6 +321,9 @@ in the accent colour.
 - **Pause and take over** brings the run's tab to the front and hands it to the person. While it is
   paused the agent may only call `browser_handoff`; pressing Done gives the tab back and the run
   goes on.
+- **What it brought back stays.** When a run ends, the page keeps the task, the last 40 lines the agent said and the pages
+  it read (60 at most, no search results), as links. Say your answer last and in full: that is what the person finds
+  there. An agent that came over MCP leaves its pages only. It is `runs.json` in Lumen's data folder.
 - **Safety in the task.** Every task Lumen sends ends with: before you pay, send a message, delete
   anything, or log in, stop and call `browser_handoff` with one line, and wait. The same rule is in
   the MCP instructions every agent reads at `initialize`.

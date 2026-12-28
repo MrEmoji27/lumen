@@ -272,6 +272,7 @@ pub struct UiState {
     pub privacy_today: Option<crate::privacy_stats::Counts>,
     pub dl_unseen: bool,
     pub drive: Option<DriveView>,
+    pub runs: Rc<Vec<UiRun>>,
     pub doctor: Option<DoctorView>,
     pub bug_report: Option<String>,
     pub bug_sent: bool,
@@ -310,6 +311,12 @@ pub struct DriveView {
     pub steps: Vec<(String, Option<u64>)>,
     pub log: Vec<String>,
     pub exit: Option<i32>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct UiRun {
+    pub when: String,
+    pub run: crate::runs::Run,
 }
 
 struct AgentGroup<'a> {

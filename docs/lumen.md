@@ -377,7 +377,9 @@ config holds a path, never a secret.
 - `lumen.exe --headless` runs Lumen off-screen: no focus, no taskbar button, no sound.
 - Drive: type a task, press Run, and Lumen starts an agent CLI on it. The page shows the steps in
   plain words ("going to amazon.com", "typing ...") with how long each took, and what the agent
-  says beside them.
+  says beside them. When a run ends, its last words and the pages it read stay on that page, as links. The pages of an
+  agent you started elsewhere stay too. Up to 50 runs, on this PC only. Forget one, or all; clearing the history clears
+  them. A site you told Lumen never to remember is never in there, and a run that went there keeps no words.
 
 <img class="shot" alt="The Drive page: the task card with Run, six numbered steps with times, the last marked NOW, and the agent's words" src="img/look-drive.png">
 

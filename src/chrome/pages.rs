@@ -75,6 +75,9 @@ pub enum PageHit {
     ClearData,
     DriveStart,
     DriveStop,
+    RunOpen(u64),
+    RunCopy(u64),
+    RunForget(Option<u64>),
     DrivePause,
     DefaultMake,
     DefaultOff,
@@ -161,6 +164,8 @@ pub struct Page {
     changes: Option<(f32, Vec<ChangeBlock>)>,
     bug_lines: Option<(f32, usize, Vec<String>)>,
     back: &'static str,
+    /// The run whose words and pages are shown. 0: none, unset: the newest.
+    run_open: Option<u64>,
 }
 
 struct BmDrag {
@@ -708,7 +713,8 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
     i.gfx.clip(below);
     let mut y = card.bottom() + lo.s4 - i.page.scroll;
 
-    match &s.drive {
+    match s.drive.as_ref().filter(|d| d.running || s.runs.is_empty()) {
+        None if !s.runs.is_empty() => {}
         None => {
             let hint = "Give it a task and press Run. It browses in its own agent tabs, in a profile of its own: it never touches your tabs or your logins. Everything it downloads lands in \"Agent downloads\" under its own name.";
             y = empty_state(i, R::new(col.x, y + lo.s4, col.w, 170.0), "send", "Nothing has run yet", hint) + lo.s4;
@@ -767,6 +773,9 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
             y += h + lo.s5;
         }
     }
+    if !s.runs.is_empty() {
+        y = draw_runs(i, col, y, below, s) + lo.s4;
+    }
     i.gfx.text(&format!("Command: {}", s.settings.drive_cmd), R::new(col.x + 4.0, y, col.w, 20.0), lo.small, th.faint);
     i.gfx.text("Safety: the task Lumen sends tells the agent to call browser_handoff before paying, sending or deleting.", R::new(col.x + 4.0, y + 20.0, col.w, 20.0), lo.small, th.faint);
     y += 44.0;
@@ -774,6 +783,94 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
     i.gfx.unclip();
     i.page.max = (y + i.page.scroll - st.bottom() + 30.0).max(0.0);
     close_button(i, st);
+}
+
+fn draw_runs(i: &mut Inner, col: R, y: f32, view: R, s: &UiState) -> f32 {
+    let lo = i.look.clone();
+    let th = i.theme;
+    const HEAD: f32 = 58.0;
+    const LINE: f32 = 20.0;
+    const PAGE: f32 = 34.0;
+    let running = s.drive.as_ref().is_some_and(|d| d.running);
+    let open = i.page.run_open.unwrap_or(if running { 0 } else { s.runs[0].run.at });
+    let top = y;
+    let mut y = group_label(i, col, y, "What agents brought back", s.runs.len());
+    row_action(i, col.right(), top - 6.0, "Forget all", PageHit::RunForget(None));
+    let sees = |y: f32, h: f32| y + h >= view.y && y <= view.bottom();
+    for super::UiRun { when, run } in s.runs.iter() {
+        let on = run.at == open;
+        let words: Vec<String> = if on { run.said.lines().flat_map(|l| wrap_lines(i, l, lo.body, col.w - 40.0)).collect() } else { Vec::new() };
+        let pages = if on { run.pages.as_slice() } else { &[] };
+        let gap = |n: usize| if n > 0 { 12.0 } else { 0.0 };
+        let h = HEAD + words.len() as f32 * LINE + gap(words.len()) + pages.len() as f32 * PAGE + gap(pages.len());
+        let card = R::new(col.x, y, col.w, h);
+        y += h + 8.0;
+        if !sees(card.y, h) {
+            continue;
+        }
+        i.gfx.round(card, lo.r_card, th.raise);
+        i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+        let head = R::new(card.x, card.y, card.w, HEAD);
+        let hit = Hit::Page(PageHit::RunOpen(if on { 0 } else { run.at }));
+        if i.is_hover(&hit) && !on {
+            i.gfx.round(head.inset(4.0, 4.0), lo.r_md, th.hover);
+        }
+        i.hit(head, hit);
+        let mut right = card.right() - 12.0;
+        if on {
+            right = row_action(i, right, card.y + 15.0, "Forget", PageHit::RunForget(Some(run.at)));
+            right = row_action(i, right, card.y + 15.0, "Copy", PageHit::RunCopy(run.at));
+        }
+        let tw = (right - 12.0 - card.x - 20.0).max(80.0);
+        let title = if run.task.is_empty() { &run.name } else { &run.task };
+        i.gfx.text_own(title, R::new(card.x + 20.0, card.y + 9.0, tw, 22.0), lo.body_strong, th.text);
+        let mut sub = vec![when.clone()];
+        if run.secs > 0 {
+            sub.push(fmt_secs(run.secs));
+        }
+        if !run.pages.is_empty() {
+            sub.push(crate::lang::t(if run.pages.len() == 1 { "1 page read" } else { "{} pages read" }).replace("{}", &run.pages.len().to_string()));
+        }
+        if run.failed {
+            sub.push(crate::lang::t("did not finish").into_owned());
+        }
+        if !run.task.is_empty() {
+            sub.push(run.name.clone());
+        }
+        i.gfx.text_own(&sub.join(" · "), R::new(card.x + 20.0, card.y + 31.0, tw, 18.0), lo.small, th.faint);
+        let mut ly = head.bottom();
+        for line in &words {
+            if sees(ly, LINE) {
+                i.gfx.text_own(line, R::new(card.x + 20.0, ly, col.w - 40.0, LINE), lo.body, th.dim);
+            }
+            ly += LINE;
+        }
+        ly += gap(words.len());
+        for p in pages {
+            let r = R::new(card.x, ly, card.w, PAGE);
+            ly += PAGE;
+            if !sees(r.y, PAGE) {
+                continue;
+            }
+            let hit = Hit::Page(PageHit::OpenUrl(p.url.clone()));
+            if i.is_hover(&hit) {
+                i.gfx.round(r.inset(8.0, 1.0), lo.r_md, th.hover);
+            }
+            let host = super::host(&p.url);
+            site_icon(i, R::new(r.x + 20.0, r.y + 9.0, 16.0, 16.0), &host);
+            let hf = lo.mono_at(11.5, 450);
+            let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
+            let name = if p.title.is_empty() { &p.url } else { &p.title };
+            i.gfx.text_own(name, R::new(r.x + 46.0, r.y, (r.w - 46.0 - 20.0 - hw - 12.0).max(60.0), PAGE), lo.body, th.text);
+            i.gfx.text_own(&host, R::new(r.right() - 20.0 - hw, r.y, hw, PAGE), hf.align(Align::Right), th.faint);
+            i.hit(r, hit);
+        }
+    }
+    y
+}
+
+fn fmt_secs(s: u64) -> String {
+    if s < 60 { format!("{s} s") } else if s < 3600 { format!("{} min", s / 60) } else { format!("{} h {:02} min", s / 3600, s % 3600 / 60) }
 }
 
 fn row_label(i: &Inner, r: R, label: &str, hint: &str, control_w: f32) -> f32 {
@@ -3582,6 +3679,19 @@ pub fn click(i: &mut Inner, p: PageHit) {
         }
         PageHit::DriveStart => send(&i.proxy, json!({"t": "driveStart"})),
         PageHit::DriveStop => send(&i.proxy, json!({"t": "driveStop"})),
+        PageHit::RunOpen(at) => {
+            i.page.run_open = Some(at);
+            i.invalidate();
+        }
+        PageHit::RunCopy(at) => {
+            let text = i.state.as_ref().and_then(|s| s.runs.iter().find(|r| r.run.at == at)).map(|r| crate::runs::text(&r.run));
+            if let Some(text) = text {
+                let done = super::copy_text(i.hwnd, &text);
+                i.page.flash = Some((if done { "Copied" } else { "Could not copy" }.into(), std::time::Instant::now()));
+                i.invalidate();
+            }
+        }
+        PageHit::RunForget(at) => send(&i.proxy, json!({"t": "runForget", "at": at})),
         PageHit::DrivePause => send(&i.proxy, json!({"t": "drivePause"})),
         PageHit::ClearHistory => {
             ask_range(i, |i, since| send(&i.proxy, json!({"t": "clearHistory", "since": since})));

@@ -48,6 +48,7 @@ mod picture;
 mod pins;
 mod secret;
 mod recall;
+mod runs;
 #[cfg(feature = "servo")]
 mod servo_engine;
 mod share;
@@ -767,6 +768,9 @@ struct App {
     next_trim: Option<Instant>,
     away: Option<Away>,
     behind_since: Option<Instant>,
+    trails: runs::Trails,
+    /// The Drive page's list, only while it is open.
+    past: std::cell::RefCell<Option<Rc<Vec<chrome::UiRun>>>>,
     low_mem_said: Option<Instant>,
     prev_cpu: HashMap<u32, u64>,
     prev_at: Instant,
@@ -1263,6 +1267,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         next_trim: None,
         away: None,
         behind_since: None,
+        trails: runs::Trails::default(),
+        past: std::cell::RefCell::new(None),
         low_mem_said: None,
         prev_cpu: HashMap::new(),
         prev_at: Instant::now(),
@@ -1633,6 +1639,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             }
             app.library.flush();
             app.progress.save(true);
+            app.keep_open_runs();
             app.clear_on_exit();
             app.save_session();
             app.forget_copied();
@@ -2796,6 +2803,7 @@ impl App {
                     .flat_map(|(o, r)| r.iter().map(move |(k, a)| (o.clone(), k.clone(), *a)))
                     .collect(),
                 drive: self.drive_view(),
+                runs: self.past_runs(),
                 essentials,
                 archived: self.archived.iter().rev().map(|a| chrome::UiArchived { url: a.url.clone(), title: a.title.clone(), when: ago(a.when) }).collect(),
                 bug_report: (self.panel == Panel::Bug).then(|| self.bug_report.clone()).flatten(),
@@ -4238,6 +4246,8 @@ impl App {
         self.library.flush();
         self.recall.forget_site(site);
         self.progress.forget_site(site);
+        runs::forget_site(site);
+        self.past.replace(None);
         self.site_favs.retain(|h, _| !forget::of(site, h));
         sitefavs::save(&self.site_favs);
         favicons::forget_site(site);
@@ -5285,6 +5295,10 @@ impl App {
             Ev::Title(id, t) => {
                 if let Some(i) = self.idx(id) {
                     if self.tabs[i].title != t {
+                        let tab = &self.tabs[i];
+                        if tab.agent && !tab.loading {
+                            self.trails.saw(&tab.owner, &tab.url, &t);
+                        }
                         self.show_title(i, t);
                     }
                 }
@@ -5381,6 +5395,10 @@ impl App {
                         // keeps when trimmed a second later (Wikipedia: 64-80 MB against 33-36).
                         if !on && self.away.is_some() && self.tabs[i].visible {
                             self.next_trim = Some(Instant::now() + WATCH_POLL);
+                        }
+                        if !on && self.tabs[i].agent {
+                            let t = &self.tabs[i];
+                            self.trails.saw(&t.owner, &t.url, &t.title);
                         }
                         if !on
                             && let Some((url, place)) = self.tabs[i].place.take()
@@ -7543,6 +7561,8 @@ impl App {
                 let since = m["since"].as_u64();
                 self.library.clear_history(since);
                 self.progress.clear(since);
+                runs::clear(since);
+                self.past.replace(None);
                 self.forget_site_favs(since);
                 self.recall.clear(since);
                 self.library.flush();
@@ -7556,6 +7576,8 @@ impl App {
                 let more = m["more"].as_bool().unwrap_or(false);
                 self.library.clear_history(since);
                 self.progress.clear(since);
+                runs::clear(since);
+                self.past.replace(None);
                 self.forget_site_favs(since);
                 self.recall.clear(since);
                 self.library.flush();
@@ -7728,6 +7750,14 @@ impl App {
                 self.push();
             }
             "driveStart" => self.drive_start(),
+            "runForget" => {
+                match m["at"].as_u64() {
+                    Some(at) => runs::remove(at),
+                    None => runs::clear(None),
+                }
+                self.past.replace(None);
+                self.push();
+            }
             "driveStop" => self.drive_stop("stopped by the person"),
             "drivePause" => self.drive_pause(),
             "handoffDecline" => {
@@ -8296,6 +8326,7 @@ impl App {
         if headless() && self.handoff.is_none() && !self.tabs.iter().any(|t| t.agent) && now - self.agent_last > agent_idle() {
             self.library.flush();
             self.progress.save(true);
+            self.keep_open_runs();
             self.clear_on_exit();
             self.save_session();
             self.save_downloads();
@@ -9316,7 +9347,56 @@ impl App {
             .collect()
     }
 
+    fn keep_run(&mut self, session: &str, mut run: runs::Run) {
+        let trail = self.trails.take(session);
+        if trail.hush {
+            run.said.clear();
+        }
+        if run.secs == 0 {
+            run.secs = trail.secs;
+        }
+        run.pages = trail.pages;
+        if run.task.is_empty() && run.pages.is_empty() {
+            return;
+        }
+        runs::add(run);
+        self.past.replace(None);
+    }
+
+    fn keep_drive_run(&mut self) {
+        let Some(d) = &self.drive else { return };
+        let said: Vec<String> = d.out.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().take(40).rev().cloned().collect();
+        let run = runs::Run { name: d.name.clone(), task: d.task.clone(), said: said.join("\n"), secs: d.started.elapsed().as_secs().max(1), failed: d.exit != Some(0), ..Default::default() };
+        let session = d.session.clone().unwrap_or_default();
+        self.keep_run(&session, run);
+    }
+
+    /// Lumen closes while agents are at work.
+    fn keep_open_runs(&mut self) {
+        if self.drive.as_ref().is_some_and(|d| d.exit.is_none()) {
+            self.keep_drive_run();
+        }
+        for s in self.trails.sessions() {
+            let name = self.agent.session(&s).map(|w| w.name).unwrap_or_default();
+            self.keep_run(&s, runs::Run { name, ..Default::default() });
+        }
+    }
+
+    fn past_runs(&self) -> Rc<Vec<chrome::UiRun>> {
+        if self.panel != Panel::Drive {
+            self.past.replace(None);
+            return Rc::default();
+        }
+        let when = |at: u64| {
+            let (day, time) = local_day_time(at / 1000);
+            format!("{day} {time}")
+        };
+        let list = || runs::load().into_iter().map(|run| chrome::UiRun { when: when(run.at), run }).collect();
+        self.past.borrow_mut().get_or_insert_with(|| Rc::new(list())).clone()
+    }
+
     fn end_agent_session(&mut self, who: &agent::Who) {
+        self.keep_run(&who.session, runs::Run { name: who.name.clone(), ..Default::default() });
         let ids: Vec<u64> = self.tabs.iter().filter(|t| t.agent && t.owner == who.session).map(|t| t.id).collect();
         for id in ids {
             self.close(id);
@@ -9445,6 +9525,7 @@ impl App {
         let _ = d.child.kill();
         d.exit = Some(-1);
         let (name, session) = (d.name.clone(), d.session.clone());
+        self.keep_drive_run();
         if self.handoff.as_ref().is_some_and(|h| self.idx(h.tab).is_some_and(|i| self.tabs[i].owner == session.clone().unwrap_or_default())) {
             if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
                 let _ = r.send(Err("the Drive run was stopped".into()));
@@ -9505,6 +9586,7 @@ impl App {
         let code = d.child.try_wait().ok().flatten().and_then(|s| s.code());
         d.exit = Some(code.unwrap_or(-1));
         let (name, session) = (d.name.clone(), d.session.clone());
+        self.keep_drive_run();
         let next = session.as_deref().map(|s| self.agent.take_later(s)).unwrap_or_default();
         if let Some(sid) = session
             && let Some(who) = self.agent.end_session(&sid)
@@ -9893,6 +9975,7 @@ impl App {
         }
         self.library.clear_history(None);
         self.progress.clear(None);
+        runs::clear(None);
         self.forget_site_favs(None);
         self.library.flush();
         if let Some(v) = self.plain_view() {
