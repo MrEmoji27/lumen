@@ -738,6 +738,15 @@ Embeds|Contenido incrustado|Conteúdo incorporado|Sematan
 Embeds wait for my click|Lo incrustado espera a mi clic|O conteúdo incorporado espera meu clique|Sematan menunggu klik saya
 A video, a post or a map from another site shows a button until you press it. Each one costs as much as a page of its own. The sites that may load them: the site's card, Embeds, Allow.|Un video, una publicación o un mapa de otro sitio muestra un botón hasta que lo pulses. Cada uno cuesta tanto como una página propia. Los sitios que pueden cargarlos: la tarjeta del sitio, Contenido incrustado, Permitir.|Um vídeo, uma publicação ou um mapa de outro site mostra um botão até você clicar. Cada um custa tanto quanto uma página própria. Os sites que podem carregá-los: o cartão do site, Conteúdo incorporado, Permitir.|Video, kiriman, atau peta dari situs lain menampilkan tombol sampai kamu menekannya. Masing-masing memakan memori sebanyak satu halaman. Situs yang boleh memuatnya: kartu situs, Sematan, Izinkan.
 Load {}|Cargar {}|Carregar {}|Muat {}
+Hand this page to an agent|Pasar esta página a un agente|Passar esta página a um agente|Serahkan halaman ini ke agen
+This page, to an agent|Esta página, a un agente|Esta página, para um agente|Halaman ini, untuk agen
+New run|Tarea nueva|Nova tarefa|Tugas baru
+Lends it the tab. It reads this on its next call.|Le presta la pestaña. Lo lee en su próxima llamada.|Empresta a aba. Ele lê isto na próxima chamada.|Meminjamkan tab. Agen membacanya pada panggilan berikutnya.
+Lends it the tab. The Drive page shows the run.|Le presta la pestaña. La página Drive muestra la tarea.|Empresta a aba. A página Drive mostra a tarefa.|Meminjamkan tab. Halaman Drive menampilkan tugasnya.
+Agents are off. Settings > AI agent turns them on.|Los agentes están apagados. Se encienden en Ajustes > Agente de IA.|Os agentes estão desligados. Ligue em Configurações > Agente de IA.|Agen dimatikan. Nyalakan di Pengaturan > Agen AI.
+This tab is an agent's own. Its row in the sidebar takes a message.|Esta pestaña es de un agente. Su fila en la barra lateral acepta mensajes.|Esta aba é de um agente. A linha dele na barra lateral aceita mensagens.|Tab ini milik agen. Barisnya di bilah samping menerima pesan.
+A private or a locked tab never goes to an agent.|Una pestaña privada o bloqueada nunca va a un agente.|Uma aba privada ou bloqueada nunca vai para um agente.|Tab privat atau terkunci tidak pernah diserahkan ke agen.
+Open a page first.|Abre primero una página.|Abra uma página primeiro.|Buka halaman dulu.
 Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
 One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
 Save to…|Guardar en…|Salvar em…|Simpan ke…

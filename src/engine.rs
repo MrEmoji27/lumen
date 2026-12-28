@@ -246,6 +246,7 @@ pub enum Action {
     FillLogin,
     Passwords,
     Picture,
+    HandPage,
 }
 
 /// What a new window asked for, as WebView2 tells it before wry does.
@@ -1487,6 +1488,7 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
         (true, true, false, v) if v == k('L') => FillLogin,
         (true, true, false, v) if v == k('P') => Passwords,
         (true, true, false, v) if v == k('S') => Picture,
+        (true, true, false, v) if v == k('H') => HandPage,
         (false, false, false, F6) => Omnibox,
         (true, false, false, TAB) => NextTab,
         (true, true, false, TAB) => PrevTab,

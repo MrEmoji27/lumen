@@ -231,7 +231,7 @@ const ENGINES: [(&str, &str); 5] = [
     ("Bing", "https://www.bing.com/search?q=%s"),
     ("Startpage", "https://www.startpage.com/do/search?q=%s"),
 ];
-const KEYS: [(&str, &str); 34] = [
+const KEYS: [(&str, &str); 35] = [
     ("New tab", "Ctrl+T"),
     ("New private tab", "Ctrl+Shift+N"),
     ("New private tab that closes itself", "Ctrl+Shift+E"),
@@ -257,6 +257,7 @@ const KEYS: [(&str, &str); 34] = [
     ("History / bookmarks", "Ctrl+H / Ctrl+Shift+O"),
     ("Passwords / fill in your login", "Ctrl+Shift+P / Ctrl+Shift+L"),
     ("Picture of the page", "Ctrl+Shift+S"),
+    ("Hand this page to an agent", "Ctrl+Shift+H"),
     ("Downloads", "Ctrl+J"),
     ("Reader view", "F9"),
     ("Read aloud in reader view", "F7"),

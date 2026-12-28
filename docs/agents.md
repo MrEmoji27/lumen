@@ -293,6 +293,11 @@ the tab goes to another site, when it closes, or when you choose **Stop letting 
 tab**. A lent tab can be read and steered. It can never be scripted (no eval), never get uploads,
 never be closed or resized by an agent.
 
+**Ctrl+Shift+H** does it in one go: type what should happen with the open page, pick an agent that is connected or a
+new Drive run, press Enter. That lends the tab and passes on your words, the tab's number and its site. The page's
+title stays out: a page writes its own title, and an agent takes these words for yours. A private or a locked tab never
+goes.
+
 While a tab is lent, Lumen records its network requests and the browser's own log, from the
 moment you lend it. `browser_network`, `browser_network_body` and `browser_console` read that
 record. The page's own console lines are not recorded: catching them takes a DevTools switch a

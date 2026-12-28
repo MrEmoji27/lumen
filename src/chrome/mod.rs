@@ -742,10 +742,19 @@ pub(crate) struct Inner {
     files: Option<files::FileCard>,
 }
 
+#[derive(Clone)]
 struct Say {
     session: String,
     name: String,
     mode: usize,
+    /// The tab that goes along, and the agents it may go to. After the last one: a new run.
+    page: Option<(u64, Vec<(String, String)>)>,
+}
+
+impl Say {
+    fn modes(&self) -> usize {
+        self.page.as_ref().map_or(SAY_MODES.len(), |(_, to)| to.len() + 1)
+    }
 }
 
 const SAY_MODES: [(&str, &str, &str); 3] = [
@@ -1011,6 +1020,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         ("close", "Close tab", PalRun::Msg(json!({"t": "close", "id": active}))),
         ("reload", "Reload", PalRun::Msg(json!({"t": "reload"}))),
         ("image", "Picture of the page", PalRun::Msg(json!({"t": "pictureAsk"}))),
+        ("send", "Hand this page to an agent", PalRun::Msg(json!({"t": "handAsk"}))),
         ("sliders", "Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
         ("palette", "Settings: Look", PalRun::Set("look".into())),
         ("sidebar", "Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
@@ -1866,7 +1876,14 @@ impl Chrome {
 
     pub fn open_message(&self, session: &str, name: &str) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
-        i.open_say(session.to_string(), name.to_string());
+        i.open_say(Say { session: session.to_string(), name: name.to_string(), mode: 0, page: None });
+    }
+
+    /// `awake`: the first of them called a moment ago.
+    pub fn open_hand(&self, tab: u64, to: Vec<(String, String)>, awake: bool) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        let mode = if awake { 0 } else { to.len() };
+        i.open_say(Say { session: String::new(), name: String::new(), mode, page: Some((tab, to)) });
     }
 
     pub fn file_list(&self, m: &serde_json::Value) {
@@ -2619,13 +2636,13 @@ impl Inner {
         self.invalidate();
     }
 
-    fn open_say(&mut self, session: String, name: String) {
+    fn open_say(&mut self, say: Say) {
         self.close_search();
         self.close_palette();
         if self.state.as_ref().is_some_and(|s| s.settings.compact) {
             send(&self.proxy, json!({"t": "peek", "on": true}));
         }
-        self.say = Some(Say { session, name, mode: 0 });
+        self.say = Some(say);
         self.card_opened();
         unsafe {
             SetWindowTextW(self.say_edit, &HSTRING::from("")).ok();
@@ -2641,6 +2658,12 @@ impl Inner {
         let text = wide_text(self.say_edit).trim().to_string();
         let Some(say) = self.say.as_ref() else { return };
         if text.is_empty() {
+            return;
+        }
+        if let Some((tab, to)) = &say.page {
+            let session = to.get(say.mode).map_or("", |(s, _)| s.as_str());
+            send(&self.proxy, json!({"t": "handPage", "id": tab, "session": session, "text": text}));
+            self.close_say();
             return;
         }
         let kind = SAY_MODES[say.mode.min(2)].1;
@@ -4014,12 +4037,14 @@ impl Inner {
         let lo = self.look.clone();
         let th = lo.theme;
         let Some(sb) = self.float_area() else { return };
-        let Some((session, name, mode)) = self.say.as_ref().map(|s| (s.session.clone(), s.name.clone(), s.mode)) else { return };
+        let Some(Say { session, name, mode, page }) = self.say.clone() else { return };
         let card = say_card(sb, self.cards_right());
         self.float_card(card, 1.0);
         self.hit(card, Hit::SayCard);
-        self.gfx.circle(card.x + 18.0, card.y + 22.0, 4.0, agent_color(&session));
-        self.gfx.text(&format!("Message to {name}"), R::new(card.x + 30.0, card.y + 10.0, card.w - 66.0, 24.0), lo.font(12.5, 600), th.text);
+        let to = page.as_ref().map(|(_, to)| to.as_slice());
+        let head = if to.is_some() { "This page, to an agent".to_string() } else { format!("Message to {name}") };
+        self.gfx.circle(card.x + 18.0, card.y + 22.0, 4.0, if to.is_some() { th.accent } else { agent_color(&session) });
+        self.gfx.text(&head, R::new(card.x + 30.0, card.y + 10.0, card.w - 66.0, 24.0), lo.font(12.5, 600), th.text);
         let x = R::new(card.right() - 34.0, card.y + 8.0, 26.0, 26.0);
         if self.is_hover(&Hit::SayClose) {
             self.gfx.round(x, lo.round(x.h), th.hover);
@@ -4032,11 +4057,19 @@ impl Inner {
         if wide_text(self.say_edit).is_empty() {
             self.gfx.text("Tell it what to do", R::new(field.x + 10.0, field.y, field.w - 20.0, field.h), lo.font(12.5, 400), th.faint);
         }
-        let cells: Vec<(&str, Hit)> = SAY_MODES.iter().enumerate().map(|(n, (label, _, _))| (*label, Hit::SayMode(n))).collect();
+        let cells: Vec<(&str, Hit)> = match to {
+            Some(to) => to.iter().map(|(_, name)| name.as_str()).chain(["New run"]).enumerate().map(|(n, label)| (label, Hit::SayMode(n))).collect(),
+            None => SAY_MODES.iter().enumerate().map(|(n, (label, _, _))| (*label, Hit::SayMode(n))).collect(),
+        };
         self.seg_cells(R::new(card.x + 12.0, card.y + 88.0, card.w - 24.0, 30.0), &cells, Some(mode));
         let send_w = 64.0;
         let hint = R::new(card.x + 14.0, card.y + 126.0, card.w - 28.0 - send_w - 8.0, 32.0);
-        self.gfx.text_wrap(SAY_MODES[mode.min(2)].2, hint, lo.font(11.0, 400), th.faint);
+        let say = match to {
+            Some(to) if mode < to.len() => "Lends it the tab. It reads this on its next call.",
+            Some(_) => "Lends it the tab. The Drive page shows the run.",
+            None => SAY_MODES[mode.min(2)].2,
+        };
+        self.gfx.text_wrap(say, hint, lo.font(11.0, 400), th.faint);
         self.pill_button(R::new(card.right() - 12.0 - send_w, card.y + 128.0, send_w, 28.0), "Send", Hit::SaySend, true, 1.0);
     }
 
@@ -5595,11 +5628,11 @@ impl Inner {
             }
             Hit::AgentStop => send(p, json!({"t": "agentStop"})),
             Hit::AgentStopSession(session) => send(p, json!({"t": "agentStopSession", "session": session})),
-            Hit::AgentMessage(session, name) => self.open_say(session, name),
+            Hit::AgentMessage(session, name) => self.open_say(Say { session, name, mode: 0, page: None }),
             Hit::SayCard => {}
             Hit::SayMode(n) => {
                 if let Some(say) = self.say.as_mut() {
-                    say.mode = n.min(2);
+                    say.mode = n.min(say.modes() - 1);
                 }
                 unsafe {
                     let _ = SetFocus(Some(self.say_edit));
@@ -5905,6 +5938,9 @@ impl Inner {
                 if s.settings.agent && !t.agent && !t.private && !t.locked && t.url.starts_with("http") {
                     items.push((16, if t.agent_ok { "Stop letting agents use this tab".into() } else { "Let agents use this tab".into() }));
                 }
+                if s.settings.agent && !t.agent && !t.private && !t.locked && t.url.starts_with("http") {
+                    items.push((31, "Hand this page to an agent\tCtrl+Shift+H".into()));
+                }
                 if !t.pinned && t.id != s.active && (t.status == "live" || t.status == "asleep") {
                     items.push((4, "Unload now".into()));
                 }
@@ -5946,6 +5982,7 @@ impl Inner {
                         19 => "essentialAdd",
                         24 => "pinHome",
                         30 => "slim",
+                        31 => "handAsk",
                         25 | 26 => "lockTab",
                         27 => {
                             send(&i.proxy, json!({"t": "helloUnlock", "what": "tab", "id": id}));
@@ -6858,7 +6895,8 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                         v if v == VK_TAB.0 => {
                             let back = GetKeyState(VK_SHIFT.0 as i32) < 0;
                             if let Some(say) = i.say.as_mut() {
-                                say.mode = if back { (say.mode + 2) % 3 } else { (say.mode + 1) % 3 };
+                                let n = say.modes();
+                                say.mode = if back { (say.mode + n - 1) % n } else { (say.mode + 1) % n };
                             }
                             i.invalidate();
                             return LRESULT(0);

@@ -1843,6 +1843,11 @@ fn part_kind(file: &str) -> Option<&'static str> {
     Some(if matches!(ext, "m4a" | "opus" | "mp3" | "aac") { "audio" } else { "video" })
 }
 
+/// Its title stays out: the page writes that, and an agent takes these words for the person's.
+fn hand_words(text: &str, tab: u64, site: &str) -> String {
+    format!("{text} (This is about tab {tab}, the person's own tab on {site}. They lent it to you: look at it with browser_snapshot, and leave it on that site.)")
+}
+
 fn host_of(url: &str) -> String {
     url.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).map(|h| h.rsplit('@').next().unwrap_or(h)).unwrap_or("").to_string()
 }
@@ -6682,6 +6687,7 @@ impl App {
             Action::Palette => self.chrome.open_palette(),
             Action::FillLogin => self.fill_best(),
             Action::Picture => self.picture_ask(),
+            Action::HandPage => self.hand_ask(self.active),
             Action::Passwords => self.set_panel(if self.panel == Panel::Passwords { Panel::None } else { Panel::Passwords }),
         }
     }
@@ -7633,6 +7639,8 @@ impl App {
             }
             "sync" => self.sync_ui(m["a"].as_str().unwrap_or(""), m["path"].as_str().unwrap_or("")),
             "pictureAsk" => self.picture_ask(),
+            "handAsk" => self.hand_ask(if id == 0 { self.active } else { id }),
+            "handPage" => self.hand_page(id, m["session"].as_str().unwrap_or(""), m["text"].as_str().unwrap_or("")),
             "picture" => {
                 if let Some(part) = m["part"].as_str().and_then(picture::Part::of) {
                     self.picture(part);
@@ -8738,6 +8746,64 @@ impl App {
         let t = &self.tabs[i];
         let site = if t.agent_ok.is_some() || t.agent || t.private || t.locked || !t.url.starts_with("http") { None } else { Some(engine::origin_of(&t.url)) };
         self.lend(i, site);
+        self.push();
+    }
+
+    /// Why that tab cannot go to an agent, in words for the person.
+    fn no_hand(&self, id: u64) -> Option<&'static str> {
+        let Some(t) = self.idx(id).map(|i| &self.tabs[i]) else { return Some("Open a page first.") };
+        if !self.settings.agent {
+            Some("Agents are off. Settings > AI agent turns them on.")
+        } else if t.agent {
+            Some("This tab is an agent's own. Its row in the sidebar takes a message.")
+        } else if t.private || t.locked {
+            Some("A private or a locked tab never goes to an agent.")
+        } else if !t.url.starts_with("http") {
+            Some("Open a page first.")
+        } else {
+            None
+        }
+    }
+
+    fn hand_ask(&mut self, id: u64) {
+        if let Some(why) = self.no_hand(id) {
+            self.chrome.flash(why.into());
+            return;
+        }
+        let mut near: Vec<(Duration, String, String)> =
+            self.agent.sessions().into_iter().filter_map(|w| Some((self.agent.session_last(&w.session)?.elapsed(), w.session, w.name))).collect();
+        near.sort();
+        near.truncate(2);
+        // An agent that sits still hears nothing until its next call: then a new run is the better guess.
+        let awake = near.first().is_some_and(|a| a.0 < Duration::from_secs(120));
+        self.chrome.open_hand(id, near.into_iter().map(|(_, s, n)| (s, n)).collect(), awake);
+    }
+
+    fn hand_page(&mut self, id: u64, session: &str, text: &str) {
+        let text: String = text.trim().chars().take(1500).collect();
+        if text.is_empty() {
+            return;
+        }
+        if let Some(why) = self.no_hand(id) {
+            self.chrome.flash(why.into());
+            return;
+        }
+        if !session.is_empty() && self.agent.session(session).is_none() {
+            self.chrome.flash("That agent is gone; the message was not sent".into());
+            return;
+        }
+        let Some(i) = self.idx(id) else { return };
+        let site = engine::origin_of(&self.tabs[i].url);
+        let words = hand_words(&text, id, &site);
+        if !self.agent_granted(&self.tabs[i]) {
+            self.lend(i, Some(site));
+        }
+        journal::feature("hand_page", false);
+        if session.is_empty() {
+            self.drive_start_task(words);
+        } else if self.agent.tell(session, agent::Say::Now, &words) {
+            self.chrome.flash("Sent: it reaches the agent with its next call".into());
+        }
         self.push();
     }
 

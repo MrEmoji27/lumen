@@ -359,7 +359,7 @@ pub fn drive_prompt(task: &str) -> String {
         .collect();
     format!(
         "{}\n\nYou are working in the person's Lumen browser: the browser_* tools are MCP calls into it. \
-Work only in the tabs you open. Before you pay, send a message, delete anything, or log in, stop and call \
+Work only in the tabs you open, and in one the task says the person lent you. Before you pay, send a message, delete anything, or log in, stop and call \
 browser_handoff with one line for the person, and wait for them to hand the tab back. Never do those alone. \
 When the task is done, say what you did in one line.",
         task.trim()

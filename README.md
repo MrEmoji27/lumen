@@ -81,7 +81,7 @@ three looks: signal, glass, precise. four languages: english, spanish, portugues
 
 ## agents
 
-lumen speaks MCP. point claude code, or any MCP client, at it and the model gets a real browser: its own tabs, its own profile, and none of yours unless you lend it one. you can watch it work and take over at any point. logins, payments and messages are handed back to you.
+lumen speaks MCP. point claude code, or any MCP client, at it and the model gets a real browser: its own tabs, its own profile, and none of yours unless you lend it one. ctrl+shift+h hands the page you're on to it. you can watch it work and take over at any point. logins, payments and messages are handed back to you.
 
 ```
 claude mcp add -s user lumen -- %LOCALAPPDATA%\Programs\Lumen\lumen-agent.exe mcp
