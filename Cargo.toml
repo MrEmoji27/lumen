@@ -12,6 +12,7 @@ default-run = "lumen"
 
 [dependencies]
 # Windows Hello answers asynchronously; join() waits for it off the UI thread.
+windows-core = "0.62"
 windows-future = "0.3"
 servo = { version = "0.7", optional = true }
 euclid = { version = "0.22", optional = true }
@@ -42,6 +43,8 @@ window-vibrancy = "0.8"
 zeroize = "1"
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 windows-numerics = "0.3"
+accesskit = "0.25"
+accesskit_windows = "0.35"
 windows = { version = "0.62", features = [
     "Foundation",
     "Security_Credentials_UI",

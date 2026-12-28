@@ -80,6 +80,7 @@ static NEXT_NAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None)
 
 pub const WM_SHOT: u32 = 0x8001;
 pub const WM_HOVER: u32 = 0x8002;
+pub const WM_BACKTAB: u32 = 0x8004;
 pub const WM_CARDS: u32 = 0x8003;
 
 /// Clicks what lies under a point beside the chrome: the page's own window, or the dark round a peek.
@@ -170,6 +171,8 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                             "fullscreen" => Action::Fullscreen,
                             "tabsearch" => Action::TabSearch,
                             "palette" => Action::Palette,
+                            "pane" => Action::Pane(false),
+                            "paneback" => Action::Pane(true),
                             "split" => Action::Split,
                             "filllogin" => Action::FillLogin,
                             "picture" => Action::Picture,
@@ -227,6 +230,9 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                     "outside" => {
                         let (x, y) = xy(&args);
                         click_under(hwnd, x as i32, y as i32);
+                    }
+                    "backtab" => {
+                        let _ = PostMessageW(Some(hwnd), WM_BACKTAB, WPARAM(0), LPARAM(0));
                     }
                     "cards" => {
                         let _ = PostMessageW(Some(hwnd), WM_CARDS, WPARAM(0), LPARAM(0));

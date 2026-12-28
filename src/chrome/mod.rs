@@ -8,9 +8,11 @@ mod play;
 mod report;
 mod dashboard;
 mod doctor;
+mod access;
 mod ascii;
 mod color;
 mod form;
+mod keys;
 mod confirm;
 mod menu;
 pub mod nowebview;
@@ -773,6 +775,13 @@ pub(crate) struct Inner {
     loading: bool,
     /// A tab went and others moved under a mouse that stands still: look again what is under it, this many times.
     look_again: u8,
+    kb: keys::Walk,
+    /// Pressed by key or by a screen reader: what the mouse would be on.
+    aim: Option<Hit>,
+    list_view: R,
+    known: HashMap<u64, (R, Hit)>,
+    told_at: Option<Instant>,
+    tree: Option<accesskit::TreeUpdate>,
     seen_tabs: std::collections::HashSet<u64>,
     last_ws: usize,
     wallpaper: Option<String>,
@@ -892,6 +901,7 @@ const TIMER_CLOCK: usize = 2;
 const TIMER_ANIM: usize = 3;
 const TIMER_MEM: usize = 5;
 const TIMER_LOAD: usize = 8;
+const TIMER_TELL: usize = 9;
 const LOAD_MS: u32 = 90;
 const TIMER_COPIED: usize = 6;
 const TIMER_FLASH: usize = 7;
@@ -1604,6 +1614,12 @@ impl Chrome {
                 loads: false,
                 loading: false,
                 look_again: 0,
+                kb: keys::Walk::default(),
+                aim: None,
+                list_view: R::default(),
+                known: HashMap::new(),
+                told_at: None,
+                tree: None,
                 seen_tabs: std::collections::HashSet::new(),
                 last_ws: 0,
                 wallpaper: None,
@@ -1638,6 +1654,7 @@ impl Chrome {
             }));
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::as_ptr(&inner) as isize);
             inner.borrow_mut().make_fonts();
+            access::start(hwnd);
             Chrome { hwnd, inner }
         }
     }
@@ -1943,6 +1960,11 @@ impl Chrome {
         }
     }
 
+    /// F6. False: the web page is next.
+    pub fn next_pane(&self, back: bool) -> bool {
+        self.inner.try_borrow_mut().is_ok_and(|mut i| i.next_pane(back))
+    }
+
     pub fn focus_omnibox(&self) {
         let edit = {
             let Ok(mut i) = self.inner.try_borrow_mut() else { return };
@@ -2031,6 +2053,7 @@ impl Chrome {
             i.close_search();
             return;
         }
+        i.end_edit();
         i.close_palette();
         if i.state.as_ref().is_some_and(|s| s.settings.compact) {
             send(&i.proxy, json!({"t": "peek", "on": true}));
@@ -2054,6 +2077,7 @@ impl Chrome {
             i.close_palette();
             return;
         }
+        i.end_edit();
         i.close_search();
         i.close_say();
         i.site_open = false;
@@ -2807,6 +2831,7 @@ impl Inner {
             return;
         }
         self.search_open = false;
+        self.kb.at = None;
         self.search_rows.clear();
         self.search_sel = 0;
         if self.state.as_ref().is_some_and(|s| s.settings.compact || s.peek) {
@@ -2825,6 +2850,7 @@ impl Inner {
             return;
         }
         self.pal_open = false;
+        self.kb.at = None;
         self.pal_rows.clear();
         self.pal_sel = 0;
         if self.state.as_ref().is_some_and(|s| s.settings.compact || s.peek) {
@@ -2982,7 +3008,17 @@ impl Inner {
             return;
         }
         let t1 = Instant::now();
+        self.kb.on = self.kb.at.is_some() && unsafe { GetFocus() } == self.hwnd;
+        let due = self.told_at.is_none_or(|t| t.elapsed().as_millis() >= access::TELL_MS as u128);
+        self.gfx.listen(access::wanted() && due);
         self.draw_all(&s);
+        if let Some(notes) = self.gfx.told() {
+            self.name_boxes();
+            self.tree = Some(self.build_tree(notes, &s));
+            self.told_at = Some(Instant::now());
+        } else if access::wanted() {
+            unsafe { SetTimer(Some(self.hwnd), TIMER_TELL, access::TELL_MS, None) };
+        }
         let t2 = Instant::now();
         self.gfx.end();
         static PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -2991,6 +3027,7 @@ impl Inner {
         }
         self.sync_float_layer(&s);
         self.load_timer();
+        self.settle_walk();
         if self.look_again > 0 {
             self.look_again -= 1;
             let now = self.hit_at(self.mouse.0, self.mouse.1);
@@ -3011,6 +3048,20 @@ impl Inner {
         }
         #[cfg(debug_assertions)]
         shot::after_paint(self);
+    }
+
+    /// What `draw` draws belongs together, for a screen reader.
+    fn told<T>(&mut self, name: &'static str, draw: impl FnOnce(&mut Inner) -> T) -> T {
+        self.gfx.tell(|| access::Note::Open(name));
+        let out = draw(self);
+        self.gfx.tell(|| access::Note::Shut);
+        out
+    }
+
+    /// A page's own name.
+    fn big_title(&self, title: &str, r: R, f: gfx::Font) {
+        self.gfx.tell(|| access::Note::Head(1, r, lang::t(title).into_owned()));
+        self.gfx.unsaid(|| self.gfx.text(title, r, f, self.theme.text));
     }
 
     fn draw_all(&mut self, s: &UiState) {
@@ -3072,17 +3123,17 @@ impl Inner {
                 let a = self.motion.enter(Id::Panel(s.panel), Prop::Opacity, 0.0, 1.0, 170, Ease::OutCubic);
                 let rise = self.motion.enter(Id::Panel(s.panel), Prop::Y, 8.0, 0.0, 170, Ease::OutCubic);
                 let st = R::new(st.x, st.y + rise, st.w, st.h);
-                pages::draw(self, st, s);
+                self.told("page", |i| pages::draw(i, st, s));
                 if a < 1.0 {
                     self.gfx.round(st, lo.page_radius, page_ground(&lo).alpha(1.0 - a));
                 }
             } else if let Some(l) = &s.lock {
                 self.draw_lock(st, l);
             } else if on_start_page(s) && !s.settings.first_run_done {
-                pages::draw_first_run(self, st, s);
+                self.told("start", |i| pages::draw_first_run(i, st, s));
             } else if self.ntp_visible() {
-                self.draw_ntp(st, s);
-                self.draw_update_note(st, s);
+                self.told("start", |i| i.draw_ntp(st, s));
+                self.told("notice", |i| i.draw_update_note(st, s));
             }
         }
         match lo.kind {
@@ -3091,7 +3142,7 @@ impl Inner {
             Kind::Hybrid => {
                 self.draw_toolbar(s);
                 self.draw_side_body(s);
-                self.draw_suggestions(s);
+                self.told("suggestions", |i| i.draw_suggestions(s));
             }
         }
         if lo.ascii() {
@@ -3104,7 +3155,7 @@ impl Inner {
             self.gfx.round_stroke(st, lo.page_radius + 1.0, th.line, 1.0);
         }
         self.draw_link(s);
-        self.draw_popup_note(s);
+        self.told("notice", |i| i.draw_popup_note(s));
         if s.panel == "none" {
             pages::draw_flash(self, R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
         }
@@ -3134,6 +3185,7 @@ impl Inner {
             self.card_out(f);
         }
         self.motion.end();
+        self.draw_ring();
     }
 
     fn sync_page_ask(&mut self) {
@@ -3264,11 +3316,12 @@ impl Inner {
     }
 
     fn hit(&mut self, r: R, h: Hit) {
+        self.gfx.tell(|| access::Note::Hit(r, h.clone()));
         self.hits.push((R::new(r.x, r.y - self.held, r.w, r.h), h));
     }
 
     fn is_hover(&self, h: &Hit) -> bool {
-        self.hover.as_ref() == Some(h)
+        self.hover.as_ref() == Some(h) || self.kb.on && self.kb.at.as_ref() == Some(h)
     }
 
     fn button_id(h: &Hit) -> Id {
@@ -3306,11 +3359,12 @@ impl Inner {
 
     fn label(&self, text: &str, r: R, c: theme::Color) {
         let lo = &self.look;
+        self.gfx.tell(|| access::Note::Head(2, r, lang::t(text).into_owned()));
         if lo.ascii() {
-            self.gfx.text_own(&lang::t(text).to_lowercase(), r, lo.body, c);
+            self.gfx.unsaid(|| self.gfx.text_own(&lang::t(text).to_lowercase(), r, lo.body, c));
             return;
         }
-        self.gfx.text_tracked(&lang::t(text).to_uppercase(), r, lo.label, c, lo.label_track);
+        self.gfx.unsaid(|| self.gfx.text_tracked(&lang::t(text).to_uppercase(), r, lo.label, c, lo.label_track));
     }
 
     fn button(&mut self, r: R, icon: &str, h: Hit, enabled: bool) {
@@ -3575,10 +3629,10 @@ impl Inner {
         self.draw_ws_row(s, sb, compact);
         self.draw_omni_bar(s, compact);
         self.draw_chips(s, sb, compact);
-        self.draw_tab_list(s, sb, compact);
+        self.told("tabs", |i| i.draw_tab_list(s, sb, compact));
         self.draw_footer(s, sb, compact);
-        self.draw_cards(s, sb, compact);
-        self.draw_suggestions(s);
+        self.told("notice", |i| i.draw_cards(s, sb, compact));
+        self.told("suggestions", |i| i.draw_suggestions(s));
     }
 
     fn draw_side_body(&mut self, s: &UiState) {
@@ -3596,9 +3650,9 @@ impl Inner {
         self.hit(R::new(sb.x, sb.y, sb.w, 6.0), Hit::Drag);
         self.draw_ws_row(s, sb, compact);
         self.draw_chips(s, sb, compact);
-        self.draw_tab_list(s, sb, compact);
+        self.told("tabs", |i| i.draw_tab_list(s, sb, compact));
         self.draw_footer(s, sb, compact);
-        self.draw_cards(s, sb, compact);
+        self.told("notice", |i| i.draw_cards(s, sb, compact));
     }
 
     fn draw_ws_row(&mut self, s: &UiState, sb: R, compact: bool) {
@@ -3780,6 +3834,7 @@ impl Inner {
                 (sb, pad, list)
             }
         };
+        self.list_view = list;
         self.gfx.clip(list);
         let wf = self.motion.enter(Id::Workspace(s.active_workspace), Prop::Opacity, 1.0, 1.0, 150, Ease::OutCubic).min(1.0);
         let mut y = list.y - self.scroll;
@@ -4210,6 +4265,7 @@ impl Inner {
 
     fn card_in(&mut self, name: &'static str) -> bool {
         self.card_name.set(name);
+        self.gfx.tell(|| access::Note::Open(name));
         let a = self.motion.enter(Id::Named(name), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic);
         let moving = a < 0.999;
         if moving {
@@ -4220,6 +4276,7 @@ impl Inner {
 
     fn card_out(&self, faded: bool) {
         self.card_name.set("");
+        self.gfx.tell(|| access::Note::Shut);
         if faded {
             self.gfx.end_fade();
         }
@@ -4868,17 +4925,17 @@ impl Inner {
             self.gfx.fill(all, th.side);
         }
         if let Some(strip) = strip {
-            self.draw_strip(s, strip);
+            self.told("tabs", |i| i.draw_strip(s, strip));
         }
         self.draw_toolbar(s);
         if let Some(bm) = bm {
             self.draw_bm_bar(s, bm);
         }
         if let Some(area) = self.float_area() {
-            self.draw_cards(s, area, false);
+            self.told("notice", |i| i.draw_cards(s, area, false));
         }
         self.draw_footer_overlays(s);
-        self.draw_suggestions(s);
+        self.told("suggestions", |i| i.draw_suggestions(s));
     }
 
     fn draw_strip(&mut self, s: &UiState, area: R) {
@@ -5285,6 +5342,8 @@ impl Inner {
             let mm = format!("{:02}", now.m);
             let (wh, wc, wm) = (self.gfx.measure(&hh, cf), self.gfx.measure(":", cf), self.gfx.measure(&mm, cf));
             let row = R::new(x0 - big * 0.04, top + rise1, wh + wc + wm + 20.0, big * 1.05);
+            self.gfx.tell(|| access::Note::Text(row, format!("{hh}:{mm}")));
+            self.gfx.hush(true);
             let mut cx = row.x;
             self.gfx.text(&hh, R::new(cx, row.y, wh + 6.0, row.h), cf, th.text.alpha(t1));
             cx += wh;
@@ -5305,6 +5364,7 @@ impl Inner {
                 let w = self.gfx.measure(now.suffix(), fs);
                 self.gfx.text(now.suffix(), R::new(cx + 6.0, row.y + row.h * 0.5, w + 8.0, row.h * 0.35), fs, th.faint.alpha(t1));
             }
+            self.gfx.hush(false);
             let date = now.date(lo.date_fmt).replace(", ", " · ");
             if !date.is_empty() {
                 let dated = if matches!(lo.date_fmt, style::DateFmt::Long) { format!("{date} · {}", now.year) } else { date };
@@ -5454,6 +5514,9 @@ impl Inner {
 
     fn switch(&mut self, r: R, on: bool, key: &'static str, a: f32, hit: Option<Hit>) {
         let th = self.theme;
+        if hit.is_some() {
+            self.gfx.tell(|| access::Note::Switch(on));
+        }
         if let Some(c) = self.look.cells() {
             self.gfx.toggle(r.right() - 6.0 * self.cell().0, r.y + r.h / 2.0, on, th.text, th.accent, th.dim, c.edge);
             if let Some(h) = hit {
@@ -5555,6 +5618,7 @@ impl Inner {
                 self.gfx.round(c, lo.round(c.h), th.hover);
             }
             self.gfx.text(label, c, lo.font(12.0, if on { 600 } else { 500 }).align(Align::Center), if on { th.pill_ink } else { th.dim });
+            self.gfx.tell(|| access::Note::Choice(on));
             self.hit(c, h.clone());
         }
     }
@@ -5783,6 +5847,9 @@ impl Inner {
     }
 
     fn hit_at(&self, x: f32, y: f32) -> Option<Hit> {
+        if self.aim.is_some() {
+            return self.aim.clone();
+        }
         self.hits.iter().rev().find(|(r, _)| r.contains(x, y)).map(|(_, h)| h.clone())
     }
 
@@ -5825,6 +5892,7 @@ impl Inner {
     }
 
     fn mouse_down(&mut self, x: f32, y: f32, dbl: bool) {
+        self.kb.at = None;
         let h = self.hit_at(x, y);
         if h.is_none() && self.state.as_ref().is_some_and(|s| s.glance) {
             send(&self.proxy, json!({"t": "glanceClose"}));
@@ -6607,7 +6675,7 @@ impl Inner {
 
     fn key(&mut self, vk: u32) -> bool {
         let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
-        if menu::key(self, vk) {
+        if self.walk_key(vk) || menu::key(self, vk) {
             return true;
         }
         if color::key(self, vk) {
@@ -6660,7 +6728,7 @@ impl Inner {
             let _ = self.proxy.send_event(Ev::Key(a));
             return true;
         }
-        false
+        vk == VK_ESCAPE.0 as u32 && self.stop_walking()
     }
 }
 
@@ -6867,6 +6935,11 @@ fn inner_of(hwnd: HWND) -> Option<&'static RefCell<Inner>> {
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        match msg {
+            WM_GETOBJECT => return access::answer(hwnd, wp, lp).unwrap_or_else(|| DefWindowProcW(hwnd, msg, wp, lp)),
+            WM_SETFOCUS | WM_KILLFOCUS => access::focused(hwnd, msg == WM_SETFOCUS),
+            _ => {}
+        }
         let Some(cell) = inner_of(hwnd) else { return DefWindowProcW(hwnd, msg, wp, lp) };
         let Ok(mut i) = cell.try_borrow_mut() else { return DefWindowProcW(hwnd, msg, wp, lp) };
         let k = i.k();
@@ -6887,6 +6960,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                     crate::journal::frame(ms);
                 }
                 let _ = EndPaint(hwnd, &ps);
+                let tree = i.tree.take();
+                drop(i);
+                if let Some(t) = tree {
+                    access::tell(t);
+                }
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
@@ -6964,6 +7042,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 if wp.0 == TIMER_SPIN || wp.0 == TIMER_CLOCK || wp.0 == TIMER_ANIM || wp.0 == TIMER_MEM {
                     i.invalidate();
                 }
+                if wp.0 == TIMER_TELL {
+                    let _ = KillTimer(Some(hwnd), TIMER_TELL);
+                    i.invalidate();
+                }
                 if wp.0 == TIMER_LOAD {
                     if IsIconic(GetAncestor(hwnd, GA_ROOT)).as_bool() {
                         i.load_timer();
@@ -6999,7 +7081,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 LRESULT(0)
             }
             WM_KEYDOWN | WM_SYSKEYDOWN => {
-                if wp.0 as u16 == VK_MENU.0 || wp.0 as u16 == VK_F10.0 {
+                if wp.0 as u16 == VK_MENU.0 || wp.0 as u16 == VK_F10.0 && GetKeyState(VK_SHIFT.0 as i32) >= 0 {
                     return LRESULT(0);
                 }
                 if i.key(wp.0 as u32) {
@@ -7101,6 +7183,11 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 LRESULT(0)
             }
             #[cfg(debug_assertions)]
+            shot::WM_BACKTAB => {
+                i.step(true);
+                LRESULT(0)
+            }
+            #[cfg(debug_assertions)]
             shot::WM_CARDS => {
                 let open = |on: bool, name: &'static str| on.then_some(name);
                 let all = [
@@ -7125,7 +7212,20 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 shot::requested(&i);
                 LRESULT(0)
             }
+            access::WM_ASKED => {
+                for a in access::asked() {
+                    i.do_asked(a);
+                }
+                LRESULT(0)
+            }
+            WM_SETFOCUS => {
+                i.invalidate();
+                LRESULT(0)
+            }
             WM_KILLFOCUS => {
+                if i.kb.on {
+                    i.invalidate();
+                }
                 let gain = HWND(lp.0 as _);
                 if i.menu.is_some() && gain != hwnd && !IsChild(hwnd, gain).as_bool() {
                     menu::blur(&mut i);
@@ -7194,11 +7294,20 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
         let old: WNDPROC = std::mem::transmute(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         let parent = GetParent(hwnd).unwrap_or_default();
         let id = GetDlgCtrlID(hwnd) as usize;
+        if msg == WM_GETOBJECT
+            && let Some(l) = access::answer_box(hwnd, wp, lp)
+        {
+            return l;
+        }
         if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
             let vk = wp.0 as u16;
             if let Some(cell) = inner_of(parent)
                 && let Ok(mut i) = cell.try_borrow_mut()
             {
+                if vk == VK_TAB.0 && id != ID_SAY && GetKeyState(VK_CONTROL.0 as i32) >= 0 {
+                    i.step(GetKeyState(VK_SHIFT.0 as i32) < 0);
+                    return LRESULT(0);
+                }
                 if id == ID_EDIT {
                     if let Some(ri) = i.renaming {
                         match vk {
@@ -7262,11 +7371,6 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                             files::cancel(&mut i);
                             return LRESULT(0);
                         }
-                        v if v == VK_TAB.0 => {
-                            let target = if id == ID_FILEPATH { i.file_name_edit } else { i.file_path_edit };
-                            let _ = SetFocus(Some(target));
-                            return LRESULT(0);
-                        }
                         _ => {}
                     }
                 } else if (ID_FORM0..=ID_FORM2).contains(&id) || id == ID_FORMPW {
@@ -7279,11 +7383,6 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                             form::cancel(&mut i);
                             return LRESULT(0);
                         }
-                        v if v == VK_TAB.0 => {
-                            let back = GetKeyState(VK_SHIFT.0 as i32) < 0;
-                            form::tab(&mut i, back);
-                            return LRESULT(0);
-                        }
                         _ => {}
                     }
                 } else if id == ID_COLOR {
@@ -7294,10 +7393,6 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                         }
                         v if v == VK_ESCAPE.0 => {
                             color::cancel(&mut i);
-                            return LRESULT(0);
-                        }
-                        v if v == VK_TAB.0 => {
-                            let _ = SetFocus(Some(parent));
                             return LRESULT(0);
                         }
                         _ => {}
@@ -7406,7 +7501,7 @@ extern "system" fn edit_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                 }
             }
         }
-        if msg == WM_CHAR && (wp.0 == 13 || wp.0 == 27) {
+        if msg == WM_CHAR && (wp.0 == 9 || wp.0 == 13 || wp.0 == 27) {
             return LRESULT(0);
         }
         if (msg == WM_SYSKEYUP || msg == WM_SYSCHAR) && (wp.0 as u16 == VK_MENU.0 || wp.0 as u16 == VK_F10.0) {

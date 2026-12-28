@@ -96,6 +96,7 @@ impl Inner {
         let edge = self.look.cells().map_or(self.look.theme.line, |c| c.edge);
         self.gfx.put("[", x, cy, false, edge);
         self.gfx.put(&words, x + 2.0 * cw, cy, hov, ink);
+        self.gfx.tell(|| access::Note::Text(r, words.clone()));
         self.gfx.put("]", x + w - cw, cy, false, edge);
         self.hit(r, hit);
         x + w
@@ -168,12 +169,12 @@ impl Inner {
             let plus = self.gfx.frame(R::new(g.x, g.top, g.right - g.x, g.bottom - g.top), &name, th.text, Some(("+", if hov { th.accent } else { th.text })), edge);
             self.hit(plus, Hit::NewTab);
         }
-        self.draw_tab_list(s, sb, small);
+        self.told("tabs", |i| i.draw_tab_list(s, sb, small));
         self.typed_footer(s, &g, small);
         self.draw_footer_overlays(s);
-        self.draw_cards(s, sb, small);
+        self.told("notice", |i| i.draw_cards(s, sb, small));
         if !bar {
-            self.draw_suggestions(s);
+            self.told("suggestions", |i| i.draw_suggestions(s));
         }
     }
 
@@ -772,6 +773,7 @@ impl Inner {
             let on = if lo.clock_light { self.motion.enter(Id::Named("lamp"), Prop::Progress, 0.0, 1.0, LAMP_MS, Ease::OutCubic) } else { 1.0 };
             self.motion.set_config(still());
             let edge = lo.cells().map_or(th.dim, |c| c.edge);
+            self.gfx.tell(|| access::Note::Text(R::new(g.field.x, y, 20.0 * cw, rows as f32 * ch), format!("{}:{:02}", now.hour(lo.clock_24h), now.m)));
             let face = lamp::Face { digits, was, turn, dw, rows, lamp: (on * 16.0).round() as u8, lit: lo.clock_light, dim: edge, ink: th.text, hot: th.accent, bg: th.bg };
             self.gfx.lamp_clock(&face, g.x, y);
             let at = g.x + (lamp::width(dw) as f32 + 2.0) * cw;
@@ -876,14 +878,15 @@ impl Inner {
         let w = self.gfx.measure(label, lo.body_strong);
         let under = control > 0.0 && w + 3.0 * cw > r.w - control;
         let cy = r.y + ch * 0.75;
-        self.gfx.text(label, self.row(r.x, r.right(), cy), lo.body_strong, th.text);
+        self.gfx.tell(|| access::Note::Name(lang::t(label).into_owned(), lang::t(hint).into_owned()));
+        self.gfx.unsaid(|| self.gfx.text(label, self.row(r.x, r.right(), cy), lo.body_strong, th.text));
         if control > 0.0 && !under {
             self.leader(r.x + w + cw, r.right() - control - cw, cy);
         }
         let mut n = 1.0;
         if !hint.is_empty() {
             for l in pages::wrap_lines(self, &lang::t(hint), lo.body, r.w) {
-                self.gfx.text_own(&l, self.row(r.x, r.right(), cy + n * ch), lo.body, th.dim);
+                self.gfx.unsaid(|| self.gfx.text_own(&l, self.row(r.x, r.right(), cy + n * ch), lo.body, th.dim));
                 n += 1.0;
             }
         }
@@ -908,6 +911,7 @@ impl Inner {
             self.gfx.put("o", x + cw, cy, true, th.accent);
         }
         self.gfx.text(words, self.row(x + 4.0 * cw, x + w + cw, cy), if on { lo.body_strong } else { lo.body }, if on || over { th.text } else { th.dim });
+        self.gfx.tell(|| access::Note::Choice(on));
         self.hit(self.row(x, x + w + cw, cy), hit);
         x + w
     }
@@ -957,11 +961,12 @@ impl Inner {
         let cy = y + ch / 2.0;
         let name = lang::t(title).to_uppercase();
         let end = col.x + self.gfx.measure_own(&name, lo.body_strong);
+        self.gfx.tell(|| access::Note::Head(1, self.row(col.x, col.right(), cy), name.clone()));
         let (typed, going) = self.typed_so_far(title, &name);
         if going {
             self.gfx.put("_", col.x + self.gfx.measure_own(&typed, lo.body_strong), cy, true, th.accent);
         }
-        self.gfx.text_own(&typed, self.row(col.x, col.right(), cy), lo.body_strong, th.text);
+        self.gfx.unsaid(|| self.gfx.text_own(&typed, self.row(col.x, col.right(), cy), lo.body_strong, th.text));
         self.gfx.rule(col.x, col.right(), cy + ch, true, lo.cells().map_or(th.line, |c| c.edge));
         let sub = lang::t(sub).trim_end_matches('.').to_string();
         let w = self.gfx.measure_own(&sub, lo.body);
@@ -992,6 +997,7 @@ impl Inner {
         let th = self.look.theme;
         let cy = y + self.cell().1 / 2.0;
         let n = count.to_string();
+        self.gfx.tell(|| access::Note::Head(2, self.row(x, right, cy), if count > 0 { format!("{name}, {n}") } else { name.to_string() }));
         self.gfx.ruled(x, right, cy, &gfx::ascii::plain(&name.to_lowercase()), th.text, (count > 0).then_some((n.as_str(), th.dim)), th.line);
     }
 

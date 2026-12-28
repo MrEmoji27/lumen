@@ -130,6 +130,10 @@ pub fn click(i: &mut Inner, n: usize) {
     pick_row(i, n);
 }
 
+pub(super) fn selected(i: &Inner) -> Option<usize> {
+    i.menu.as_ref().map(|m| m.sel)
+}
+
 pub fn key(i: &mut Inner, vk: u32) -> bool {
     let Some(card) = i.menu.as_mut() else { return false };
     match vk {

@@ -130,6 +130,17 @@ fn box_of(i: &Inner, n: usize) -> HWND {
     }
 }
 
+/// What each text box is for.
+pub(super) fn labels(i: &Inner) -> Vec<String> {
+    let all = i.form.as_ref().map(|f| f.fields.as_slice()).unwrap_or_default();
+    all.iter().map(|(l, _, secret)| if *secret { String::new() } else { crate::lang::t(l).into_owned() }).collect()
+}
+
+pub(super) fn secret_label(i: &Inner) -> String {
+    let all = i.form.as_ref().map(|f| f.fields.as_slice()).unwrap_or_default();
+    all.iter().find(|f| f.2).map(|f| crate::lang::t(&f.0).into_owned()).unwrap_or_default()
+}
+
 pub fn cancel(i: &mut Inner) {
     let Some(card) = i.form.take() else { return };
     leave(i);
@@ -171,20 +182,6 @@ pub fn key(i: &mut Inner, vk: u32) -> bool {
             true
         }
         _ => false,
-    }
-}
-
-pub fn tab(i: &mut Inner, back: bool) {
-    let n = i.form.as_ref().map(|f| f.fields.len()).unwrap_or(0);
-    if n == 0 {
-        return;
-    }
-    let focus = unsafe { GetFocus() };
-    let at = (0..n).position(|k| box_of(i, k) == focus).unwrap_or(0);
-    let next = if back { (at + n - 1) % n } else { (at + 1) % n };
-    let target = box_of(i, next);
-    unsafe {
-        let _ = SetFocus(Some(target));
     }
 }
 

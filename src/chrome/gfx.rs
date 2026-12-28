@@ -17,7 +17,7 @@ use windows::{
 };
 use windows_numerics::Vector2;
 
-use super::theme::Color;
+use super::{access::Note, theme::Color};
 
 pub mod ascii;
 mod icons;
@@ -104,6 +104,8 @@ pub struct Gfx {
     formats: RefCell<HashMap<Font, IDWriteTextFormat>>,
     sizes: RefCell<HashMap<(Font, u32), HashMap<String, f32>>>,
     quiet: std::cell::Cell<bool>,
+    notes: RefCell<Option<Vec<Note>>>,
+    hush: std::cell::Cell<bool>,
     ellipsis: RefCell<HashMap<Font, IDWriteInlineObject>>,
     pub bitmaps: HashMap<u64, ID2D1Bitmap>,
     icon_masks: RefCell<HashMap<(usize, u32, u32), ID2D1Bitmap>>,
@@ -183,6 +185,8 @@ impl Gfx {
                 formats: RefCell::new(HashMap::new()),
                 sizes: RefCell::new(HashMap::new()),
                 quiet: std::cell::Cell::new(false),
+                notes: RefCell::new(None),
+                hush: std::cell::Cell::new(false),
                 ellipsis: RefCell::new(HashMap::new()),
                 bitmaps: HashMap::new(),
                 icon_masks: RefCell::new(HashMap::new()),
@@ -583,6 +587,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        self.tell(|| Note::Text(r, s.to_string()));
         let s = &*self.said(s);
         if self.type_text(s, r, f, c) {
             return;
@@ -609,6 +614,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        self.tell(|| Note::Text(r, s.to_string()));
         let Some(fmt) = self.format(f) else { return };
         let w = wide(&self.said(s));
         unsafe {
@@ -631,6 +637,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        self.tell(|| Note::Text(r, s.to_string()));
         let Some(fmt) = self.format(f) else { return };
         let w = wide(s);
         unsafe {
@@ -649,6 +656,51 @@ impl Gfx {
 
     pub fn measure_only(&self, on: bool) {
         self.quiet.set(on);
+    }
+
+    /// A screen reader is there: keep what is drawn from here on.
+    pub fn listen(&self, on: bool) {
+        *self.notes.borrow_mut() = on.then(Vec::new);
+    }
+
+    pub fn told(&self) -> Option<Vec<Note>> {
+        self.notes.borrow_mut().take()
+    }
+
+    pub fn tell(&self, note: impl FnOnce() -> Note) {
+        if !self.quiet.get() && !self.hush.get() && let Some(n) = self.notes.borrow_mut().as_mut() {
+            n.push(note());
+        }
+    }
+
+    /// Drawn, and not told: it was told in other words.
+    pub fn unsaid<T>(&self, draw: impl FnOnce() -> T) -> T {
+        let was = self.hush.replace(true);
+        let out = draw();
+        self.hush.set(was);
+        out
+    }
+
+    pub fn hush(&self, on: bool) {
+        self.hush.set(on);
+    }
+
+    pub fn told_so_far(&self) -> usize {
+        self.notes.borrow().as_ref().map_or(0, Vec::len)
+    }
+
+    pub fn untell(&self, from: usize) {
+        if let Some(n) = self.notes.borrow_mut().as_mut() {
+            n.truncate(from);
+        }
+    }
+
+    /// Where the keys are. The same in every look, and seen on every ground: a line, and the ground round it.
+    pub fn ring_box(&self, r: R, radius: f32, halo: f32, ink: Color, ground: Color) {
+        for (out, w, c) in [(0.5, halo, ground), (0.5, 2.0, ink)] {
+            let rr = D2D1_ROUNDED_RECT { rect: r.inset(-out, -out).d2d(), radiusX: radius + out, radiusY: radius + out };
+            unsafe { self.t().DrawRoundedRectangle(&rr, self.b(c), w, None) };
+        }
     }
 
     pub fn measuring(&self) -> bool {

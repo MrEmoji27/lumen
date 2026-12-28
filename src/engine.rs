@@ -229,6 +229,8 @@ pub enum Action {
     Nth(usize),
     LastTab,
     Omnibox,
+    /// The address bar, the tabs, the page: one on, or one back.
+    Pane(bool),
     Reload,
     Back,
     Forward,
@@ -502,11 +504,11 @@ fn build_tab_in(
     let mut b = base
         .with_bounds(bounds)
         .with_visible(false)
+        .with_focused(!crate::headless())
         .with_devtools(true)
         .with_hotkeys_zoom(true)
         .with_initialization_script(if init_on("COSMETIC") { crate::blocker::COSMETIC_JS } else { "" })
         .with_initialization_script(if init_on("GLANCE") { crate::glance::GLANCE_JS } else { "" })
-        .with_focused(!crate::headless())
         .with_initialization_script(if !agent_tab && !private && init_on("HIDE") { crate::hide::PICK_JS } else { "" })
         .with_initialization_script(if !agent_tab && init_on("LOGIN") { ctx.login_js.as_str() } else { "" })
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
@@ -868,11 +870,11 @@ pub fn build_hidden(ctx: &Rc<Ctx>, bounds: Rect) -> Option<WebView> {
         .with_environment(env)
         .with_bounds(bounds)
         .with_visible(false)
+        .with_focused(false)
         .with_theme(theme(dark))
         .with_background_color(page_bg(dark))
         .build_as_child(&*ctx.window)
         .ok()
-        .with_focused(false)
 }
 
 fn content_bounds_now(ctx: &Ctx) -> Rect {
@@ -1534,7 +1536,8 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
         (true, true, false, v) if v == k('P') => Passwords,
         (true, true, false, v) if v == k('S') => Picture,
         (true, true, false, v) if v == k('H') => HandPage,
-        (false, false, false, F6) => Omnibox,
+        (false, false, false, F6) => Pane(false),
+        (false, true, false, F6) => Pane(true),
         (true, false, false, TAB) => NextTab,
         (true, true, false, TAB) => PrevTab,
         (true, false, false, v) if (k('1')..=k('8')).contains(&v) => Nth((v - k('1')) as usize),
@@ -2381,7 +2384,7 @@ mod tests {
         let l = 'L' as u32;
         assert!(matches!(map_key(k, true, false, false), Some(Action::Palette)));
         assert!(matches!(map_key(l, true, false, false), Some(Action::Omnibox)));
-        assert!(matches!(map_key(0x75, false, false, false), Some(Action::Omnibox)));
+        assert!(matches!(map_key(0x75, false, false, false), Some(Action::Pane(false))));
     }
 
     #[test]

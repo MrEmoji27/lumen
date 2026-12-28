@@ -983,3 +983,48 @@ ASCII types them with + and -. Lines draws them through.|ASCII los escribe con +
 Typed, characters only. Light and dark.|Escrito, solo caracteres. Claro y oscuro.|Digitado, só caracteres. Claro e escuro.|Diketik, hanya karakter. Terang dan gelap.
 Agent working|Agente trabajando|Agente trabalhando|Agen bekerja
 Forward|Adelante|Avançar|Maju
+Address bar, tabs, page|Barra de direcciones, pestañas, página|Barra de endereço, abas, página|Bilah alamat, tab, halaman
+From button to button|De botón en botón|De botão em botão|Dari tombol ke tombol
+In a list, or on a slider|En una lista o en un control deslizante|Em uma lista ou em um controle deslizante|Di daftar, atau di penggeser
+Press it / its menu|Pulsarlo / su menú|Acionar / seu menu|Tekan / menunya
+private|privada|privada|privat
+pinned|fijada|fixada|disematkan
+loading|cargando|carregando|memuat
+in a call|en una llamada|em uma chamada|sedang panggilan
+muted|silenciada|sem som|dibisukan
+playing sound|reproduciendo sonido|tocando som|memutar suara
+in split view|en vista dividida|em tela dividida|dalam tampilan terbagi
+an agent's tab|pestaña de un agente|aba de um agente|tab milik agen
+Back|Atrás|Voltar|Kembali
+Stop loading|Detener la carga|Parar de carregar|Berhenti memuat
+Minimize|Minimizar|Minimizar|Kecilkan
+Restore|Restaurar|Restaurar|Pulihkan
+Maximize|Maximizar|Maximizar|Besarkan
+Close Lumen|Cerrar Lumen|Fechar o Lumen|Tutup Lumen
+Address and search|Dirección y búsqueda|Endereço e pesquisa|Alamat dan pencarian
+Float the video|Vídeo flotante|Vídeo flutuante|Video mengambang
+Load again to free memory|Volver a cargar para liberar memoria|Carregar de novo para liberar memória|Muat ulang untuk membebaskan memori
+Play or pause|Reproducir o pausar|Reproduzir ou pausar|Putar atau jeda
+Next track|Pista siguiente|Próxima faixa|Lagu berikutnya
+Narrow or wide sidebar|Barra lateral estrecha o ancha|Barra lateral estreita ou larga|Bilah samping sempit atau lebar
+Memory and control|Memoria y control|Memória e controle|Memori dan kontrol
+Drive|Drive|Drive|Drive
+Read aloud|Leer en voz alta|Ler em voz alta|Bacakan
+Stop reading|Dejar de leer|Parar de ler|Berhenti membaca
+Keep this site|Guardar este sitio|Guardar este site|Simpan situs ini
+Workspaces|Espacios de trabajo|Espaços de trabalho|Ruang kerja
+Menu|Menú|Menu|Menu
+About this site|Acerca de este sitio|Sobre este site|Tentang situs ini
+Zoom|Zoom|Zoom|Zum
+Brightness and strength|Brillo e intensidad|Brilho e intensidade|Kecerahan dan kekuatan
+Hue|Tono|Matiz|Rona
+Remove from the list|Quitar de la lista|Remover da lista|Hapus dari daftar
+Message the agent|Escribir al agente|Escrever ao agente|Kirim pesan ke agen
+Stop this agent|Detener este agente|Parar este agente|Hentikan agen ini
+Up one folder|Subir una carpeta|Subir uma pasta|Naik satu folder
+Folder|Carpeta|Pasta|Folder
+File name|Nombre del archivo|Nome do arquivo|Nama berkas
+Show password|Mostrar la contraseña|Mostrar a senha|Tampilkan kata sandi
+Copy password|Copiar la contraseña|Copiar a senha|Salin kata sandi
+Start page|Página de inicio|Página inicial|Halaman awal
+Suggestions|Sugerencias|Sugestões|Saran

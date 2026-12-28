@@ -166,4 +166,15 @@ mod tests {
     fn a_lost_letter_is_not_split() {
         assert_eq!(Words::load(2).find("é asks").as_deref(), Some("é pergunta"));
     }
+
+    #[test]
+    fn what_is_only_told_is_translated_too() {
+        // The names in access.rs are never drawn, so nobody sees a missing one.
+        let src = include_str!("chrome/access.rs");
+        let from = src.find("fn sign_name").unwrap();
+        let end = from + src[from..].find("\n    }\n").or_else(|| src[from..].find("\r\n    }\r\n")).unwrap();
+        let known: std::collections::HashSet<&str> = TABLE.lines().filter_map(|l| l.split('|').next()).map(str::trim).collect();
+        let missing: Vec<&str> = src[from..end].split("=> ").skip(1).flat_map(|p| p.lines().next().unwrap_or("").split('"').skip(1).step_by(2)).filter(|w| w.starts_with(char::is_uppercase) && !["Claude", "Lumen"].contains(w) && !known.contains(w)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 }

@@ -153,7 +153,7 @@ pub struct Page {
     nav_at: Option<(usize, f32)>,
     slide: Option<Slide>,
     sliders: Vec<(&'static str, R, Scale)>,
-    view: R,
+    pub(super) view: R,
     pub(super) flash: Option<(String, std::time::Instant)>,
     pub(super) copied: Option<bool>,
     pub(super) bm_collapsed: std::collections::HashSet<String>,
@@ -237,13 +237,17 @@ const ENGINES: [(&str, &str); 5] = [
     ("Bing", "https://www.bing.com/search?q=%s"),
     ("Startpage", "https://www.startpage.com/do/search?q=%s"),
 ];
-const KEYS: [(&str, &str); 35] = [
+const KEYS: [(&str, &str); 39] = [
     ("New tab", "Ctrl+T"),
     ("New private tab", "Ctrl+Shift+N"),
     ("New private tab that closes itself", "Ctrl+Shift+E"),
     ("Reopen closed tab", "Ctrl+Shift+T"),
     ("Close tab", "Ctrl+W"),
     ("Address bar", "Ctrl+L"),
+    ("Address bar, tabs, page", "F6"),
+    ("From button to button", "Tab / Shift+Tab"),
+    ("In a list, or on a slider", "↑ ↓ ← →"),
+    ("Press it / its menu", "Enter / Shift+F10"),
     ("Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"),
     ("Jump to tab", "Ctrl+1…9"),
     ("Search open tabs", "Ctrl+Shift+A"),
@@ -613,15 +617,16 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
         i.page.themes = Some(style::saved_themes());
     }
     i.page.vals = serde_json::to_value(&s.settings).unwrap_or(Value::Null);
-    let first = i.hits.len();
+    let (first, said) = (i.hits.len(), i.gfx.told_so_far());
     draw_page(i, st, s);
     if i.page.scroll > i.page.max {
         i.page.scroll = i.page.max;
         i.hits.truncate(first);
+        i.gfx.untell(said);
         i.gfx.round(st, i.look.page_radius, i.theme.bg);
         draw_page(i, st, s);
     }
-    draw_picker(i, st, s);
+    i.told("font", |i| draw_picker(i, st, s));
     i.page.vals = Value::Null;
 }
 
@@ -906,6 +911,11 @@ fn row_label_for(i: &Inner, r: R, label: &str, hint: &str, control: (f32, f32)) 
     if i.look.ascii() {
         return i.typed_label(r, label, hint, control.0);
     }
+    i.gfx.tell(|| super::access::Note::Name(crate::lang::t(label).into_owned(), crate::lang::t(hint).into_owned()));
+    i.gfx.unsaid(|| row_words(i, r, label, hint, control))
+}
+
+fn row_words(i: &Inner, r: R, label: &str, hint: &str, control: (f32, f32)) -> (f32, f32) {
     let th = i.theme;
     let beside = r.w - control.0 - i.look.s5;
     let cut = control.0 > 60.0 && i.gfx.measure(label, i.look.font(13.0, 500)) > beside;
@@ -1404,7 +1414,8 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
         "mono_font" => "Monospace font",
         _ => "Interface font",
     };
-    i.hit(st, Hit::Page(PageHit::FontClose));
+    // Not told: it is all that lies round the card.
+    i.hits.push((st, Hit::Page(PageHit::FontClose)));
     let card = R::new(st.x + (st.w - 540.0) / 2.0, st.y + 36.0, 540.0_f32.min((st.w - 40.0).max(200.0)), (st.h - 96.0).max(200.0));
     i.hit(card, Hit::Page(PageHit::FontCard));
     i.gfx.round(card.inset(-2.0, -2.0), i.look.r_lg + 2.0, th.shade.alpha(0.5));
@@ -1477,6 +1488,14 @@ pub(super) fn draw_picker(i: &mut Inner, st: R, s: &UiState) {
 }
 
 fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
+    i.told("row", |i| draw_item_row(i, it, r, s))
+}
+
+fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
+    if let Item::Pick(_, label, hint, _) | Item::Reset(label, hint) = it {
+        let name = if matches!(it, Item::Reset(..)) { hint } else { label };
+        i.gfx.tell(|| super::access::Note::Name(crate::lang::t(name).into_owned(), crate::lang::t(hint).into_owned()));
+    }
     let th = i.theme;
     let right = r.right();
     match it {
@@ -2142,10 +2161,10 @@ pub(super) fn title_block(i: &mut Inner, col: R, y: f32, title: &str, sub: &str)
     let short = sub.chars().count() <= 64;
     if !sub.is_empty() && short {
         i.label(&sub.trim_end_matches('.').replace(". ", " · "), R::new(col.x, y, col.w - 48.0, 18.0), th.faint);
-        i.gfx.text(title, R::new(col.x, y + 18.0, col.w - 48.0, 42.0), i.look.title, th.text);
+        i.big_title(title, R::new(col.x, y + 18.0, col.w - 48.0, 42.0), i.look.title);
         return y + 74.0;
     }
-    i.gfx.text(title, R::new(col.x, y, col.w - 48.0, 42.0), i.look.title, th.text);
+    i.big_title(title, R::new(col.x, y, col.w - 48.0, 42.0), i.look.title);
     if sub.is_empty() {
         return y + 56.0;
     }
@@ -2952,12 +2971,20 @@ fn section_at(sections: &[f32], scroll: f32, max: f32, picked: Option<(usize, f3
 
 fn keep_hits_in(i: &mut Inner, from: usize, view: R) {
     for (r, _) in &mut i.hits[from..] {
+        if r.bottom() < view.y || r.y > view.bottom() {
+            *r = R::new(r.x, r.y, r.w, 0.0);
+            continue;
+        }
         let (top, bottom) = (r.y.max(view.y), r.bottom().min(view.bottom()));
         *r = R::new(r.x, top, r.w, (bottom - top).max(0.0));
     }
 }
 
 pub(super) fn draw_flash(i: &mut Inner, body: R) {
+    i.told("notice", |i| draw_flash_card(i, body));
+}
+
+fn draw_flash_card(i: &mut Inner, body: R) {
     let Some((msg, at)) = i.page.flash.clone() else { return };
     let Some(left) = FLASH_MS.checked_sub(at.elapsed().as_millis()).filter(|ms| *ms > 0) else {
         i.page.flash = None;
@@ -3057,7 +3084,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
         i.typed_title(R::new(st.x + 16.0, st.y, st.w - 32.0, st.h), st.y + lo.s5 + 2.0, "Settings", &format!("Lumen {}  {build}", env!("LUMEN_VERSION")));
     } else {
         i.gfx.line(nav.right(), st.y + lo.s4, nav.right(), st.bottom() - lo.s4, th.line, 1.0);
-        i.gfx.text("Settings", R::new(nav.x + 24.0, nav.y + 26.0, nav.w - 32.0, 36.0), lo.font(26.0, 700), th.text);
+        i.big_title("Settings", R::new(nav.x + 24.0, nav.y + 26.0, nav.w - 32.0, 36.0), lo.font(26.0, 700));
         i.label(&format!("Lumen {} · {build}", env!("LUMEN_VERSION")), R::new(nav.x + 24.0, nav.y + 64.0, nav.w - 32.0, 16.0), th.faint);
     }
     let body = R::new(nav.right() + 1.0, st.y + head, st.w - nav.w - 1.0, st.h - head);
@@ -3177,7 +3204,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
         }
         y += 5.0;
         for (n, (it, h)) in items.iter().zip(hs.iter()).enumerate() {
-            if y + h >= body.y && y <= body.bottom() {
+            if y + h >= body.y && y <= body.bottom() || i.walked() {
                 draw_item(i, it, R::new(inner(col).x, y, inner(col).w, 54.0), s);
             }
             y += h;
@@ -3238,6 +3265,7 @@ fn perm_chips(i: &mut Inner, right: f32, cy: f32, target: PermTarget<'_>, cur: O
             i.gfx.round(r, lo.round(26.0), th.hover);
         }
         i.gfx.text(unset(label), r, f, if on { th.pill_ink } else { th.dim });
+        i.gfx.tell(|| super::access::Note::Choice(on));
         i.hit(r, h);
         x += w;
     }
@@ -3656,6 +3684,45 @@ pub fn press(i: &mut Inner, p: PageHit, x: f32, y: f32) {
             windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(i.hwnd);
         }
         drag_to(i, x);
+    }
+}
+
+fn slider_of(i: &Inner, key: &str) -> Option<Scale> {
+    i.page.sliders.iter().find(|s| s.0 == key).map(|s| s.2)
+}
+
+/// The least, the most, the value, and the value in words.
+pub(super) fn slider_now(i: &Inner, key: &str, vals: &Value) -> Option<(f32, f32, f32, String)> {
+    let v = vals[key].as_f64()? as f32;
+    let (lo, hi) = match slider_of(i, key)? {
+        Scale::Linear(lo, hi, _) => (lo, hi),
+        Scale::Steps(s) => (*s.first()? as f32, *s.last()? as f32),
+    };
+    let schema = settings_schema(i.look.ascii());
+    let unit = schema.iter().flat_map(|(_, items)| items).find_map(|it| match it {
+        Item::Range(k, _, _, _, unit) if *k == key => Some(*unit),
+        _ => None,
+    });
+    Some((lo, hi, v, crate::lang::t(&fmt_value(v, unit.unwrap_or(""))).into_owned()))
+}
+
+/// One step up or down.
+pub(super) fn nudge(i: &mut Inner, key: &'static str, by: i32) {
+    let Some(s) = i.state.clone() else { return };
+    let (Some(scale), Some(v)) = (slider_of(i, key), get(&s.settings, key).as_f64()) else { return };
+    let next = match scale {
+        Scale::Linear(lo, hi, step) => (v as f32 + by as f32 * step).clamp(lo, hi),
+        Scale::Steps(all) => {
+            let at = (ratio(scale, v as f32) * (all.len() - 1) as f32).round() as i32;
+            all[(at + by).clamp(0, all.len() as i32 - 1) as usize] as f32
+        }
+    };
+    set(i, key, json!(next.round() as u32));
+}
+
+pub(super) fn slide_to(i: &mut Inner, key: &'static str, v: f32) {
+    if let Some(scale) = slider_of(i, key) {
+        set(i, key, json!(value_at(scale, ratio(scale, v)).round() as u32));
     }
 }
 

@@ -41,7 +41,7 @@ impl ColorCard {
     }
 }
 
-fn presets() -> [&'static str; 7] {
+pub(super) fn presets() -> [&'static str; 7] {
     ["#e8322b", "#ff7ab8", "#8b7bff", "#141414", "#8e8a80", "#f1efe9", "#ffffff"]
 }
 

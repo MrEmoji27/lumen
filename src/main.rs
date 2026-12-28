@@ -6866,6 +6866,11 @@ impl App {
             Action::Omnibox => {
                 self.chrome.focus_omnibox();
             }
+            Action::Pane(back) => {
+                if !self.chrome.next_pane(back) {
+                    self.focus_page();
+                }
+            }
             Action::Reload => {
                 #[cfg(feature = "servo")]
                 if let Some(p) = &self.tabs[i].servo {

@@ -246,6 +246,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
             i.gfx.round(r, i.look.r_md, th.hover);
         }
         i.gfx.text(label, r, f, if on { th.pill_ink } else if hov { th.text } else { th.dim });
+        i.gfx.tell(|| super::access::Note::Choice(on));
         i.hit(r, h);
         x = r.right() + i.look.s1;
     }
