@@ -241,6 +241,13 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Content blocking for ads, trackers and cookie banners, on by default. The lock in the top bar
   opens the site card, with one switch that turns blocking off for that site alone; Settings >
   Site permissions lists every such site with a Reset on its row.
+- Hide this: right-click a part of a page and it is gone for good. A red box shows what goes, Bigger
+  and Smaller change it. The site card brings it back.
+- Never remember a site: a switch on the site card. Its history, page words, icons and counts go, and
+  none are written again. You stay signed in, so its cookies stay, and with them its name in WebView2's
+  own files. WebView2 also keeps a history file; Lumen wipes that one at the next start.
+- Nothing plays until you click, if you want that (Settings > Performance). A site you trust may start
+  by itself: its card, Autoplay, Allow.
 - Userscripts: `*.user.js` files in Lumen's data folder, with Chrome-style `@match`
   patterns, run in your own tabs only.
 - Pop-ups blocked unless you clicked for them. A link you click opens, in the page or in a frame in it.

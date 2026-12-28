@@ -261,6 +261,7 @@ pub struct UiState {
     pub upnp_port_open: bool,
     pub zoom: u32,
     pub zooms: Vec<(String, u32)>,
+    pub hidden: Vec<(String, usize)>,
     pub site_cookies: Option<usize>,
     pub other_tabs: Vec<UiOther>,
 }
@@ -412,6 +413,8 @@ pub enum Hit {
     SiteInfo,
     SitePerm(String, &'static str),
     SiteClear,
+    SiteShow,
+    SiteForget,
     SiteSettings,
     SiteAdblock,
     Unlock(bool),
@@ -1603,7 +1606,7 @@ impl Chrome {
         i.sync_page_ask();
     }
 
-    pub fn page_menu(&self, aid: u64, x: f32, y: f32, items: Vec<(i32, String, bool)>, link: String, selection: String) -> bool {
+    pub fn page_menu(&self, aid: u64, x: f32, y: f32, items: Vec<(i32, String, bool)>, link: String, selection: String, can_hide: bool) -> bool {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return false };
         let Some((sx, sy, _, _)) = i.state.as_ref().map(|s| s.stage) else { return false };
         let mut rows: Vec<(u32, String, bool)> = Vec::new();
@@ -1627,6 +1630,12 @@ impl Chrome {
                 rows.push((2, format!("Search for \u{201c}{short}\u{201d}"), true));
             }
         }
+        if can_hide {
+            if link.is_empty() && quote.is_empty() && !rows.is_empty() {
+                rows.push((0, String::new(), true));
+            }
+            rows.push((3, "Hide this…".into(), true));
+        }
         if rows.is_empty() {
             return false;
         }
@@ -1644,6 +1653,10 @@ impl Chrome {
                     }
                     2 => {
                         send(&i.proxy, json!({"t": "searchNewTab", "q": quote}));
+                        None
+                    }
+                    3 => {
+                        send(&i.proxy, json!({"t": "hideStep", "to": "start"}));
                         None
                     }
                     n => cmds.get((n as usize).wrapping_sub(1000)).copied(),
@@ -1671,6 +1684,11 @@ impl Chrome {
         unsafe {
             let _ = windows::Win32::Graphics::Gdi::UpdateWindow(self.hwnd);
         }
+    }
+
+    pub fn ask_hide(&self, site: String, here: bool, up: bool, down: bool, high: bool) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::Hide { site, here, up, down, high });
     }
 
     pub fn flash(&self, msg: String) {
@@ -2364,7 +2382,7 @@ impl Inner {
         let Some(s) = &self.state else { return R::new(0.0, 0.0, 0.0, 0.0) };
         if let Some((_, tool, _)) = self.top_rows() {
             let pad = 8.0;
-            let nav = 3.0 * 32.0 + pad;
+            let nav = 3.0 * 32.0 + pad + if self.look.kind.sidebar() { 36.0 } else { 0.0 };
             let right = 2.0 * 34.0 + pad;
             let x = tool.x + nav;
             let w = (tool.right() - right - x).max(120.0);
@@ -2870,6 +2888,9 @@ impl Inner {
         }
         self.draw_link(s);
         self.draw_popup_note(s);
+        if s.panel == "none" && !s.full {
+            pages::draw_flash(self, R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
+        }
         if self.color.is_some() {
             let f = self.card_in("color");
             color::draw(self, s);
@@ -2938,7 +2959,7 @@ impl Inner {
         if self.say.is_some() && !typed && !matches!(h, Some(Hit::SayCard | Hit::SayMode(_) | Hit::SaySend | Hit::SayClose | Hit::AgentMessage(..))) {
             self.close_say();
         }
-        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteSettings | Hit::SiteAdblock)) {
+        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteShow | Hit::SiteForget | Hit::SiteSettings | Hit::SiteAdblock)) {
             self.site_open = false;
             send(&self.proxy, json!({"t": "focusPage"}));
         }
@@ -3049,6 +3070,7 @@ impl Inner {
             Hit::SiteInfo => "siteinfo",
             Hit::ZoomChip => "zoom",
             Hit::SiteClear => "siteclear",
+            Hit::SiteShow => "siteshow",
             Hit::SiteSettings => "sitesettings",
             Hit::Star => "star",
             Hit::NewTab => "newtab",
@@ -3842,20 +3864,31 @@ impl Inner {
         }
         let answered = |kind: &str| s.rules.iter().find(|(o, k, _)| o == &origin && k == kind).map(|(_, _, a)| *a);
         let mut kinds: Vec<String> = crate::sites::KINDS.iter().take(crate::sites::COMMON).map(|k| k.key.to_string()).collect();
+        if s.settings.wait_click {
+            kinds.push(crate::autoplay::KIND.into());
+        }
         for (o, k, _) in &s.rules {
             if o == &origin && !kinds.iter().any(|x| x == k) {
                 kinds.push(k.clone());
             }
         }
         let lo = self.look.clone();
-        let h = 196.0 + kinds.len() as f32 * 56.0;
-        let card = if self.look.kind.top_toolbar() {
+        let gone = crate::hide::site(&tab.url).and_then(|h| s.hidden.iter().find(|(x, _)| *x == h)).map_or(0, |(_, n)| *n);
+        let (x, top, w) = if self.look.kind.top_toolbar() {
             let o = self.omni_rect();
-            R::new(o.x, o.bottom() + 6.0, o.w.min(320.0), h)
+            (o.x, o.bottom() + 6.0, o.w.min(320.0))
         } else {
             let (x, w) = float_col(sb, self.cards_right());
-            R::new(x, 86.0 + self.ws_h(s), w, h)
+            (x, 86.0 + self.ws_h(s), w)
         };
+        let rest = 196.0 + if gone > 0 { 36.0 } else { 0.0 } + if tab.private { 0.0 } else { 46.0 };
+        let room = self.size_dip().1 - top - 8.0 - rest;
+        while kinds.len() as f32 * 56.0 > room
+            && let Some(at) = kinds.iter().rposition(|k| answered(k).is_none())
+        {
+            kinds.remove(at);
+        }
+        let card = R::new(x, top, w, rest + kinds.len() as f32 * 56.0);
         self.float_card(card, 1.0);
         self.hit(card, Hit::SiteCard);
         let site = host(&tab.url);
@@ -3879,16 +3912,28 @@ impl Inner {
         self.gfx.text_wrap(&words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
         self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), on, "siteadblock", 1.0, Some(Hit::SiteAdblock));
         y += 46.0;
+        if !tab.private {
+            let row = R::new(row.x, y, row.w, row.h);
+            let never = crate::forget::host(&site);
+            let words = if never { "Never remembered. You stay signed in." } else { "Never remember this site, and delete its history" };
+            self.gfx.text_wrap(words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
+            self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), never, "siteforget", 1.0, Some(Hit::SiteForget));
+            y += 46.0;
+        }
         for kind in &kinds {
             self.label(&crate::sites::label(kind), R::new(card.x + 16.0, y, card.w - 32.0, 16.0), th.faint);
             y += 20.0;
             let cur = answered(kind);
-            let cells: Vec<(&str, Hit)> = [("Allow", Some(true)), ("Block", Some(false)), ("Ask", None)].iter().map(|(l, _)| (*l, Hit::SitePerm(kind.to_string(), l))).collect();
+            let cells: Vec<(&str, Hit)> = ["Allow", "Block", "Ask"].map(|l| (if l == "Ask" && kind == crate::autoplay::KIND { "Default" } else { l }, Hit::SitePerm(kind.to_string(), l))).to_vec();
             let at = [Some(true), Some(false), None].iter().position(|v| *v == cur);
             self.seg_cells(R::new(card.x + 12.0, y, card.w - 24.0, 30.0), &cells, at);
             y += 36.0;
         }
         y += 4.0;
+        if gone > 0 {
+            self.pill_button(R::new(card.x + 12.0, y, card.w - 24.0, 30.0), &format!("Show what you hid here: {gone}"), Hit::SiteShow, false, 1.0);
+            y += 36.0;
+        }
         for (hit, label) in [(Hit::SiteClear, "Clear data for this site"), (Hit::SiteSettings, "Site settings…")] {
             self.pill_button(R::new(card.x + 12.0, y, card.w - 24.0, 30.0), label, hit, false, 1.0);
             y += 36.0;
@@ -5624,6 +5669,12 @@ impl Inner {
                 }
                 self.site_open = false;
             }
+            Hit::SiteShow => {
+                if let Some(site) = self.state.as_ref().and_then(|s| s.active_tab()).and_then(|t| crate::hide::site(&t.url)) {
+                    send(p, json!({"t": "hiddenShow", "site": site}));
+                }
+                self.site_open = false;
+            }
             Hit::SiteSettings => {
                 self.site_open = false;
                 send(p, json!({"t": "panel", "open": true, "which": "sites"}));
@@ -5646,6 +5697,20 @@ impl Inner {
                     }
                     send(p, json!({"t": "settings", "v": st}));
                     send(p, json!({"t": "reload"}));
+                }
+            }
+            Hit::SiteForget => {
+                if let Some(s) = &self.state
+                    && let Some(tab) = s.active_tab()
+                {
+                    let site = host(&tab.url);
+                    let mut st = s.settings.clone();
+                    if crate::forget::host(&site) {
+                        st.never_remember.retain(|h| !crate::forget::of(h, &site));
+                    } else {
+                        st.never_remember.push(crate::blocker::site_key(&site));
+                    }
+                    send(p, json!({"t": "settings", "v": st}));
                 }
             }
             Hit::ZoomChip => send(p, json!({"t": "zoomSet", "pct": 100})),

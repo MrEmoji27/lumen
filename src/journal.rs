@@ -362,6 +362,27 @@ impl Journal {
         self.last_flush = Instant::now();
     }
 
+    fn forget_site(&mut self, site: &str) {
+        self.flush();
+        self.file = None;
+        for f in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let path = f.path();
+            if path.extension().is_none_or(|e| e != "jsonl") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let theirs = |l: &str| {
+                serde_json::from_str::<Value>(l).is_ok_and(|v| v["host"].as_str().is_some_and(|h| crate::forget::of(site, h)))
+            };
+            let kept: String = text.lines().filter(|l| !theirs(l)).flat_map(|l| [l, "\n"]).collect();
+            let tmp = path.with_extension("tmp");
+            if kept.len() < text.len() && fs::write(&tmp, kept).is_ok() {
+                let _ = fs::rename(&tmp, &path);
+            }
+        }
+        self.written = day_size(&self.dir, &self.day);
+    }
+
     fn flush_if_due(&mut self) {
         if !self.buf.is_empty() && self.last_flush.elapsed() >= FLUSH_AFTER {
             self.flush();
@@ -392,7 +413,7 @@ impl Journal {
             return;
         }
         let host = host_only(url);
-        if host.is_empty() {
+        if host.is_empty() || crate::forget::host(&host) {
             return;
         }
         if self.nav.len() > 64 {
@@ -428,7 +449,7 @@ impl Journal {
     }
 
     fn crash(&mut self, tab: u64, kind: &'static str, host: &str, private: bool) {
-        if private {
+        if private || crate::forget::host(host) {
             return;
         }
         self.write("crash", &[("kind", s(kind)), ("host", s(host))]);
@@ -611,6 +632,10 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(false, Ordering::Relaxed);
 }
 
+pub fn forget_site(site: &str) {
+    with(|journal| journal.forget_site(site));
+}
+
 pub fn flush_due() {
     with(|journal| journal.flush_if_due());
 }
@@ -641,7 +666,7 @@ pub fn sample(parts: &Sample) {
                 ("away", s(parts.away)),
             ],
         );
-        if let Some((host, bytes)) = &parts.heaviest {
+        if let Some((host, bytes)) = parts.heaviest.as_ref().filter(|(h, _)| !crate::forget::host(h)) {
             journal.write("heaviest", &[("host", s(host)), ("mb", json!(mb(*bytes)))]);
         }
         journal.write("wake", &[("n", json!(wakes))]);

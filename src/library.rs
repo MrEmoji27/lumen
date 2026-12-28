@@ -158,7 +158,7 @@ impl Library {
     }
 
     pub fn visit(&mut self, url: &str, title: &str) {
-        if url.is_empty() || dead_scheme(url) {
+        if url.is_empty() || dead_scheme(url) || crate::forget::url(url) {
             return;
         }
         let now = unix_now();
@@ -277,6 +277,14 @@ impl Library {
         if self.hist.remove(url).is_some() {
             self.rewrite = true;
         }
+    }
+
+    pub fn forget_site(&mut self, site: &str) -> usize {
+        let before = self.hist.len();
+        self.hist.retain(|url, _| !crate::forget::url_of(site, url));
+        let gone = before - self.hist.len();
+        self.rewrite |= gone > 0;
+        gone
     }
 
     pub fn clear_history(&mut self, since: Option<u64>) {

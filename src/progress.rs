@@ -46,7 +46,7 @@ impl Progress {
 
     pub fn note(&mut self, url: &str, title: &str, pos: f64, len: f64, now: u64) {
         let Some((key, clean)) = place(url) else { return };
-        if !long_enough(&key, len) || !pos.is_finite() || pos < START {
+        if !long_enough(&key, len) || !pos.is_finite() || pos < START || crate::forget::url(url) {
             return;
         }
         if len - pos <= tail(len) {
@@ -87,6 +87,13 @@ impl Progress {
         let n = self.spots.len();
         self.spots.retain(|s| s.key != key);
         self.dirty |= n != self.spots.len();
+    }
+
+    pub fn forget_site(&mut self, site: &str) {
+        let n = self.spots.len();
+        self.spots.retain(|s| !crate::forget::url_of(site, &s.url));
+        self.dirty |= n != self.spots.len();
+        self.save(true);
     }
 
     /// None: everything. Else what was watched since then.

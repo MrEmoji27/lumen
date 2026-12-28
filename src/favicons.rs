@@ -38,13 +38,28 @@ pub fn get(host: &str) -> Option<Vec<u8>> {
 }
 
 pub fn remember(host: &str, png: &[u8]) {
+    if crate::forget::host(host) {
+        return;
+    }
     let d = dir();
     if remember_in(&d, host, png) {
         prune(&d, MAX_FILES);
     }
 }
 
-pub fn fetch(hosts: Vec<String>) {
+pub fn forget_site(site: &str) {
+    for f in fs::read_dir(dir()).into_iter().flatten().flatten() {
+        if f.file_name().to_str().and_then(|n| n.strip_suffix(".png")).is_some_and(|h| crate::forget::of(site, h)) {
+            let _ = fs::remove_file(f.path());
+        }
+    }
+}
+
+pub fn fetch(mut hosts: Vec<String>) {
+    hosts.retain(|h| !crate::forget::host(h));
+    if hosts.is_empty() {
+        return;
+    }
     let d = dir();
     let _ = thread::Builder::new()
         .name("lumen-favicons".into())

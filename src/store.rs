@@ -139,6 +139,7 @@ pub struct Settings {
     #[serde(default = "yes")]
     pub keep_place: bool,
     pub float_video: bool,
+    pub wait_click: bool,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -194,6 +195,7 @@ pub struct Settings {
     pub https_first: bool,
     pub http_ok: Vec<String>,
     pub adblock_off_sites: Vec<String>,
+    pub never_remember: Vec<String>,
     pub gpc: bool,
 }
 
@@ -256,6 +258,7 @@ impl Default for Settings {
             burn_after_min: quarter(),
             keep_place: true,
             float_video: false,
+            wait_click: false,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
@@ -318,6 +321,7 @@ impl Default for Settings {
             https_first: true,
             http_ok: Vec::new(),
             adblock_off_sites: Vec::new(),
+            never_remember: Vec::new(),
             gpc: true,
             speed_dial: true,
             shortcuts: vec![
@@ -488,6 +492,7 @@ impl Settings {
         self.net_limit_kbps = self.net_limit_kbps.clamp(32, 1_000_000);
         self.download_limit_kbps = self.download_limit_kbps.min(1_000_000);
         self.default_zoom = crate::sites::clamp_pct(self.default_zoom);
+        self.wait_click |= self.perm_defaults.remove(crate::autoplay::KIND).is_some();
         self.perm_defaults.retain(|k, v| v == "block" && !k.is_empty());
         self.http_ok.iter_mut().for_each(|h| *h = h.trim().to_ascii_lowercase());
         self.http_ok.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
@@ -499,6 +504,11 @@ impl Settings {
         self.adblock_off_sites.sort();
         self.adblock_off_sites.dedup();
         self.adblock_off_sites.truncate(500);
+        self.never_remember.iter_mut().for_each(|h| *h = crate::blocker::site_key(h));
+        self.never_remember.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
+        self.never_remember.sort();
+        self.never_remember.dedup();
+        self.never_remember.truncate(500);
         self.popup_sites.iter_mut().for_each(|h| *h = crate::blocker::site_key(h));
         self.popup_sites.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
         self.popup_sites.sort();

@@ -241,7 +241,7 @@ impl Stats {
         }
         let d = self.file.days.entry(day.to_string()).or_default();
         edit(&mut d.counts);
-        if !who.private && !site.is_empty() {
+        if !who.private && !site.is_empty() && !crate::forget::host(site) {
             edit(&mut d.sites.entry(site.to_string()).or_default());
             evict(&mut d.sites, MAX_SITES, |c| c.blocked());
         }
@@ -249,7 +249,7 @@ impl Stats {
 
     fn block(&mut self, day: &str, site: &str, domain: &str, cat: Cat, kind: &str, who: Who) {
         let (bytes, ms) = self.estimate(kind);
-        let domain = if who.private || who.agent { "" } else { domain };
+        let domain = if who.private || who.agent || crate::forget::host(site) { "" } else { domain };
         self.put(day, site, who, true, |c| {
             match cat {
                 Cat::Ads => c.ads += 1,
@@ -267,7 +267,7 @@ impl Stats {
     }
 
     fn malicious(&mut self, day: &str, site: &str, domain: &str, who: Who) {
-        let domain = if who.private || who.agent { "" } else { domain };
+        let domain = if who.private || who.agent || crate::forget::host(site) { "" } else { domain };
         self.put(day, site, who, true, |c| c.malicious += 1);
         if !domain.is_empty() {
             *self.file.domains.entry(domain.to_string()).or_default() += 1;
@@ -648,6 +648,15 @@ pub fn today() -> Counts {
         }
     });
     now
+}
+
+pub fn forget_site(site: &str) {
+    with(|s| {
+        s.file.days.values_mut().for_each(|d| d.sites.retain(|h, _| !crate::forget::of(site, h)));
+        s.file.domains.retain(|h, _| !crate::forget::of(site, h));
+        s.dirty = true;
+        s.save();
+    });
 }
 
 pub fn reset() {

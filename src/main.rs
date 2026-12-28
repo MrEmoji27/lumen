@@ -49,6 +49,9 @@ mod split;
 mod stage;
 mod watch;
 mod translate;
+mod autoplay;
+mod forget;
+mod hide;
 mod update;
 mod upnp;
 mod userscripts;
@@ -730,6 +733,11 @@ struct App {
     mods: ModifiersState,
     rules: store::Rules,
     zooms: sites::Zooms,
+    hidden: hide::Hidden,
+    /// Chromium's own history holds a site nobody may remember. Wiping it empties Back in every tab, so that waits for the next start.
+    unseen: bool,
+    /// The tab, its site, and what has the line round it.
+    hiding: Option<(u64, String, hide::Found)>,
     probed: HashSet<String>,
     site_cookies: Option<(u64, usize)>,
     prompts: Vec<(u64, u64, String, &'static str)>,
@@ -1059,6 +1067,7 @@ fn main() {
         dl_tab: RefCell::new(HashMap::new()),
         bypass: RefCell::new(Default::default()),
         dark_js: RefCell::new(None),
+        rules_js: RefCell::new(String::new()),
         rewrite: RefCell::new(None),
         dark_ids: Rc::new(RefCell::new(HashMap::new())),
         own_envs: RefCell::new(HashMap::new()),
@@ -1092,6 +1101,7 @@ fn main() {
     blocker.set_enabled(settings.adblock);
     blocker.set_cosmetic(settings.cosmetic);
     blocker.set_off_sites(&settings.adblock_off_sites);
+    forget::set(&settings.never_remember);
     privacy_stats::set_enabled(settings.privacy_stats);
     blocker.set_gpc(settings.gpc);
     {
@@ -1198,6 +1208,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         mods: ModifiersState::empty(),
         rules: store::load_rules(),
         zooms: store::load_zooms(),
+        hidden: hide::load(),
+        unseen: false,
+        hiding: None,
         probed: HashSet::new(),
         site_cookies: None,
         prompts: Vec::new(),
@@ -1309,6 +1322,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         }
     }
     app.apply_limits(None);
+    app.ctx.rules_js.replace(app.rules_js());
     app.refresh_dark();
     app.load_downloads();
     startup_mark("ready_at");
@@ -2694,6 +2708,7 @@ impl App {
                 agent_cmd: self.agent.setup_command(self.settings.agent_port),
                 zoom: self.active_tab().map_or(100, |t| t.zoom),
                 zooms: self.zooms.iter().map(|(h, p)| (h.clone(), *p)).collect(),
+                hidden: self.hidden.iter().map(|(h, l)| (h.clone(), l.len())).collect(),
                 site_cookies: self.site_cookies.filter(|(id, _)| *id == self.active).map(|(_, n)| n),
                 other_tabs: self
                     .workspaces
@@ -4121,7 +4136,121 @@ impl App {
         self.ctx.dark_js.replace(js);
         for t in self.tabs.iter().filter(|t| !t.agent) {
             if let Some(v) = &t.view {
-                engine::set_dark(&self.ctx, v, t.id, true, None);
+                engine::set_page_js(&self.ctx, v, t.id, true, None);
+            }
+        }
+    }
+
+    fn rules_js(&self) -> String {
+        autoplay::script(self.settings.wait_click, &self.rules) + &hide::script(&self.hidden)
+    }
+
+    fn note_unseen(&mut self, url: &str) {
+        if !self.unseen && forget::url(url) {
+            self.unseen = true;
+            store::set_clear_history_pending(true);
+        }
+    }
+
+    fn forget_site(&mut self, site: &str) {
+        let n = self.library.forget_site(site);
+        self.library.flush();
+        self.recall.forget_site(site);
+        self.progress.forget_site(site);
+        self.site_favs.retain(|h, _| !forget::of(site, h));
+        sitefavs::save(&self.site_favs);
+        favicons::forget_site(site);
+        privacy_stats::forget_site(site);
+        journal::forget_site(site);
+        self.archived.retain(|a| !forget::url_of(site, &a.url));
+        self.closed.retain(|t| !forget::url_of(site, &t.url));
+        self.unseen = true;
+        store::set_clear_history_pending(true);
+        self.dirty = true;
+        self.chrome.flash(format!("Pages forgotten: {n}"));
+    }
+
+    fn may_hide(&self, i: usize) -> bool {
+        let t = &self.tabs[i];
+        !t.agent && !self.off_record(t) && t.reader.is_none() && hide::site(&t.url).is_some()
+    }
+
+    fn hide_step(&mut self, to: &str) {
+        let Some(i) = self.idx(self.active).filter(|i| self.may_hide(*i)) else { return };
+        let (id, proxy) = (self.active, self.ctx.proxy.clone());
+        if to == "stop" {
+            self.hiding = None;
+        }
+        if let Some(v) = &self.tabs[i].view {
+            let quiet = to == "stop";
+            let _ = v.evaluate_script_with_callback(&hide::ask(to), move |out| {
+                if !quiet {
+                    let _ = proxy.send_event(Ev::HideSaid(id, out));
+                }
+            });
+        }
+    }
+
+    fn on_hide(&mut self, id: u64, out: &str) {
+        let Some(i) = self.idx(id).filter(|_| id == self.active) else { return };
+        let found = serde_json::from_str::<String>(out).ok().and_then(|s| serde_json::from_str::<Option<hide::Found>>(&s).ok()).flatten();
+        let (Some(found), Some(site)) = (found, hide::site(&self.tabs[i].url)) else {
+            self.hide_step("stop");
+            self.chrome.flash("Lumen cannot tell this apart from the rest of the page.".into());
+            return;
+        };
+        self.chrome.ask_hide(site.clone(), found.path.is_some(), found.up, found.down, found.high);
+        self.hiding = Some((id, site, found));
+    }
+
+    fn hide_it(&mut self) {
+        let Some((id, site, found)) = self.hiding.take() else { return };
+        self.hide_step("stop");
+        let Some(i) = self.idx(id).filter(|i| hide::site(&self.tabs[*i].url).as_deref() == Some(&site)) else { return };
+        if !hide::add(&mut self.hidden, &site, hide::Rule { css: found.css, path: found.path }) {
+            return;
+        }
+        hide::save(&self.hidden);
+        self.refresh_rules_js();
+        if let Some(v) = &self.tabs[i].view {
+            let _ = v.evaluate_script(&hide::script(&self.hidden));
+        }
+        self.chrome.flash("Gone. To get it back, open the site's card in the address bar.".into());
+        journal::feature("hide_this", false);
+        self.push();
+    }
+
+    fn show_hidden(&mut self, site: &str) {
+        if self.hidden.remove(site).is_none() {
+            return;
+        }
+        hide::save(&self.hidden);
+        self.refresh_rules_js();
+        for t in self.tabs.iter().filter(|t| !t.agent && hide::site(&t.url).as_deref() == Some(site)) {
+            if let Some(v) = &t.view {
+                let _ = v.reload();
+            }
+        }
+        self.push();
+    }
+
+    fn let_play(&self, origin: &str) {
+        let may = self.rules.get(origin).and_then(|r| r.get(autoplay::KIND)) == Some(&true);
+        if let Some(v) = self.plain_view() {
+            engine::let_play(v, origin, may);
+        }
+    }
+
+    /// A page that is open keeps what it started with: the next load follows the new rules.
+    fn refresh_rules_js(&mut self) {
+        let js = self.rules_js();
+        if *self.ctx.rules_js.borrow() == js {
+            return;
+        }
+        self.ctx.rules_js.replace(js);
+        for t in self.tabs.iter().filter(|t| !t.agent) {
+            if let Some(v) = &t.view {
+                engine::set_page_js(&self.ctx, v, t.id, false, None);
             }
         }
     }
@@ -4484,6 +4613,14 @@ impl App {
                 }
             }
         }
+        if old.never_remember != self.settings.never_remember {
+            forget::set(&self.settings.never_remember);
+            for site in self.settings.never_remember.clone() {
+                if !old.never_remember.contains(&site) {
+                    self.forget_site(&site);
+                }
+            }
+        }
         if old.adblock_off_sites != self.settings.adblock_off_sites {
             self.blocker.set_off_sites(&self.settings.adblock_off_sites);
         }
@@ -4492,8 +4629,7 @@ impl App {
             block: self.settings.block_redirects,
             allowed: self.settings.redirect_sites.clone(),
         });
-        if old.perm_defaults != self.settings.perm_defaults {
-        }
+        self.refresh_rules_js();
         if old.default_zoom != self.settings.default_zoom {
             for i in 0..self.tabs.len() {
                 let want = self.wanted_zoom(i);
@@ -4603,6 +4739,7 @@ impl App {
                     }
                     if !self.off_record(&self.tabs[i]) {
                         self.library.visit(&u, &self.tabs[i].title);
+                        self.note_unseen(&u);
                     }
                     if self.tabs[i].agent_ok.as_deref().is_some_and(|site| site != engine::origin_of(&u)) {
                         self.lend(i, None);
@@ -4708,6 +4845,8 @@ impl App {
                     && self.tabs[i].favicon != f
                 {
                     if !self.tabs[i].private && !self.tabs[i].agent {
+                        let u = self.tabs[i].url.clone();
+                        self.note_unseen(&u);
                         if sitefavs::remember(&mut self.site_favs, &self.tabs[i].url, &f) {
                             self.site_favs_dirty = true;
                             self.chrome.set_site_fav(&speeddial::host_of(&self.tabs[i].url), &f);
@@ -4834,11 +4973,13 @@ impl App {
                     engine::answer_menu(&self.ctx, aid, None);
                     return;
                 }
-                if !self.chrome.page_menu(aid, x, y, items, link, selection) {
+                let can_hide = self.idx(tab).is_some_and(|i| self.may_hide(i));
+                if !self.chrome.page_menu(aid, x, y, items, link, selection, can_hide) {
                     engine::answer_menu(&self.ctx, aid, None);
                 }
             }
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
+            Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::FloatSaid(id, what) => {
                 let Some(i) = self.idx(id) else { return };
                 if what == "left" {
@@ -6824,6 +6965,8 @@ impl App {
                 let (origin, kind) = (m["origin"].as_str().unwrap_or(""), m["kind"].as_str().unwrap_or(""));
                 sites::set_rule(&mut self.rules, origin, kind, sites::Verdict::Ask);
                 store::save_rules(&self.rules);
+                self.refresh_rules_js();
+                self.let_play(origin);
                 self.push();
             }
             "permSet" => {
@@ -6838,12 +6981,20 @@ impl App {
                 if keep && known && origin.starts_with("http") {
                     sites::set_rule(&mut self.rules, origin, kind, v);
                     store::save_rules(&self.rules);
+                    if kind == autoplay::KIND {
+                        self.refresh_rules_js();
+                        self.let_play(origin);
+                        self.chrome.flash("The site starts with this the next time it loads.".into());
+                    }
                     self.push();
                 }
             }
             "permResetSite" => {
-                self.rules.remove(m["origin"].as_str().unwrap_or(""));
+                let origin = m["origin"].as_str().unwrap_or("");
+                self.rules.remove(origin);
                 store::save_rules(&self.rules);
+                self.refresh_rules_js();
+                self.let_play(origin);
                 self.push();
             }
             "zoomSet" => {
@@ -6853,6 +7004,9 @@ impl App {
                 self.remember_zoom(i, pct);
                 self.push();
             }
+            "hideStep" => self.hide_step(m["to"].as_str().unwrap_or("stop")),
+            "hideDo" => self.hide_it(),
+            "hiddenShow" => self.show_hidden(m["site"].as_str().unwrap_or("")),
             "zoomForget" => {
                 let host = m["host"].as_str().unwrap_or("").to_string();
                 if self.zooms.remove(&host).is_some() {
@@ -7463,7 +7617,7 @@ impl App {
 
     fn archive_tab(&mut self, i: usize) {
         let Some(t) = self.tabs.get(i) else { return };
-        if t.url.is_empty() || t.private || t.agent {
+        if t.url.is_empty() || t.private || t.agent || forget::url(&t.url) {
             return;
         }
         let when = std::time::SystemTime::now()
@@ -9021,7 +9175,7 @@ impl App {
             self.clear_pending = true;
             return;
         };
-        store::set_clear_history_pending(false);
+        store::set_clear_history_pending(self.unseen);
         engine::clear_data(v, None, false);
     }
 
