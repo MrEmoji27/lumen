@@ -32,6 +32,7 @@ mod kdbx;
 mod lang;
 mod launch;
 mod library;
+mod logins;
 mod monitor;
 mod mru;
 mod pacing;
@@ -49,6 +50,7 @@ mod split;
 mod stage;
 mod watch;
 mod translate;
+mod autofill;
 mod autoplay;
 mod forget;
 mod hide;
@@ -92,6 +94,13 @@ use engine::{Action, Ctx, Ev};
 use store::{ArchivedTab, SavedTab, Session, Settings};
 
 const TICK: Duration = Duration::from_secs(3);
+const SEALED: &str = "Windows will not open the password file. It was made by another Windows user.";
+const NOT_SAVED: &str = "The password file could not be written. Nothing was changed.";
+const LOGIN_ASK: Duration = Duration::from_secs(90);
+const LOGIN_OPEN: Duration = Duration::from_secs(120);
+const LOGIN_SHOWN: Duration = Duration::from_secs(60);
+const COPIED_FOR: Duration = Duration::from_secs(60);
+const FILL_CALM: Duration = Duration::from_millis(400);
 const ARCHIVE_TICK: Duration = Duration::from_secs(60);
 const MAX_ARCHIVED: usize = 200;
 const STAGE_IDLE: Duration = Duration::from_secs(30);
@@ -145,6 +154,7 @@ enum Panel {
     Changes,
     Bug,
     Doctor,
+    Passwords,
 }
 
 impl Panel {
@@ -164,6 +174,7 @@ impl Panel {
             Panel::Report => "report",
             Panel::Dashboard => "dashboard",
             Panel::Sites => "sites",
+            Panel::Passwords => "passwords",
             Panel::Changes => "changes",
             Panel::Bug => "bugreport",
             Panel::Doctor => "doctor",
@@ -225,6 +236,40 @@ impl Drive {
         let s = self.started.elapsed().as_secs();
         if s < 60 { format!("{s}s") } else if s < 3600 { format!("{}m", s / 60) } else { format!("{}h {:02}m", s / 3600, (s % 3600) / 60) }
     }
+}
+
+#[derive(Clone, PartialEq)]
+struct Fill {
+    tab: u64,
+    field: autofill::Field,
+    /// Which login, its name, and its site when it is not this one.
+    rows: Vec<(u64, String, String)>,
+    strong: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum LoginWant {
+    Show(u64),
+    Copy(u64),
+    Edit(u64),
+    Out,
+}
+
+/// What the Passwords page holds, only while it is open.
+#[derive(Default)]
+struct LoginPage {
+    view: Rc<chrome::logins::LoginView>,
+    want: Option<LoginWant>,
+    /// Windows Hello said yes: good for a while, on this page.
+    yes: Option<Instant>,
+    shown: Option<(u64, Instant)>,
+}
+
+struct LoginAsk {
+    login: autofill::Try,
+    /// The one to change. None: a new one.
+    old: Option<u64>,
+    at: Instant,
 }
 
 struct Tab {
@@ -756,7 +801,18 @@ struct App {
     aria_since: HashMap<String, Instant>,
     block_notes: HashMap<u64, BlockNote>,
     translator: Option<translate::Page>,
-    importing: bool,
+    old_passwords: bool,
+    tries: autofill::Tries,
+    fill: Option<Fill>,
+    /// Waits for Windows Hello: what to fill, and with which login.
+    fill_wait: Option<(Fill, u64)>,
+    fill_at: Instant,
+    /// A password Lumen made, and the tab it went into. Nobody has seen it: it is kept the moment it is sent.
+    strong: Option<(u64, logins::Secret)>,
+    login_ask: Option<LoginAsk>,
+    login_page: Option<LoginPage>,
+    /// A copied password: the clipboard's number when it went in, and when.
+    copied: Option<(u32, Instant)>,
     #[cfg(feature = "servo")]
     servo: Option<servo_engine::Engine>,
     tr_busy: Option<u64>,
@@ -989,6 +1045,7 @@ fn main() {
     }
     let session = store::load_session();
     engine::purge_at_start();
+    let old_passwords = logins::move_in(&store::data_dir().join("WebView2").join("EBWebView"), unix_now());
     let dns = dns::server(&settings.dns, &settings.dns_url);
     if !dns::write(&store::data_dir().join("WebView2").join("EBWebView"), dns.as_deref(), dns::START_WAIT) {
         eprintln!("lumen: the DNS setting could not be written; it is tried again at the next start");
@@ -1023,6 +1080,7 @@ fn main() {
     let dark = resolve_dark(&settings, window.theme());
     let popup_token = popup::token();
     let popup_js = popup::script(&popup_token);
+    let login_js = autofill::script(&popup_token);
     let ctx = Rc::new(Ctx {
         window: Rc::new(window),
         proxy: event_loop.create_proxy(),
@@ -1066,6 +1124,8 @@ fn main() {
         popup_info: Rc::new(RefCell::new(std::collections::VecDeque::new())),
         clicks: Rc::new(RefCell::new(HashMap::new())),
         popup_js,
+        login_js,
+        login_frame: RefCell::new(None),
         popup_token,
     });
 
@@ -1227,7 +1287,15 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria_since: HashMap::new(),
         block_notes: HashMap::new(),
         translator: None,
-        importing: false,
+        old_passwords,
+        tries: Default::default(),
+        fill: None,
+        fill_wait: None,
+        fill_at: Instant::now(),
+        strong: None,
+        login_ask: None,
+        login_page: None,
+        copied: None,
         #[cfg(feature = "servo")]
         servo: None,
         tr_busy: None,
@@ -1347,6 +1415,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             Ok("report") => Panel::Report,
             Ok("dashboard") => Panel::Dashboard,
             Ok("sites") => Panel::Sites,
+            Ok("passwords") => Panel::Passwords,
             Ok("changes") => Panel::Changes,
             Ok("bugreport") => Panel::Bug,
             Ok("doctor") => Panel::Doctor,
@@ -1533,6 +1602,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             app.progress.save(true);
             app.clear_on_exit();
             app.save_session();
+            app.forget_copied();
             app.save_downloads();
             app.upnp.release();
             app.close_aria();
@@ -2589,6 +2659,9 @@ impl App {
                         ask: ask.clone(),
                         many: self.idx(*tab).is_some_and(|i| self.tabs[i].asks_n >= 2),
                     }),
+                fill: self.fill_view(),
+                logins: self.login_page.as_ref().map(|p| p.view.clone()),
+                login_ask: self.login_ask.as_ref().map(|a| (logins::host(&a.login.site).to_string(), a.login.user.show().to_string(), a.old.is_some())),
                 popup_note: self.block_notes.get(&self.active).map(|n| chrome::UiPopup {
                     tab: self.active,
                     kind: n.kind,
@@ -2784,9 +2857,6 @@ impl App {
     }
 
     fn ensure_view(&mut self, i: usize) {
-        if self.importing {
-            return;
-        }
         #[cfg(feature = "servo")]
         {
             let url = self.tabs[i].url.clone();
@@ -3244,58 +3314,29 @@ impl App {
         }
     }
 
-    /// WebView2 holds its password file for as long as one page of the person's is open.
     fn import_passwords(&mut self, path: String) {
-        if self.importing {
+        let list = passwords::from_file(std::path::Path::new(&path)).unwrap_or_default();
+        let total = list.len();
+        let Ok(mut store) = logins::open() else {
+            self.chrome.flash(SEALED.into());
+            return;
+        };
+        let new = store.merge(list.into_iter().map(|l| (l.site, l.user, l.pass)), unix_now());
+        if new > 0 && !store.save() {
+            self.chrome.flash(NOT_SAVED.into());
             return;
         }
-        if !self.ctx.dl_tab.borrow().is_empty() {
-            self.chrome.flash("Wait until the downloads are done, then import again.".into());
-            return;
-        }
-        let busy = |t: &Tab| t.has_page() && (t.private || t.agent || t.call);
-        if self.tabs.iter().any(busy) {
-            self.chrome.flash("Close private tabs, agent tabs and calls first, then import again.".into());
-            return;
-        }
-        self.importing = true;
-        self.listen_stop();
-        self.drop_glance();
-        self.translator = None;
-        for i in 0..self.tabs.len() {
-            if self.tabs[i].has_page() {
-                self.drop_page(i);
-            }
-        }
-        self.push();
-        let proxy = self.ctx.proxy.clone();
-        std::thread::spawn(move || {
-            let list = passwords::from_file(std::path::Path::new(&path)).unwrap_or_default();
-            let root = store::data_dir().join("WebView2").join("EBWebView");
-            let done = passwords::add(&root, &list, Duration::from_secs(10));
-            let _ = proxy.send_event(Ev::PasswordsIn(path, list.len(), done));
-        });
+        journal::feature("passwords_in", false);
+        self.chrome.ask_password_file(path, new, total - new.min(total));
     }
 
-    fn passwords_in(&mut self, path: String, total: usize, done: Result<usize, String>) {
-        self.importing = false;
-        for id in [Some(self.active), self.split].into_iter().flatten() {
-            if let Some(i) = self.idx(id) {
-                self.ensure_view(i);
-                self.wake(i);
-            }
-        }
-        self.layout();
-        self.push();
-        match done {
-            Ok(new) => {
-                journal::feature("passwords_in", false);
-                self.chrome.ask_password_file(path, new, total - new.min(total));
-            }
-            Err(e) => {
-                journal::error("passwords_in", &e);
-                self.chrome.flash(e);
-            }
+    /// WebView2 goes on filling in what it saved: once ours are safe, its own go.
+    fn drop_old_passwords(&mut self) {
+        if self.old_passwords
+            && let Some(v) = self.plain_view()
+        {
+            engine::clear_passwords(v);
+            self.old_passwords = false;
         }
     }
 
@@ -4170,6 +4211,346 @@ impl App {
         self.chrome.flash(format!("Pages forgotten: {n}"));
     }
 
+    fn on_login(&mut self, tab: u64, said: autofill::Said) {
+        use autofill::Said;
+        let Some(i) = self.idx(tab).filter(|i| !self.tabs[*i].agent) else { return };
+        let (private, now) = (self.tabs[i].private, Instant::now());
+        match said {
+            Said::Field(field) => {
+                let offer = self.fill_offer(tab, private, field);
+                if offer != self.fill {
+                    if self.fill.is_none() {
+                        self.fill_at = now;
+                    }
+                    self.fill = offer;
+                    self.push();
+                }
+            }
+            Said::Away => {
+                if self.fill.take_if(|f| f.tab == tab).is_some() {
+                    self.push();
+                }
+            }
+            Said::Who { site, user } => self.tries.who(tab, site, user, now),
+            Said::Try { site, user, pass } => {
+                if self.fill.take_if(|f| f.tab == tab).is_some() {
+                    self.push();
+                }
+                if private || !self.settings.save_passwords {
+                    return;
+                }
+                let t = self.tries.typed(tab, autofill::Try { site, user, pass }, now);
+                if self.strong.as_ref().is_some_and(|(id, p)| *id == tab && *p == t.pass) {
+                    self.strong = None;
+                    self.tries.worked(tab, now);
+                    if self.keep_login(&t, None) {
+                        self.chrome.flash("Password saved.".into());
+                    }
+                }
+            }
+            Said::Gone => self.login_worked(tab),
+            Said::Landed(asks) if asks => self.tries.closed(tab),
+            Said::Landed(_) => self.login_worked(tab),
+        }
+    }
+
+    fn login_landed(&mut self, tab: u64, ok: bool) {
+        self.fill.take_if(|f| f.tab == tab);
+        if !self.tries.waiting(tab) {
+            return;
+        }
+        let Some(v) = self.idx(tab).filter(|_| ok).and_then(|i| self.tabs[i].view.as_ref()) else { return };
+        let proxy = self.ctx.proxy.clone();
+        let ask = json!({"expression": autofill::STILL_ASKS, "awaitPromise": true, "returnByValue": true});
+        agentkit::cdp(v, "Runtime.evaluate", &ask, move |r| {
+            if let Some(word) = r.ok().and_then(|r| r["result"]["value"].as_str().map(|w| w == "yes")) {
+                let _ = proxy.send_event(Ev::Login(tab, autofill::Said::Landed(word)));
+            }
+        });
+    }
+
+    fn login_worked(&mut self, tab: u64) {
+        let Some(t) = self.tries.worked(tab, Instant::now()) else { return };
+        let Ok(mut store) = logins::open() else { return };
+        let old = match store.seen(&t.site, t.user.show(), &t.pass) {
+            logins::Seen::Same(id) => {
+                store.used(id, unix_now());
+                store.save();
+                return;
+            }
+            logins::Seen::Changed(id) => Some(id),
+            logins::Seen::New if store.is_never(&t.site) => return,
+            logins::Seen::New => None,
+        };
+        self.login_ask = Some(LoginAsk { login: t, old, at: Instant::now() });
+        self.push();
+    }
+
+    fn login_answer(&mut self, answer: &str) {
+        let Some(a) = self.login_ask.take() else { return };
+        match answer {
+            "save" => {
+                self.keep_login(&a.login, a.old);
+            }
+            "never" => {
+                if let Ok(mut store) = logins::open() {
+                    store.set_never(&a.login.site, true);
+                    store.save();
+                }
+            }
+            _ => {}
+        }
+        self.push();
+    }
+
+    fn keep_login(&mut self, t: &autofill::Try, old: Option<u64>) -> bool {
+        let Ok(mut store) = logins::open() else {
+            self.chrome.flash(SEALED.into());
+            return false;
+        };
+        let old = old.or(match store.seen(&t.site, t.user.show(), &t.pass) {
+            logins::Seen::Changed(id) => Some(id),
+            logins::Seen::Same(_) => return true,
+            logins::Seen::New => None,
+        });
+        let now = unix_now();
+        if !old.is_some_and(|id| store.set_pass(id, t.pass.clone(), now)) {
+            store.add(&t.site, t.user.show(), t.pass.clone(), now);
+        }
+        let saved = store.save();
+        if saved {
+            journal::feature("login_saved", false);
+        } else {
+            self.chrome.flash(NOT_SAVED.into());
+        }
+        saved
+    }
+
+    fn next_login(&self) -> Option<Instant> {
+        let shown = self.login_page.as_ref().and_then(|p| p.shown).map(|(_, t)| t + LOGIN_SHOWN);
+        [shown, self.copied.map(|(_, t)| t + COPIED_FOR), self.login_ask.as_ref().map(|a| a.at + LOGIN_ASK)].into_iter().flatten().min()
+    }
+
+    fn login_tick(&mut self, now: Instant) {
+        if self.copied.is_some_and(|(_, t)| now >= t + COPIED_FOR) {
+            self.forget_copied();
+        }
+        let hide = self.login_page.as_mut().is_some_and(|p| p.shown.take_if(|(_, t)| now >= *t + LOGIN_SHOWN).is_some());
+        if hide {
+            self.read_logins();
+        }
+        if self.login_ask.take_if(|a| now >= a.at + LOGIN_ASK).is_some() || hide {
+            self.push();
+        }
+    }
+
+    fn forget_copied(&mut self) {
+        if let Some((number, _)) = self.copied.take() {
+            chrome::clear_copied(HWND(self.ctx.window.hwnd() as _), number);
+        }
+    }
+
+    fn read_logins(&mut self) {
+        let Some(p) = &mut self.login_page else { return };
+        let mut v = chrome::logins::LoginView { no_hello: self.hello == Some(false), ..Default::default() };
+        match logins::open() {
+            Ok(store) => {
+                v.shown = p.shown.and_then(|(id, _)| Some((id, store.get(id)?.pass.clone())));
+                v.rows = store
+                    .all()
+                    .iter()
+                    .map(|l| chrome::logins::UiLogin {
+                        id: l.id,
+                        host: logins::host(&l.site).to_string(),
+                        user: l.user.clone(),
+                        short: l.pass.show().chars().count() < 8,
+                        reused: store.all().iter().any(|o| o.pass == l.pass && !logins::same_owner(&o.site, &l.site)),
+                    })
+                    .collect();
+                v.rows.sort_by(|a, b| (&a.host, &a.user).cmp(&(&b.host, &b.user)));
+                v.never = store.never().to_vec();
+            }
+            Err(_) => v.sealed = true,
+        }
+        p.view = Rc::new(v);
+    }
+
+    fn login_do(&mut self, m: &Value, id: u64) {
+        match m["a"].as_str().unwrap_or("") {
+            "show" if self.login_page.as_ref().is_some_and(|p| p.shown.is_some_and(|(s, _)| s == id)) => {
+                if let Some(p) = &mut self.login_page {
+                    p.shown = None;
+                }
+            }
+            "show" => self.login_want(LoginWant::Show(id)),
+            "copy" => self.login_want(LoginWant::Copy(id)),
+            "edit" => self.login_want(LoginWant::Edit(id)),
+            "out" => self.login_want(LoginWant::Out),
+            "write" => self.write_passwords(m["path"].as_str().unwrap_or("")),
+            "delete" => self.change_logins(|s| s.delete(id)),
+            "again" => self.change_logins(|s| s.set_never(m["site"].as_str().unwrap_or(""), false)),
+            _ => return,
+        }
+        self.read_logins();
+        self.push();
+    }
+
+    fn change_logins(&mut self, change: impl FnOnce(&mut logins::Store)) {
+        let Ok(mut store) = logins::open() else {
+            self.chrome.flash(SEALED.into());
+            return;
+        };
+        change(&mut store);
+        if !store.save() {
+            self.chrome.flash(NOT_SAVED.into());
+        }
+    }
+
+    fn login_want(&mut self, want: LoginWant) {
+        let Some(p) = &mut self.login_page else { return };
+        if p.yes.is_some_and(|t| t.elapsed() < LOGIN_OPEN) {
+            self.login_go(want);
+        } else {
+            p.want = Some(want);
+            self.ask_hello("passwords", 0);
+        }
+    }
+
+    fn login_go(&mut self, want: LoginWant) {
+        let Ok(store) = logins::open() else { return };
+        match want {
+            LoginWant::Show(id) => {
+                if let Some(p) = &mut self.login_page {
+                    p.shown = Some((id, Instant::now()));
+                }
+                self.read_logins();
+            }
+            LoginWant::Copy(id) => {
+                let Some(l) = store.get(id) else { return };
+                self.copied = chrome::copy_secret(HWND(self.ctx.window.hwnd() as _), &l.pass).map(|n| (n, Instant::now()));
+                self.chrome.flash(if self.copied.is_some() { "Copied. It leaves the clipboard in a minute." } else { "Not copied: another app holds the clipboard. Try again." }.into());
+            }
+            LoginWant::Edit(id) => {
+                if let Some(l) = store.get(id) {
+                    self.chrome.login_form(id, l.site.trim_end_matches('/'), &l.user);
+                }
+            }
+            LoginWant::Out => self.chrome.passwords_out(),
+        }
+    }
+
+    fn login_form(&mut self, id: Option<u64>, site: &str, user: &str, pass: logins::Secret) {
+        let Some(site) = logins::typed_site(site) else {
+            self.chrome.flash("That is not a site name".into());
+            return;
+        };
+        let (user, now) = (user.trim(), unix_now());
+        match id {
+            Some(id) => self.change_logins(|s| {
+                let pass = if pass.is_empty() { s.get(id).map(|l| l.pass.clone()) } else { Some(pass) };
+                if let Some(pass) = pass {
+                    s.edit(id, &site, user, pass, now);
+                }
+            }),
+            None => {
+                let Some(pass) = (if pass.is_empty() { logins::strong() } else { Some(pass) }) else { return };
+                self.keep_login(&autofill::Try { site, user: logins::Secret::new(user), pass }, None);
+            }
+        }
+        self.read_logins();
+        self.push();
+    }
+
+    fn write_passwords(&mut self, path: &str) {
+        let Ok(store) = logins::open() else { return };
+        let out = std::fs::write(path, store.csv());
+        self.chrome.flash(if out.is_ok() { "Written. Anyone who opens that file can read every password in it." } else { "Could not write that file" }.into());
+    }
+
+    fn fill_offer(&self, tab: u64, private: bool, field: autofill::Field) -> Option<Fill> {
+        if (tab != self.active && self.split != Some(tab)) || self.panel != Panel::None || self.app_locked || !self.settings.fill_passwords {
+            return None;
+        }
+        let store = logins::open().ok()?;
+        let row = |l: &logins::Login| {
+            let host = if l.site == field.site { String::new() } else { logins::host(&l.site).to_string() };
+            (l.id, l.user.clone(), host)
+        };
+        let rows: Vec<_> = store.for_page(&field.site).into_iter().take(5).map(row).collect();
+        let strong = field.fresh && !private && self.settings.save_passwords;
+        (strong || !rows.is_empty()).then_some(Fill { tab, field, rows, strong })
+    }
+
+    fn fill_view(&self) -> Option<chrome::logins::UiFill> {
+        let f = self.fill.as_ref().filter(|f| self.panel == Panel::None && (f.tab == self.active || self.split == Some(f.tab)))?;
+        let (mine, other, _) = self.panes();
+        let pane = if f.tab == self.active { mine } else { other };
+        let k = f.field.dpr / self.ctx.window.scale_factor() as f32;
+        let [x, y, w, h] = f.field.rect.map(|v| v * k);
+        Some(chrome::logins::UiFill {
+            pane: (pane.0 as f32, pane.1 as f32, pane.2 as f32, pane.3 as f32),
+            field: f.field.placed.then_some((pane.0 as f32 + x, pane.1 as f32 + y, w, h)),
+            site: logins::host(&f.field.site).to_string(),
+            rows: f.rows.clone(),
+            strong: f.strong,
+        })
+    }
+
+    fn fill_picked(&mut self, login: u64) {
+        let Some(f) = self.fill.take() else { return };
+        self.push();
+        if self.settings.fill_hello {
+            self.fill_wait = Some((f, login));
+            self.ask_hello("fill", login);
+        } else {
+            self.fill_now(&f, login);
+        }
+    }
+
+    fn fill_now(&mut self, f: &Fill, login: u64) {
+        let Some(i) = self.idx(f.tab) else { return };
+        let Ok(mut store) = logins::open() else { return };
+        let Some(l) = store.for_page(&f.field.site).into_iter().find(|l| l.id == login).cloned() else { return };
+        if let Some(v) = &self.tabs[i].view {
+            engine::run_in_frame(&self.ctx, v, f.tab, f.field.frame, &autofill::fill(&f.field.site, &l.user, &l.pass, false));
+        }
+        self.focus_page();
+        journal::feature("login_filled", self.tabs[i].private);
+        if !self.tabs[i].private {
+            store.used(login, unix_now());
+            store.save();
+        }
+    }
+
+    fn fill_strong(&mut self) {
+        let Some(f) = self.fill.take().filter(|f| f.strong) else { return };
+        self.push();
+        let (Some(i), Some(pass)) = (self.idx(f.tab), logins::strong()) else { return };
+        if let Some(v) = &self.tabs[i].view
+            && engine::run_in_frame(&self.ctx, v, f.tab, f.field.frame, &autofill::fill(&f.field.site, "", &pass, true))
+        {
+            self.strong = Some((f.tab, pass));
+        }
+        self.focus_page();
+    }
+
+    /// Ctrl+Shift+L: the one used last, into the page as it is.
+    fn fill_best(&mut self) {
+        // A key an agent pressed in a tab it was lent is not the person.
+        let Some(t) = self.active_tab().filter(|t| !t.agent && t.agent_ok.is_none()) else { return };
+        let best = |site: &str| logins::open().ok()?.for_page(site).first().map(|l| l.id);
+        let f = self.fill.clone().filter(|f| f.tab == self.active).or_else(|| {
+            let field = autofill::Field { frame: 0, site: logins::site(&t.url)?, rect: [0.0; 4], dpr: 1.0, placed: false, name: false, fresh: false };
+            Some(Fill { tab: t.id, field, rows: Vec::new(), strong: false })
+        });
+        let Some((f, login)) = f.and_then(|f| best(&f.field.site).map(|id| (f, id))) else {
+            self.chrome.flash("No password is saved for this site.".into());
+            return;
+        };
+        self.fill = Some(f);
+        self.fill_picked(login);
+    }
+
     fn may_hide(&self, i: usize) -> bool {
         let t = &self.tabs[i];
         !t.agent && !self.off_record(t) && t.reader.is_none() && hide::site(&t.url).is_some()
@@ -4338,6 +4719,12 @@ impl App {
             self.bug_sent = false;
             self.bug_report = Some(self.make_bug_report());
         }
+        if p == Panel::Passwords {
+            self.login_page.get_or_insert_default();
+            self.read_logins();
+        } else {
+            self.login_page = None;
+        }
         if p == Panel::Doctor && was != Panel::Doctor {
             self.doctor = None;
             self.run_doctor();
@@ -4390,6 +4777,7 @@ impl App {
         if self.panel.live() {
             self.stop_monitor();
         }
+        self.login_page = None;
         self.panel = Panel::None;
     }
 
@@ -4896,6 +5284,7 @@ impl App {
                 journal::nav_started(id, &url, agent, private, self.blocked_count());
             }
             Ev::NavDone(id, ok, err, http) => {
+                self.login_landed(id, ok && http < 400);
                 journal::nav_done(id, ok, err, http, self.blocked_count());
                 let typed = self.typed_done(id, ok, err);
                 if !ok && !typed && http == 0 && err == ERR_ABORTED {
@@ -4980,6 +5369,8 @@ impl App {
             }
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
             Ev::HideSaid(id, out) => self.on_hide(id, &out),
+            Ev::Login(id, said) => self.on_login(id, said),
+            Ev::LoginForm(id, site, user, pass) => self.login_form(id, &site, &user, pass),
             Ev::FloatSaid(id, what) => {
                 let Some(i) = self.idx(id) else { return };
                 if what == "left" {
@@ -5721,7 +6112,6 @@ impl App {
                     self.chrome.flash(msg);
                 }
             },
-            Ev::PasswordsIn(path, total, done) => self.passwords_in(path, total, done),
             Ev::Video(id, up) => self.on_video(id, up),
             Ev::MediaId(tab, audio, playing) => {
                 if let Some(i) = self.idx(tab) {
@@ -6063,6 +6453,8 @@ impl App {
             Action::TranslatePage => self.toggle_translate(i),
             Action::TabSearch => self.chrome.open_tab_search(),
             Action::Palette => self.chrome.open_palette(),
+            Action::FillLogin => self.fill_best(),
+            Action::Passwords => self.set_panel(if self.panel == Panel::Passwords { Panel::None } else { Panel::Passwords }),
         }
     }
 
@@ -6490,6 +6882,7 @@ impl App {
                     (true, Some("report")) => Panel::Report,
                     (true, Some("dashboard")) => Panel::Dashboard,
                     (true, Some("sites")) => Panel::Sites,
+                    (true, Some("passwords")) => Panel::Passwords,
                     (true, Some("changes")) => Panel::Changes,
                     (true, Some("bugreport" | "numbers")) => Panel::Bug,
                     (true, Some("doctor")) => Panel::Doctor,
@@ -6994,6 +7387,16 @@ impl App {
                 self.remember_zoom(i, pct);
                 self.push();
             }
+            // A page can pull the card up under a click that was meant for something else.
+            "fillLogin" | "fillStrong" if self.fill_at.elapsed() < FILL_CALM => {}
+            "fillLogin" => self.fill_picked(id),
+            "fillStrong" => self.fill_strong(),
+            "fillClose" => {
+                self.fill = None;
+                self.push();
+            }
+            "login" => self.login_do(&m, id),
+            "loginAnswer" => self.login_answer(m["a"].as_str().unwrap_or("")),
             "hideStep" => self.hide_step(m["to"].as_str().unwrap_or("stop")),
             "hideDo" => self.hide_it(),
             "hiddenShow" => self.show_hidden(m["site"].as_str().unwrap_or("")),
@@ -7054,11 +7457,6 @@ impl App {
             "passwordFileGone" => {
                 let gone = std::fs::remove_file(m["path"].as_str().unwrap_or("")).is_ok();
                 self.chrome.flash(if gone { "The file is deleted." } else { "That file would not delete. Delete it yourself." }.into());
-            }
-            "clearPasswords" => {
-                if let Some(v) = self.tabs.iter().filter(|t| !t.agent).find_map(|t| t.view.as_ref()) {
-                    engine::clear_passwords(v);
-                }
             }
             "handoffDone" => {
                 if let Some(Handoff { reply: r, .. }) = self.handoff.take() {
@@ -7455,7 +7853,7 @@ impl App {
         if now >= self.next_archive || self.next_burn.is_some_and(|t| t <= now) {
             return true;
         }
-        if !self.pending_own.is_empty() {
+        if !self.pending_own.is_empty() || self.next_login().is_some_and(|t| t <= now) {
             return true;
         }
         if self.tabs.iter().any(|t| t.agent && t.view.is_some() && !t.stage_idle && !self.on_stage(t.id)) {
@@ -7477,7 +7875,7 @@ impl App {
         }
         let mem = self.mem_due();
         let lent = self.lent.as_ref().map(|l| l.at + LENT_SHOW);
-        for t in [self.next_sample, self.next_tab_mem, mem, lent, self.next_burn].into_iter().flatten() {
+        for t in [self.next_sample, self.next_tab_mem, mem, lent, self.next_burn, self.next_login()].into_iter().flatten() {
             if t < at {
                 at = t;
             }
@@ -7713,6 +8111,8 @@ impl App {
 
         self.enforce_ram(now);
         self.settle_clear();
+        self.drop_old_passwords();
+        self.login_tick(now);
         self.ctx.aria_on.set(self.settings.accelerate_downloads);
         self.ctx.ask_download.set(self.settings.ask_download && !headless());
         self.library.flush();
@@ -8019,6 +8419,8 @@ impl App {
         let why = match what {
             "app" => "Unlock Lumen",
             "secret" => "Open your secret downloads in Lumen",
+            "fill" => "Fill in your password",
+            "passwords" => "See your passwords in Lumen",
             _ => "Unlock this tab in Lumen",
         };
         let proxy = self.ctx.proxy.clone();
@@ -8036,6 +8438,26 @@ impl App {
                 "Windows Hello is not set up on this PC.".into()
             }
         };
+        if matches!(what, "fill" | "passwords") {
+            // No Hello on this PC: there is nothing to ask with.
+            let may = verdict != hello::Verdict::No;
+            self.hello_note.clear();
+            if what == "fill" {
+                if let Some((f, login)) = self.fill_wait.take().filter(|_| may) {
+                    self.fill_now(&f, login);
+                }
+            } else if let Some(p) = &mut self.login_page {
+                let want = p.want.take();
+                if may {
+                    p.yes = Some(Instant::now());
+                    if let Some(w) = want {
+                        self.login_go(w);
+                    }
+                }
+            }
+            self.push();
+            return;
+        }
         if verdict == hello::Verdict::Yes {
             match what {
                 "app" => self.app_locked = false,

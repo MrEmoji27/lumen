@@ -141,6 +141,9 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
             Some((ms.parse().ok()?, rest.trim().to_string()))
         })
         .collect();
+    // "-": one step a line from stdin, run as they come.
+    let steps: Box<dyn Iterator<Item = (u64, String)> + Send> =
+        if text == "-" { Box::new(std::io::BufRead::lines(std::io::BufReader::new(std::io::stdin())).map_while(Result::ok).map(|l| (0, l))) } else { Box::new(steps.into_iter()) };
     std::thread::spawn(move || {
         let hwnd = windows::Win32::Foundation::HWND(hwnd_raw as _);
         let start = std::time::Instant::now();
@@ -167,6 +170,8 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                             "fullscreen" => Action::Fullscreen,
                             "tabsearch" => Action::TabSearch,
                             "palette" => Action::Palette,
+                            "filllogin" => Action::FillLogin,
+                            "passwords" => Action::Passwords,
                             _ => continue,
                         };
                         let _ = proxy.send_event(Ev::Key(a));

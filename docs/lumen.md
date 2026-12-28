@@ -305,8 +305,19 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
-- Passwords come in from the `.csv` file another browser or password manager exports (Settings >
-  Passwords). They go into WebView2's own store, encrypted by Windows, and fill in by themselves.
+- A password manager of its own (Ctrl+Shift+P). Sign in somewhere and Lumen asks once, after the
+  page let you in: Save, Not now, or Never for this site. Click a login field and a list opens under
+  it with what you have for that site. Nothing goes into a page before you pick it. Ctrl+Shift+L
+  puts in the one used last. On a sign-up page it makes a strong password and keeps it when you send
+  the form.
+- The passwords are one file on this PC, `passwords.lumen`, sealed by Windows for your user. No
+  account, no server. On another PC, or for another Windows user, the file does not open. A program
+  that runs as you can ask Windows to open it: that is how far this goes. To see, copy, change or
+  export one, Windows Hello asks first, if it is set up. A copied one stays out of Windows' clipboard
+  history and leaves the clipboard after a minute. An `https` password never goes into an `http` page.
+- What WebView2 had saved moves over at the first start, and WebView2's own copy is wiped (a sealed
+  spare stays in the data folder for 30 days). Others come in from the `.csv` file another browser or password manager exports. Private tabs fill in but
+  never save. AI agents' tabs get neither.
 - Lumen's own words in English, Spanish, Portuguese and Indonesian (Settings > General). It starts
   in the language Windows is in.
 - KeePass logins filled from a `.kdbx` file, kept in memory only, locked after 10 minutes.
@@ -387,7 +398,7 @@ page through Ollama, and an optional PDF editor that starts only when asked.
 
 - Windows only. WebView2 is the engine.
 - No Chrome or Edge extensions: userscripts cover most of what people install them for,
-  and ad blocking, dark pages, passwords through KeePass and translation are built in.
+  and ad blocking, dark pages, passwords and translation are built in.
   Anything else is not there.
 - Early. Built in a few weeks by one person and Claude, with AI workers writing much of the code and
   every change reviewed before it landed. Expect rough edges.

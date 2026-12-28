@@ -32,6 +32,7 @@ pub enum FileWhat {
     Torrent,
     Kdbx,
     Passwords,
+    PasswordsOut,
     Image,
     ThemeSave { text: String, suggested: String },
     ThemeOpen,
@@ -46,6 +47,7 @@ impl FileWhat {
             FileWhat::Torrent => "Open a torrent file",
             FileWhat::Kdbx => "Open a KeePass file",
             FileWhat::Passwords => "Choose the password file (.csv)",
+            FileWhat::PasswordsOut => "Export the passwords",
             FileWhat::Image => "Choose a wallpaper",
             FileWhat::ThemeSave { .. } => "Export this look",
             FileWhat::ThemeOpen => "Import a look",
@@ -54,7 +56,7 @@ impl FileWhat {
         }
     }
     pub(super) fn save(&self) -> bool {
-        matches!(self, FileWhat::ThemeSave { .. } | FileWhat::Download { .. })
+        matches!(self, FileWhat::ThemeSave { .. } | FileWhat::Download { .. } | FileWhat::PasswordsOut)
     }
     fn only_folders(&self) -> bool {
         matches!(self, FileWhat::Download { .. } | FileWhat::Folder)
@@ -64,7 +66,7 @@ impl FileWhat {
         match self {
             FileWhat::Torrent => ext == "torrent",
             FileWhat::Kdbx => ext == "kdbx",
-            FileWhat::Passwords => ext == "csv",
+            FileWhat::Passwords | FileWhat::PasswordsOut => ext == "csv",
             FileWhat::Image => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif"),
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => ext == "json",
             FileWhat::Download { .. } | FileWhat::Folder => false,
@@ -73,7 +75,7 @@ impl FileWhat {
     fn start(&self) -> PathBuf {
         let wanted = match self {
             FileWhat::Torrent | FileWhat::Passwords | FileWhat::Download { .. } | FileWhat::Folder => FOLDERID_Downloads,
-            FileWhat::Kdbx => FOLDERID_Documents,
+            FileWhat::Kdbx | FileWhat::PasswordsOut => FOLDERID_Documents,
             FileWhat::Image => FOLDERID_Pictures,
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => FOLDERID_Documents,
         };
@@ -229,6 +231,7 @@ pub fn open_at(i: &mut Inner, what: FileWhat, dir: PathBuf) {
     let suggested = match &what {
         FileWhat::ThemeSave { suggested, .. } => suggested.clone(),
         FileWhat::Download { name, .. } => name.clone(),
+        FileWhat::PasswordsOut => "passwords.csv".into(),
         _ => String::new(),
     };
     let save = what.save();
@@ -447,6 +450,14 @@ fn pick(i: &mut Inner, path: &Path) {
             };
             cancel(i);
             super::confirm::open(i, super::confirm::ConfirmKind::Passwords { path: path.to_string_lossy().to_string(), count: list.len() });
+        }
+        FileWhat::PasswordsOut => {
+            if path.exists() {
+                say(i, "That name is taken here. Choose another one.");
+                return;
+            }
+            send(&i.proxy, json!({"t": "login", "a": "write", "path": path.to_string_lossy()}));
+            cancel(i);
         }
         FileWhat::Image => {
             cancel(i);

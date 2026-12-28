@@ -38,7 +38,13 @@ pub enum PageHit {
     Back,
     Unload(u64),
     Row(u64),
-    ClearPasswords,
+    LoginShow(u64),
+    LoginCopy(u64),
+    LoginEdit(u64),
+    LoginDelete(u64),
+    LoginAdd,
+    LoginsOut,
+    LoginAskAgain(String),
     ImportPasswords,
     UsualDownloads,
     KdbxOpen,
@@ -220,7 +226,7 @@ const ENGINES: [(&str, &str); 5] = [
     ("Bing", "https://www.bing.com/search?q=%s"),
     ("Startpage", "https://www.startpage.com/do/search?q=%s"),
 ];
-const KEYS: [(&str, &str); 32] = [
+const KEYS: [(&str, &str); 33] = [
     ("New tab", "Ctrl+T"),
     ("New private tab", "Ctrl+Shift+N"),
     ("New private tab that closes itself", "Ctrl+Shift+E"),
@@ -244,6 +250,7 @@ const KEYS: [(&str, &str); 32] = [
     ("Control", "Shift+Esc"),
     ("Bookmark this page", "Ctrl+D"),
     ("History / bookmarks", "Ctrl+H / Ctrl+Shift+O"),
+    ("Passwords / fill in your login", "Ctrl+Shift+P / Ctrl+Shift+L"),
     ("Downloads", "Ctrl+J"),
     ("Reader view", "F9"),
     ("Read aloud in reader view", "F7"),
@@ -360,9 +367,11 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("battery_saver", "Battery saver", "On battery, or with Windows' battery saver on: motion is reduced. Your freeze and unload times stay as they are. A leaf in the footer says so."),
         ]),
         ("Passwords", vec![
-            Toggle("save_passwords", "Offer to save passwords", "Saved by WebView2, encrypted by Windows with your sign-in. Fills them in next time."),
+            Button("Your passwords", "See, copy, change and delete them, or write them all to a file. Windows Hello asks first, if it is set up.", "Open…", PageHit::Panels("passwords")),
+            Toggle("save_passwords", "Offer to save passwords", "Lumen asks once you are signed in. Kept in one file on this PC, sealed by Windows for you."),
+            Toggle("fill_passwords", "Offer them on sign-in pages", "A click on the login field lists what you have for that site. Nothing goes in before you pick it. Ctrl+Shift+L puts in the one used last."),
+            Toggle("fill_hello", "Ask Windows Hello before filling in", "Your face, finger or PIN, every time."),
             Button("Import passwords", "From the .csv file your old browser or password manager exports. Ones you already have stay as they are.", "Choose file…", PageHit::ImportPasswords),
-            Button("Saved passwords", "WebView2 cannot list them. You can wipe them all.", "Clear all", PageHit::ClearPasswords),
             KeePass,
         ]),
         ("Site permissions", vec![SitePerms]),
@@ -589,6 +598,7 @@ fn draw_page(i: &mut Inner, st: R, s: &UiState) {
         "bookmarks" => draw_bookmarks(i, st, s),
         "drive" => draw_drive(i, st, s),
         "sites" => draw_sites(i, st, s),
+        "passwords" => super::logins::draw_page(i, st, s),
         "report" => super::report::draw(i, st, s),
         "dashboard" => super::dashboard::draw(i, st, s),
         "changes" => draw_changes(i, st),
@@ -2841,7 +2851,7 @@ fn chip_state(v: crate::sites::Verdict) -> Option<bool> {
     }
 }
 
-fn rows_card(i: &mut Inner, col: R, y: f32, rows: usize, row: f32) -> R {
+pub(super) fn rows_card(i: &mut Inner, col: R, y: f32, rows: usize, row: f32) -> R {
     let th = i.theme;
     let card = R::new(col.x, y, col.w, rows.max(1) as f32 * row);
     i.gfx.round(card, i.look.r_card, th.raise);
@@ -3380,7 +3390,17 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::Unload(id) => send(&i.proxy, json!({"t": "sleep", "id": id})),
         PageHit::Row(_) => {}
         PageHit::Slider(_) => {}
-        PageHit::ClearPasswords => send(&i.proxy, json!({"t": "clearPasswords"})),
+        PageHit::LoginShow(id) => send(&i.proxy, json!({"t": "login", "a": "show", "id": id})),
+        PageHit::LoginCopy(id) => send(&i.proxy, json!({"t": "login", "a": "copy", "id": id})),
+        PageHit::LoginEdit(id) => send(&i.proxy, json!({"t": "login", "a": "edit", "id": id})),
+        PageHit::LoginsOut => send(&i.proxy, json!({"t": "login", "a": "out"})),
+        PageHit::LoginAskAgain(site) => send(&i.proxy, json!({"t": "login", "a": "again", "site": site})),
+        PageHit::LoginAdd => super::logins::open_form(i, None, "", ""),
+        PageHit::LoginDelete(id) => {
+            if let Some(l) = s.logins.as_ref().and_then(|v| v.rows.iter().find(|l| l.id == id)) {
+                super::confirm::open(i, super::confirm::ConfirmKind::LoginDelete { id, host: l.host.clone(), user: l.user.clone() });
+            }
+        }
         PageHit::ImportPasswords => super::files::open(i, super::files::FileWhat::Passwords),
         PageHit::KdbxOpen => {
             super::files::open(i, super::files::FileWhat::Kdbx);

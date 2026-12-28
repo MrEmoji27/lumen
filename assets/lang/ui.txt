@@ -176,12 +176,57 @@ Battery saver|Ahorro de batería|Economia de bateria|Penghemat baterai
 On battery, or with Windows' battery saver on: motion is reduced. Your freeze and unload times stay as they are. A leaf in the footer says so.|Con batería, o con el ahorro de Windows activo: menos movimiento. Tus tiempos de congelar y descargar no cambian. Una hoja al pie lo indica.|Na bateria, ou com a economia do Windows ligada: menos movimento. Seus tempos de congelar e descarregar não mudam. Uma folha no rodapé avisa.|Saat memakai baterai, atau penghemat baterai Windows aktif: gerak dikurangi. Waktu beku dan lepas tidak berubah. Ikon daun di bawah menandakannya.
 Passwords|Contraseñas|Senhas|Kata sandi
 Offer to save passwords|Ofrecer guardar contraseñas|Oferecer para salvar senhas|Tawarkan simpan kata sandi
-Saved by WebView2, encrypted by Windows with your sign-in. Fills them in next time.|Las guarda WebView2, cifradas por Windows con tu sesión. La próxima vez las rellena.|Salvas pelo WebView2, criptografadas pelo Windows com seu login. Preenche na próxima vez.|Disimpan WebView2, dienkripsi Windows dengan akunmu. Lain kali terisi sendiri.
+Passwords / fill in your login|Contraseñas / rellenar tu acceso|Senhas / preencher seu login|Kata sandi / isi login
+Your passwords|Tus contraseñas|Suas senhas|Kata sandimu
+See, copy, change and delete them, or write them all to a file. Windows Hello asks first, if it is set up.|Míralas, cópialas, cámbialas, bórralas o guárdalas todas en un archivo. Windows Hello pregunta antes, si está configurado.|Veja, copie, mude e apague, ou grave todas em um arquivo. O Windows Hello pergunta antes, se estiver configurado.|Lihat, salin, ubah, hapus, atau tulis semuanya ke berkas. Windows Hello bertanya dulu, jika sudah diatur.
+Lumen asks once you are signed in. Kept in one file on this PC, sealed by Windows for you.|Lumen pregunta cuando ya has entrado. Se guardan en un archivo en este PC, sellado por Windows para ti.|O Lumen pergunta depois que você entra. Ficam em um arquivo neste PC, lacrado pelo Windows para você.|Lumen bertanya setelah kamu masuk. Disimpan dalam satu berkas di PC ini, disegel Windows untukmu.
+Offer them on sign-in pages|Ofrecerlas en las páginas de acceso|Oferecer nas páginas de login|Tawarkan di halaman masuk
+A click on the login field lists what you have for that site. Nothing goes in before you pick it. Ctrl+Shift+L puts in the one used last.|Un clic en el campo de acceso muestra lo que tienes para ese sitio. Nada se escribe hasta que lo elijas. Ctrl+Shift+L pone la última usada.|Um clique no campo de login mostra o que você tem para aquele site. Nada entra antes de você escolher. Ctrl+Shift+L põe a última usada.|Klik kolom masuk untuk melihat yang kamu punya bagi situs itu. Tidak ada yang diisi sebelum kamu memilih. Ctrl+Shift+L mengisi yang terakhir dipakai.
+Ask Windows Hello before filling in|Pedir Windows Hello antes de rellenar|Pedir o Windows Hello antes de preencher|Minta Windows Hello sebelum mengisi
+Your face, finger or PIN, every time.|Tu cara, dedo o PIN, cada vez.|Seu rosto, dedo ou PIN, toda vez.|Wajah, jari, atau PIN-mu, setiap kali.
+One file on this PC, sealed by Windows for you. No account, no server.|Un archivo en este PC, sellado por Windows para ti. Sin cuenta, sin servidor.|Um arquivo neste PC, lacrado pelo Windows para você. Sem conta, sem servidor.|Satu berkas di PC ini, disegel Windows untukmu. Tanpa akun, tanpa server.
+Windows Hello is not set up on this PC, so nothing asks before a password shows.|Windows Hello no está configurado en este PC: nada pregunta antes de mostrar una contraseña.|O Windows Hello não está configurado neste PC: nada pergunta antes de mostrar uma senha.|Windows Hello belum diatur di PC ini, jadi tidak ada yang bertanya sebelum kata sandi tampil.
+Search passwords|Buscar contraseñas|Buscar senhas|Cari kata sandi
+No passwords yet|Aún no hay contraseñas|Ainda não há senhas|Belum ada kata sandi
+Sign in somewhere and Lumen asks to keep it. Or import the .csv file your old browser or password manager exports.|Entra en algún sitio y Lumen te ofrece guardarla. O importa el archivo .csv de tu navegador o gestor anterior.|Entre em algum site e o Lumen oferece guardar. Ou importe o arquivo .csv do seu navegador ou gerenciador antigo.|Masuk ke suatu situs dan Lumen menawarkan menyimpannya. Atau impor berkas .csv dari peramban atau pengelola lamamu.
+The site and the name are searched, never the password.|Se busca en el sitio y el nombre, nunca en la contraseña.|A busca olha o site e o nome, nunca a senha.|Yang dicari situs dan nama, bukan kata sandinya.
+Windows will not open the password file|Windows no abre el archivo de contraseñas|O Windows não abre o arquivo de senhas|Windows tidak mau membuka berkas kata sandi
+It was made by another Windows user, or on another PC. Lumen leaves it as it is and saves nothing over it.|Lo hizo otro usuario de Windows u otro PC. Lumen lo deja como está y no guarda nada encima.|Foi feito por outro usuário do Windows ou em outro PC. O Lumen o deixa como está e não grava nada por cima.|Dibuat oleh pengguna Windows lain atau di PC lain. Lumen membiarkannya dan tidak menimpanya.
+Windows will not open the password file. It was made by another Windows user.|Windows no abre el archivo de contraseñas. Lo hizo otro usuario de Windows.|O Windows não abre o arquivo de senhas. Foi feito por outro usuário do Windows.|Windows tidak mau membuka berkas kata sandi. Dibuat oleh pengguna Windows lain.
+The password file could not be written. Nothing was changed.|No se pudo escribir el archivo de contraseñas. No cambió nada.|Não foi possível gravar o arquivo de senhas. Nada mudou.|Berkas kata sandi tidak bisa ditulis. Tidak ada yang berubah.
+Never asked about  {n}|No preguntar  {}|Não perguntar  {}|Tidak ditanya  {}
+Ask again|Volver a preguntar|Voltar a perguntar|Tanya lagi
+Used twice|Repetida|Repetida|Dipakai ulang
+Short|Corta|Curta|Pendek
+No name|Sin nombre|Sem nome|Tanpa nama
+Use a strong password|Usar una contraseña fuerte|Usar uma senha forte|Pakai kata sandi kuat
+Lumen makes it and remembers it|Lumen la crea y la recuerda|O Lumen cria e lembra|Lumen membuat dan mengingatnya
+All passwords|Todas las contraseñas|Todas as senhas|Semua kata sandi
+Save this password?|¿Guardar esta contraseña?|Salvar esta senha?|Simpan kata sandi ini?
+Change the saved password?|¿Cambiar la contraseña guardada?|Mudar a senha salva?|Ubah kata sandi tersimpan?
+Change|Cambiar|Mudar|Ubah
+Never for this site|Nunca en este sitio|Nunca neste site|Jangan untuk situs ini
+Edit the password|Editar la contraseña|Editar a senha|Ubah kata sandi
+Add a password|Añadir una contraseña|Adicionar uma senha|Tambah kata sandi
+New password (empty: keep it)|Nueva (vacío: no cambia)|Nova (vazio: não muda)|Baru (kosong: tetap)
+Password (empty: a strong one)|Contraseña (vacío: una fuerte)|Senha (vazio: uma forte)|Kata sandi (kosong: yang kuat)
+Delete this password?|¿Eliminar esta contraseña?|Apagar esta senha?|Hapus kata sandi ini?
+Export the passwords|Exportar las contraseñas|Exportar as senhas|Ekspor kata sandi
+That name is taken here. Choose another one.|Ese nombre ya existe aquí. Elige otro.|Esse nome já existe aqui. Escolha outro.|Nama itu sudah ada di sini. Pilih yang lain.
+Written. Anyone who opens that file can read every password in it.|Escrito. Quien abra ese archivo puede leer todas las contraseñas.|Gravado. Quem abrir esse arquivo pode ler todas as senhas.|Tertulis. Siapa pun yang membuka berkas itu bisa membaca semua kata sandinya.
+Copied. It leaves the clipboard in a minute.|Copiada. Sale del portapapeles en un minuto.|Copiada. Sai da área de transferência em um minuto.|Disalin. Hilang dari papan klip dalam satu menit.
+Not copied: another app holds the clipboard. Try again.|No se copió: otra aplicación usa el portapapeles. Inténtalo otra vez.|Não copiada: outro app está usando a área de transferência. Tente de novo.|Tidak tersalin: aplikasi lain memakai papan klip. Coba lagi.
+Password saved.|Contraseña guardada.|Senha salva.|Kata sandi tersimpan.
+No password is saved for this site.|No hay contraseña guardada para este sitio.|Não há senha salva para este site.|Belum ada kata sandi untuk situs ini.
+That is not a site name|Eso no es un nombre de sitio|Isso não é um nome de site|Itu bukan nama situs
+Could not write that file|No se pudo escribir ese archivo|Não foi possível gravar esse arquivo|Berkas itu tidak bisa ditulis
+Copy|Copiar|Copiar|Salin
+Show|Mostrar|Mostrar|Tampilkan
+Hide|Ocultar|Ocultar|Sembunyikan
+Delete|Eliminar|Apagar|Hapus
 Import passwords|Importar contraseñas|Importar senhas|Impor kata sandi
 From the .csv file your old browser or password manager exports. Ones you already have stay as they are.|Del archivo .csv que exporta tu navegador o gestor de contraseñas anterior. Las que ya tienes no cambian.|Do arquivo .csv que seu navegador ou gerenciador antigo exporta. As que você já tem ficam como estão.|Dari berkas .csv yang diekspor peramban atau pengelola kata sandi lamamu. Yang sudah ada tidak diubah.
 Choose file…|Elegir archivo…|Escolher arquivo…|Pilih berkas…
-Saved passwords|Contraseñas guardadas|Senhas salvas|Kata sandi tersimpan
-WebView2 cannot list them. You can wipe them all.|WebView2 no puede mostrarlas. Puedes borrarlas todas.|O WebView2 não consegue listá-las. Você pode apagar todas.|WebView2 tidak bisa menampilkannya. Kamu bisa menghapus semuanya.
 Clear all|Borrar todo|Apagar tudo|Hapus semua
 KeePass file|Archivo de KeePass|Arquivo do KeePass|Berkas KeePass
 Reads a .kdbx on this PC. The password stays in memory and locks after 10 idle minutes.|Lee un .kdbx de este PC. La contraseña queda en memoria y se bloquea tras 10 minutos sin uso.|Lê um .kdbx deste PC. A senha fica na memória e trava após 10 minutos parado.|Membaca .kdbx di PC ini. Kata sandinya tinggal di memori dan terkunci setelah 10 menit diam.
@@ -551,7 +596,7 @@ October|octubre|outubro|Oktober
 November|noviembre|novembro|November
 December|diciembre|dezembro|Desember
 Lumen closes, installs it and comes back with your tabs. Private tabs close for good.|Lumen se cierra, lo instala y vuelve con tus pestañas. Las privadas se cierran del todo.|O Lumen fecha, instala e volta com suas abas. As privadas se fecham de vez.|Lumen menutup, memasangnya, lalu kembali dengan tabmu. Tab privat tertutup selamanya.
-Your pages close for a moment and come back. Text you typed and did not send is lost.|Tus páginas se cierran un momento y vuelven. Se pierde el texto escrito sin enviar.|Suas páginas fecham por um instante e voltam. O texto digitado e não enviado se perde.|Halamanmu tertutup sebentar lalu kembali. Teks yang belum dikirim akan hilang.
+Ones you already have stay as they are.|Las que ya tiene se quedan como están.|As que você já tem ficam como estão.|Yang sudah ada tetap seperti semula.
 Anyone who opens the file you imported can read every password in it. Delete it?|Cualquiera que abra el archivo importado puede leer todas las contraseñas. ¿Eliminarlo?|Quem abrir o arquivo importado pode ler todas as senhas. Excluir?|Siapa pun yang membuka berkas itu bisa membaca semua kata sandinya. Hapus?
 Stop this page asking|Que esta página no pregunte más|Impedir que esta página pergunte|Hentikan halaman ini bertanya
 Replace|Reemplazar|Substituir|Ganti
@@ -667,11 +712,8 @@ Show again|Mostrar de nuevo|Mostrar de novo|Tampilkan lagi
 Nothing plays until I click|Nada se reproduce hasta que haga clic|Nada toca até eu clicar|Tidak ada yang diputar sampai saya klik
 Video and sound wait for your first click on the page, muted video too. The sites that may start by themselves: the site's card, Autoplay, Allow.|El vídeo y el sonido esperan tu primer clic en la página, también el vídeo sin sonido. Los sitios que pueden empezar solos: la tarjeta del sitio, Reproducción automática, Permitir.|Vídeo e som esperam seu primeiro clique na página, também o vídeo sem som. Os sites que podem começar sozinhos: o cartão do site, Reprodução automática, Permitir.|Video dan suara menunggu klik pertama Anda di halaman, juga video tanpa suara. Situs yang boleh mulai sendiri: kartu situs, Putar otomatis, Izinkan.
 The site starts with this the next time it loads.|El sitio empieza así la próxima vez que se cargue.|O site começa assim na próxima vez que carregar.|Situs memakai ini saat dimuat berikutnya.
-Close private tabs, agent tabs and calls first, then import again.|Cierra antes las pestañas privadas, las de agentes y las llamadas, y vuelve a importar.|Feche antes as abas privadas, as de agentes e as chamadas, e importe de novo.|Tutup dulu tab privat, tab agen, dan panggilan, lalu impor lagi.
 The file is deleted.|El archivo se eliminó.|O arquivo foi excluído.|Berkas sudah dihapus.
 That file would not delete. Delete it yourself.|Ese archivo no se dejó eliminar. Elimínalo tú.|Esse arquivo não pôde ser excluído. Exclua você mesmo.|Berkas itu tidak bisa dihapus. Hapus sendiri.
-The pages did not close in time. Nothing was changed.|Las páginas no se cerraron a tiempo. No se cambió nada.|As páginas não fecharam a tempo. Nada foi mudado.|Halaman tidak tertutup tepat waktu. Tidak ada yang diubah.
-Open any website once, then import again.|Abre un sitio cualquiera y vuelve a importar.|Abra um site qualquer e importe de novo.|Buka satu situs dulu, lalu impor lagi.
 Imported {} from {} browsers, skipped {} already here|Importados {} de {} navegadores, {} ya estaban|Importados {} de {} navegadores, {} já estavam aqui|Diimpor {} dari {} peramban, {} sudah ada
 Private tabs forget everything when they close|Las pestañas privadas lo olvidan todo al cerrarse|Abas privadas esquecem tudo ao fechar|Tab privat melupakan semuanya saat ditutup
 Loading…|Cargando…|Carregando…|Memuat…
@@ -816,7 +858,6 @@ the connection was lost|se perdió la conexión|a conexão caiu|koneksi terputus
 the site refused it|el sitio lo rechazó|o site recusou|situs menolaknya
 cancelled|cancelado|cancelado|dibatalkan
 starting|empezando|começando|memulai
-Wait until the downloads are done, then import again.|Espera a que terminen las descargas y vuelve a importar.|Espere os downloads terminarem e importe de novo.|Tunggu sampai unduhan selesai, lalu impor lagi.
 Lumen goes on by itself once you are signed in.|Lumen sigue solo cuando hayas iniciado sesión.|O Lumen continua sozinho quando você entrar.|Lumen lanjut sendiri setelah kamu masuk.
 Secret  {n}|Secreto  {}|Secreto  {}|Rahasia  {}
 May stay on plain http  {n}|Pueden seguir en http  {}|Podem ficar em http  {}|Boleh tetap di http  {}

@@ -14,12 +14,13 @@ pub enum ConfirmKind {
     Update { version: String },
     Passwords { path: String, count: usize },
     PasswordFile { path: String, new: usize, had: usize },
+    LoginDelete { id: u64, host: String, user: String },
     Hide { site: String, here: bool, up: bool, down: bool, high: bool },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
 
 const UPDATE: &str = "Lumen closes, installs it and comes back with your tabs. Private tabs close for good.";
-const IMPORT: &str = "Your pages close for a moment and come back. Text you typed and did not send is lost.";
+const IMPORT: &str = "Ones you already have stay as they are.";
 const PLAIN: &str = "Anyone who opens the file you imported can read every password in it. Delete it?";
 const STOP: &str = "Stop this page asking";
 
@@ -50,6 +51,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::Update { .. } => vec!["Update".into(), "Not now".into()],
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
         ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
+        ConfirmKind::LoginDelete { .. } => vec!["Delete".into(), "Cancel".into()],
         ConfirmKind::Hide { up, down, .. } => {
             let steps = [(true, "Hide it"), (*up, "Bigger"), (*down, "Smaller"), (true, "Cancel")];
             steps.iter().filter(|(on, _)| *on).map(|(_, l)| l.to_string()).collect()
@@ -147,6 +149,7 @@ fn english(act: &ConfirmKind) -> (String, String) {
             format!("New passwords: {new}"),
             if *had > 0 { format!("Already here, left as they were: {had}. {PLAIN}") } else { PLAIN.into() },
         ),
+        ConfirmKind::LoginDelete { host, user, .. } => ("Delete this password?".into(), if user.is_empty() { host.clone() } else { format!("{user}, {host}") }),
         ConfirmKind::Hide { site, here, .. } => (
             "Hide this?".into(),
             if *here { format!("The part in the red box stays hidden on this page of {site}.") } else { format!("The part in the red box stays hidden on every page of {site}.") },
@@ -213,6 +216,11 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::Passwords { path, .. } => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "passwordsIn", "path": path}));
+            }
+        }
+        ConfirmKind::LoginDelete { id, .. } => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "login", "a": "delete", "id": id}));
             }
         }
         ConfirmKind::PasswordFile { path, .. } => {

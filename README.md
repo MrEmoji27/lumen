@@ -62,6 +62,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - save the video or the audio of a page
 - long videos pick up where you stopped, even after a restart
 - a playing video can follow you in a small window when you leave its tab
+- its own password manager: it asks before it saves, fills in only what you pick, makes strong ones, and keeps them in one file on your pc
 - bring your passwords from another browser, in a .csv file
 - offline translation, reader view, read aloud
 - split view, workspaces, pinned tabs, a command palette, your own userscripts
@@ -97,7 +98,8 @@ if something's off, `lumen.exe --doctor` checks the install and tells you what t
 > lumen covers the basics, not everything brave, edge, chrome or firefox do. it's one person's project and my daily driver, but some screens are rough and things will move around between versions.
 
 - **not a security product.** pages run inside webview2, which windows keeps updated, but lumen's own code has never been audited. for banking and anything you can't afford to lose, use a mainstream browser.
-- **no extensions, no sync, no accounts.** there's a reader for a keepass file, but no password manager.
+- **no extensions, no sync, no accounts.**
+- **your passwords are as safe as your windows account.** the file is sealed for your windows user, so it's useless on another pc, but a program you run as yourself can ask windows to open it. most browsers work the same way.
 - **the locks are a convenience.** a locked tab or the secret downloads keep things out of sight of someone using lumen. the secret folder is hidden, not encrypted; anyone signed in to windows as you can still find it.
 - **no mac, no linux.**
 - **built with a lot of ai help.** i wrote it with claude doing much of the typing. it's tested, but bugs will be there, and settings may not survive every update.

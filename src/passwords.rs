@@ -1,8 +1,9 @@
-//! Passwords from a CSV file another browser or password manager wrote, put into WebView2's own store.
+//! Passwords from elsewhere: the CSV file another browser or password manager wrote, and what WebView2 saved.
 
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::path::Path;
-use std::time::{Duration, Instant};
+
+use crate::logins::Secret;
 
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 
@@ -10,7 +11,7 @@ const MAX_FILE: u64 = 20 * 1024 * 1024;
 pub struct Login {
     pub site: String,
     pub user: String,
-    pub pass: String,
+    pub pass: Secret,
 }
 
 pub fn from_file(path: &Path) -> Option<Vec<Login>> {
@@ -68,13 +69,13 @@ fn parse(text: &str) -> Vec<Login> {
     rows.filter_map(|r| {
         let (user, pass) = (r.get(user)?.clone(), r.get(pass)?.clone());
         let site = site(r.get(url)?)?;
-        (!pass.is_empty() && seen.insert((site.clone(), user.clone()))).then_some(Login { site, user, pass })
+        (!pass.is_empty() && seen.insert((site.clone(), user.clone()))).then_some(Login { site, user, pass: Secret::new(pass) })
     })
     .collect()
 }
 
-/// `https://example.com/`, the way WebView2 names a site. Not a web page, or a name not in ASCII: None.
-fn site(url: &str) -> Option<String> {
+/// `https://example.com/`. Not a web page, or a name not in ASCII: None.
+pub fn site(url: &str) -> Option<String> {
     let (scheme, rest) = url.trim().split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     let port = match scheme.as_str() {
@@ -86,22 +87,6 @@ fn site(url: &str) -> Option<String> {
     let host = host.strip_suffix(port).unwrap_or(&host);
     let plain = !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._:[]".contains(&b));
     plain.then(|| format!("{scheme}://{host}/"))
-}
-
-/// How many were new. `root` is the EBWebView folder; its browser must be closed or closing.
-pub fn add(root: &Path, list: &[Login], wait: Duration) -> Result<usize, String> {
-    let end = Instant::now() + wait;
-    while root.join("lockfile").exists() {
-        if Instant::now() >= end {
-            return Err("The pages did not close in time. Nothing was changed.".into());
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    }
-    let file = root.join("Default").join("Login Data");
-    let key = key(root).filter(|_| file.exists()).ok_or("Open any website once, then import again.")?;
-    let sealed: Option<Vec<Vec<u8>>> = list.iter().map(|l| seal(&key, l.pass.as_bytes())).collect();
-    let sealed = sealed.ok_or("Windows could not encrypt the passwords.")?;
-    write(&file, list, &sealed).ok_or_else(|| "WebView2's password file would not take them. Nothing was changed.".into())
 }
 
 fn key(root: &Path) -> Option<Vec<u8>> {
@@ -122,48 +107,74 @@ fn key(root: &Path) -> Option<Vec<u8>> {
     (key.len() == 32).then_some(key)
 }
 
-/// AES-256-GCM as Chromium stores it: "v10", 12 bytes of nonce, the text, 16 bytes of tag.
-fn seal(key: &[u8], text: &[u8]) -> Option<Vec<u8>> {
+/// Chromium's AES-256-GCM: "v10", 12 bytes of nonce, the text, 16 bytes of tag.
+fn unlock(key: &[u8], sealed: &[u8]) -> Option<Secret> {
     use windows::Win32::Security::Cryptography::*;
-    let (mut nonce, mut tag, mut out) = ([0u8; 12], [0u8; 16], vec![0u8; text.len()]);
+    let body = sealed.strip_prefix(b"v10")?;
+    let (nonce, rest) = body.split_at_checked(12)?;
+    let (text, tag) = rest.split_at_checked(rest.len().checked_sub(16)?)?;
+    let mut out = vec![0u8; text.len()];
     unsafe {
-        BCryptGenRandom(None, &mut nonce, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()?;
         let mut k = BCRYPT_KEY_HANDLE::default();
         BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut k, None, key, 0).ok().ok()?;
         let mode = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
             cbSize: size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
             dwInfoVersion: BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION,
-            pbNonce: nonce.as_mut_ptr(),
+            pbNonce: nonce.as_ptr() as *mut u8,
             cbNonce: nonce.len() as u32,
-            pbTag: tag.as_mut_ptr(),
+            pbTag: tag.as_ptr() as *mut u8,
             cbTag: tag.len() as u32,
             ..Default::default()
         };
         let mut n = 0;
-        let done = BCryptEncrypt(k, Some(text), Some(&mode as *const _ as *const c_void), None, Some(&mut out), &mut n, BCRYPT_FLAGS(0));
+        let done = BCryptDecrypt(k, Some(text), Some(&mode as *const _ as *const c_void), None, Some(&mut out), &mut n, BCRYPT_FLAGS(0));
         let _ = BCryptDestroyKey(k);
         done.ok().ok()?;
     }
-    Some([b"v10".as_slice(), &nonce, &out, &tag].concat())
+    String::from_utf8(out).ok().map(Secret::new)
 }
 
-const INSERT: &str = "INSERT OR IGNORE INTO logins (origin_url, action_url, username_element, username_value, \
-    password_element, password_value, submit_element, signon_realm, date_created, blacklisted_by_user, scheme, \
-    password_type, times_used, form_data, display_name, icon_url, federation_url, skip_zero_click, \
-    generation_upload_status, possible_username_pairs, date_password_modified) \
-    SELECT ?1, '', '', ?2, '', ?3, '', ?1, ?4, 0, 0, 0, 0, x'', '', '', '', 0, 0, x'', ?4 \
-    WHERE NOT EXISTS (SELECT 1 FROM logins WHERE signon_realm = ?1 AND username_value = ?2 AND blacklisted_by_user = 0)";
+#[derive(Debug, Default)]
+pub struct Old {
+    pub logins: Vec<Login>,
+    /// Sites WebView2 was told never to ask about.
+    pub never: Vec<String>,
+    /// There, but not to be opened.
+    pub lost: usize,
+}
 
+/// What WebView2 saved, from the EBWebView folder. Its files are read from a copy and stay as they are.
+pub fn from_webview(root: &Path) -> Option<Old> {
+    let file = root.join("Default").join("Login Data");
+    if !file.exists() {
+        return Some(Old::default());
+    }
+    let key = key(root)?;
+    let copy = std::env::temp_dir().join(format!("lumen-{}.tmp", std::process::id()));
+    std::fs::copy(&file, &copy).ok()?;
+    let rows = read(&copy);
+    let _ = std::fs::remove_file(&copy);
+    let mut old = Old::default();
+    for (url, user, sealed, never) in rows? {
+        let Some(site) = site(&url) else { continue };
+        match unlock(&key, &sealed) {
+            _ if never => old.never.push(site),
+            Some(pass) if !pass.is_empty() => old.logins.push(Login { site, user, pass }),
+            _ => old.lost += 1,
+        }
+    }
+    Some(old)
+}
+
+type Row = (String, String, Vec<u8>, bool);
 type Handle = *mut c_void;
-type Free = Option<unsafe extern "C" fn(*mut c_void)>;
 
-/// Windows' own SQLite. All or nothing: one transaction, and a failure leaves the file as it was.
-fn write(file: &Path, list: &[Login], sealed: &[Vec<u8>]) -> Option<usize> {
+/// Windows' own SQLite.
+fn read(file: &Path) -> Option<Vec<Row>> {
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
     use windows::core::{s, w};
     let path = CString::new(file.to_str()?).ok()?;
-    let sql = CString::new(INSERT).ok()?;
-    let since_1601 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_micros() as i64 + 11_644_473_600_000_000;
+    let sql = c"SELECT origin_url, username_value, password_value, blacklisted_by_user FROM logins WHERE scheme = 0 ORDER BY date_last_used DESC";
     unsafe {
         let lib = LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
         macro_rules! sqlite {
@@ -173,43 +184,38 @@ fn write(file: &Path, list: &[Login], sealed: &[Vec<u8>]) -> Option<usize> {
         }
         let open = sqlite!("sqlite3_open_v2", unsafe extern "C" fn(*const c_char, *mut Handle, c_int, *const c_char) -> c_int);
         let close = sqlite!("sqlite3_close_v2", unsafe extern "C" fn(Handle) -> c_int);
-        let exec = sqlite!("sqlite3_exec", unsafe extern "C" fn(Handle, *const c_char, *mut c_void, *mut c_void, *mut c_void) -> c_int);
         let prepare = sqlite!("sqlite3_prepare_v2", unsafe extern "C" fn(Handle, *const c_char, c_int, *mut Handle, *mut c_void) -> c_int);
-        let text = sqlite!("sqlite3_bind_text", unsafe extern "C" fn(Handle, c_int, *const u8, c_int, Free) -> c_int);
-        let blob = sqlite!("sqlite3_bind_blob", unsafe extern "C" fn(Handle, c_int, *const u8, c_int, Free) -> c_int);
-        let int = sqlite!("sqlite3_bind_int64", unsafe extern "C" fn(Handle, c_int, i64) -> c_int);
         let step = sqlite!("sqlite3_step", unsafe extern "C" fn(Handle) -> c_int);
-        let reset = sqlite!("sqlite3_reset", unsafe extern "C" fn(Handle) -> c_int);
+        let blob = sqlite!("sqlite3_column_blob", unsafe extern "C" fn(Handle, c_int) -> *const u8);
+        let size = sqlite!("sqlite3_column_bytes", unsafe extern "C" fn(Handle, c_int) -> c_int);
+        let int = sqlite!("sqlite3_column_int64", unsafe extern "C" fn(Handle, c_int) -> i64);
         let finalize = sqlite!("sqlite3_finalize", unsafe extern "C" fn(Handle) -> c_int);
-        let changes = sqlite!("sqlite3_changes", unsafe extern "C" fn(Handle) -> c_int);
-        const READ_WRITE: c_int = 2;
+        const READ_ONLY: c_int = 1;
+        const ROW: c_int = 100;
         const DONE: c_int = 101;
-        let run = |db: Handle, what: &std::ffi::CStr| exec(db, what.as_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) == 0;
-
         let mut db: Handle = std::ptr::null_mut();
-        let mut added = None;
-        if open(path.as_ptr(), &mut db, READ_WRITE, std::ptr::null()) == 0 && run(db, c"BEGIN IMMEDIATE") {
+        let mut rows = None;
+        if open(path.as_ptr(), &mut db, READ_ONLY, std::ptr::null()) == 0 {
             let mut st: Handle = std::ptr::null_mut();
             if prepare(db, sql.as_ptr(), -1, &mut st, std::ptr::null_mut()) == 0 {
-                added = list.iter().zip(sealed).try_fold(0, |n, (l, p)| {
-                    let bound = text(st, 1, l.site.as_ptr(), l.site.len() as c_int, None) == 0
-                        && text(st, 2, l.user.as_ptr(), l.user.len() as c_int, None) == 0
-                        && blob(st, 3, p.as_ptr(), p.len() as c_int, None) == 0
-                        && int(st, 4, since_1601) == 0;
-                    let ok = bound && step(st) == DONE;
-                    let new = changes(db) as usize;
-                    reset(st);
-                    ok.then_some(n + new)
-                });
+                let cell = |n: c_int| {
+                    let (at, len) = (blob(st, n), size(st, n).max(0) as usize);
+                    if at.is_null() { Vec::new() } else { std::slice::from_raw_parts(at, len).to_vec() }
+                };
+                let text = |n: c_int| String::from_utf8_lossy(&cell(n)).into_owned();
+                let mut list = Vec::new();
+                let end = loop {
+                    match step(st) {
+                        ROW => list.push((text(0), text(1), cell(2), int(st, 3) != 0)),
+                        end => break end,
+                    }
+                };
                 finalize(st);
-            }
-            if added.is_none() || !run(db, c"COMMIT") {
-                run(db, c"ROLLBACK");
-                added = None;
+                rows = (end == DONE).then_some(list);
             }
         }
         close(db);
-        added
+        rows
     }
 }
 
@@ -218,7 +224,7 @@ mod tests {
     use super::*;
 
     fn short(text: &str) -> Vec<(String, String, String)> {
-        parse(text).into_iter().map(|l| (l.site, l.user, l.pass)).collect()
+        parse(text).into_iter().map(|l| (l.site, l.user, l.pass.show().to_string())).collect()
     }
 
     fn row(a: &str, b: &str, c: &str) -> (String, String, String) {
@@ -256,19 +262,17 @@ mod tests {
     }
 
     #[test]
-    fn the_seal_is_new_every_time() {
-        let a = seal(&[7; 32], b"secret").expect("aes");
-        assert!(a.starts_with(b"v10") && a.len() == 3 + 12 + 6 + 16);
-        assert_ne!(a, seal(&[7; 32], b"secret").expect("aes"));
+    fn what_is_not_chromiums_seal_does_not_open() {
+        for bad in [b"".as_slice(), b"v10", b"v10short", b"v20aaaaaaaaaaaabbbbbbbbbbbbbbbbcc", &[b'v', b'1', b'0', 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]] {
+            assert!(unlock(&[7; 32], bad).is_none(), "{bad:?}");
+        }
     }
 
     #[test]
-    fn a_file_that_is_not_a_password_store_is_left_alone() {
+    fn a_file_that_is_not_a_password_store_gives_nothing() {
         let f = std::env::temp_dir().join(format!("lumen-pw-{}", std::process::id()));
         std::fs::write(&f, "not a database, and long enough to be read as one").expect("write");
-        let l = [Login { site: "https://a.example/".into(), user: "u".into(), pass: "p".into() }];
-        assert_eq!(write(&f, &l, &[vec![1]]), None);
-        assert_eq!(std::fs::read_to_string(&f).expect("read"), "not a database, and long enough to be read as one");
+        assert!(read(&f).is_none());
         let _ = std::fs::remove_file(f);
     }
 }

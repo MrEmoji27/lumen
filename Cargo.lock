@@ -3892,6 +3892,7 @@ name = "lumen"
 version = "0.8.6"
 dependencies = [
  "adblock",
+ "addr",
  "base64 0.23.1",
  "dirs",
  "dpi",
@@ -3917,6 +3918,7 @@ dependencies = [
  "windows-future",
  "windows-numerics",
  "wry",
+ "zeroize",
 ]
 
 [[package]]

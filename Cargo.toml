@@ -21,6 +21,8 @@ raw-window-handle = { version = "0.6", optional = true }
 # ANGLE (GL on Direct3D 11): native WGL needs NV_DX_interop, which hybrid laptops lack.
 surfman = { version = "0.14", optional = true, features = ["sm-angle-builtin", "sm-angle-default"] }
 rustls = { version = "0.23", optional = true, default-features = false, features = ["std", "aws-lc-rs"] }
+# The public suffix list, already in here through adblock.
+addr = { version = "0.15", features = ["psl"] }
 adblock = "0.13"
 base64 = "0.23"
 dirs = "7.0.0"
@@ -37,6 +39,7 @@ tao = "0.37"
 ureq = "3"
 webview2-com = "0.39"
 window-vibrancy = "0.8"
+zeroize = "1"
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
     "Foundation",

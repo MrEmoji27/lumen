@@ -13,6 +13,7 @@ mod confirm;
 mod menu;
 pub mod nowebview;
 mod files;
+pub mod logins;
 #[cfg(debug_assertions)]
 mod shot;
 mod style;
@@ -224,6 +225,9 @@ pub struct UiState {
     pub battery: bool,
     pub page_ask: Option<UiAsk>,
     pub popup_note: Option<UiPopup>,
+    pub fill: Option<logins::UiFill>,
+    pub login_ask: Option<(String, String, bool)>,
+    pub logins: Option<Rc<logins::LoginView>>,
     pub downloads: Vec<UiDl>,
     pub secret_open: bool,
     pub secret: Vec<UiSecret>,
@@ -386,6 +390,7 @@ pub enum Hit {
     AgentMessage(String, String),
     PermAllow(u64),
     HandoffDone,
+    Login(logins::LoginHit),
     PermBlock(u64),
     Star,
     Listen,
@@ -993,6 +998,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         ("sidebar", "Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
         ("history", "History", PalRun::Msg(which("history"))),
         ("bookmark", "Bookmarks", PalRun::Msg(which("bookmarks"))),
+        ("key", "Passwords", PalRun::Msg(which("passwords"))),
         ("download", "Downloads", PalRun::Msg(which("downloads"))),
         ("zap", "Control", PalRun::Msg(which("control"))),
         ("shield", "Privacy report", PalRun::Msg(which("report"))),
@@ -1863,6 +1869,16 @@ impl Chrome {
         });
     }
 
+    pub fn login_form(&self, id: u64, site: &str, user: &str) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        logins::open_form(&mut i, Some(id), site, user);
+    }
+
+    pub fn passwords_out(&self) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        files::open(&mut i, files::FileWhat::PasswordsOut);
+    }
+
     pub fn ask_password_file(&self, path: String, new: usize, had: usize) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         confirm::open(&mut i, confirm::ConfirmKind::PasswordFile { path, new, had });
@@ -2468,7 +2484,7 @@ impl Inner {
         place(self.ntp_edit, R::new(f.x + 52.0, f.y + (f.h - 22.0) / 2.0, f.w - 130.0, 22.0), box_on && ntp_live);
         let live = |e: HWND| unsafe { GetFocus() } == e || !wide_text(e).is_empty();
         let b = pages::bm_search_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
-        place(self.bm_edit, R::new(b.x + 34.0, b.y + (b.h - 20.0) / 2.0, b.w - 46.0, 20.0), s.full && s.panel == "bookmarks" && live(self.bm_edit));
+        place(self.bm_edit, R::new(b.x + 34.0, b.y + (b.h - 20.0) / 2.0, b.w - 46.0, 20.0), s.full && matches!(s.panel, "bookmarks" | "passwords") && live(self.bm_edit));
         let d = pages::drive_task_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
         let show = s.full && s.panel == "drive";
         place(self.drive_edit, R::new(d.x + 8.0, d.y + (d.h - 22.0) / 2.0, d.w - 16.0, 22.0), show);
@@ -2549,7 +2565,7 @@ impl Inner {
     fn focus_find(&mut self) {
         let e = match self.state.as_ref().map_or("none", |s| s.panel) {
             "settings" => self.set_edit,
-            "bookmarks" => self.bm_edit,
+            "bookmarks" | "passwords" => self.bm_edit,
             "bugreport" => self.bug_edit,
             _ => return,
         };
@@ -2948,6 +2964,9 @@ impl Inner {
     /// True when something went.
     fn click_off(&mut self, h: &Option<Hit>) -> bool {
         let before = self.cards_open();
+        if self.state.as_ref().is_some_and(|s| s.fill.is_some()) {
+            send(&self.proxy, json!({"t": "fillClose"}));
+        }
         let bare = matches!(h, None | Some(Hit::Drag));
         if !matches!(h, Some(Hit::Sugg(_) | Hit::Omni)) {
             self.end_edit();
@@ -4174,6 +4193,10 @@ impl Inner {
         let th = lo.theme;
         let _ = compact;
         let foot = if self.sidebar().is_some() { 44.0 } else { 12.0 };
+        if self.cards_open() == 0 {
+            logins::draw_fill(self, s);
+        }
+        logins::draw_ask(self, s, sb, foot);
         if let Some((who, msg, auto)) = s.handoff.as_ref().filter(|_| s.prompt.is_none()) {
             let (x, w) = float_col(sb, self.cards_right());
             let lines = pages::wrap_lines(self, msg, lo.font(12.5, 400), w - 28.0).len().clamp(1, 5) as f32;
@@ -4707,6 +4730,7 @@ impl Inner {
             (3, "Settings"),
             (4, "History"),
             (5, "Bookmarks"),
+            (8, "Passwords"),
             (6, "Downloads"),
             (7, "Control"),
         ]
@@ -4728,6 +4752,7 @@ impl Inner {
                 5 => "bookmarks",
                 6 => "downloads",
                 7 => "control",
+                8 => "passwords",
                 _ => return,
             };
             send(&i.proxy, json!({"t": "panel", "open": true, "which": which}));
@@ -5575,6 +5600,18 @@ impl Inner {
             }
             Hit::PermAllow(pid) => send(p, json!({"t": "perm", "pid": pid, "allow": true})),
             Hit::HandoffDone => send(p, json!({"t": "handoffDone"})),
+            Hit::Login(h) => {
+                use logins::LoginHit::*;
+                match h {
+                    Card => {}
+                    Pick(id) => send(p, json!({"t": "fillLogin", "id": id})),
+                    Strong => send(p, json!({"t": "fillStrong"})),
+                    All => send(p, json!({"t": "panel", "open": true, "which": "passwords"})),
+                    Save => send(p, json!({"t": "loginAnswer", "a": "save"})),
+                    NotNow => send(p, json!({"t": "loginAnswer", "a": "no"})),
+                    Never => send(p, json!({"t": "loginAnswer", "a": "never"})),
+                }
+            }
             Hit::Star => {
                 let Some(mark) = self.state.as_ref().and_then(|s| s.mark.clone()) else {
                     send(p, json!({"t": "bookmark"}));
@@ -6121,11 +6158,30 @@ impl Inner {
     }
 }
 
+/// A password on the clipboard: kept out of Windows' clipboard history and cloud. The number says if it is still ours.
+pub(crate) fn copy_secret(hwnd: HWND, secret: &crate::logins::Secret) -> Option<u32> {
+    put_text(hwnd, secret.show(), true).then(|| unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() })
+}
+
+pub(crate) fn clear_copied(hwnd: HWND, number: u32) {
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardSequenceNumber, OpenClipboard};
+    unsafe {
+        if GetClipboardSequenceNumber() == number && OpenClipboard(Some(hwnd)).is_ok() {
+            let _ = EmptyClipboard();
+            let _ = CloseClipboard();
+        }
+    }
+}
+
 pub(crate) fn copy_text(hwnd: HWND, text: &str) -> bool {
+    put_text(hwnd, text, false)
+}
+
+fn put_text(hwnd: HWND, text: &str, secret: bool) -> bool {
     use windows::Win32::{
         Foundation::HANDLE,
         System::{
-            DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData},
+            DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
         },
     };
@@ -6137,6 +6193,20 @@ pub(crate) fn copy_text(hwnd: HWND, text: &str) -> bool {
             return false;
         }
         let _ = EmptyClipboard();
+        // Same turn as the text: what watches the clipboard reads it the moment it closes.
+        for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+            if secret
+                && let f @ 1.. = RegisterClipboardFormatW(name)
+                && let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, 4)
+            {
+                let p = GlobalLock(h) as *mut u32;
+                if !p.is_null() {
+                    *p = 0;
+                    let _ = GlobalUnlock(h);
+                    let _ = SetClipboardData(f, Some(HANDLE(h.0)));
+                }
+            }
+        }
         if let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
             let p = GlobalLock(h) as *mut u16;
             if !p.is_null() {

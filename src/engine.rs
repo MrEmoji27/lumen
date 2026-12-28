@@ -93,6 +93,9 @@ pub enum Ev {
     /// What the page answered `App::float`.
     FloatSaid(u64, String),
     HideSaid(u64, String),
+    Login(u64, crate::autofill::Said),
+    /// The form on the Passwords page: which login (none: a new one), site, name, password.
+    LoginForm(Option<u64>, String, String, crate::logins::Secret),
     /// A long video or recording on the page: what it did, the page's address, position and length in seconds.
     Spot(u64, crate::progress::Said, String, f64, f64),
     PageAsk { aid: u64, tab: u64, origin: String, ask: Ask },
@@ -142,7 +145,6 @@ pub enum Ev {
     AloudLine(u64, usize),
     VaultOpen(String, String),
     VaultReady(Result<Box<crate::kdbx::Vault>, String>),
-    PasswordsIn(String, usize, Result<usize, String>),
     Handoff(Box<Offer>),
     /// The person says where first. True: big enough for aria2 after that.
     AskWhere(Box<Offer>, bool),
@@ -233,6 +235,8 @@ pub enum Action {
     TranslatePage,
     TabSearch,
     Palette,
+    FillLogin,
+    Passwords,
 }
 
 /// What a new window asked for, as WebView2 tells it before wry does.
@@ -288,7 +292,10 @@ pub struct Ctx {
     pub api_nav: Rc<RefCell<HashMap<u64, Instant>>>,
     pub clicks: Rc<RefCell<HashMap<u64, crate::popup::Page>>>,
     pub popup_js: String,
+    pub login_js: String,
     pub popup_token: String,
+    /// The frame a login field was seen in last: where to fill.
+    pub login_frame: RefCell<Option<(u64, u32, ICoreWebView2Frame2)>>,
 }
 
 pub struct PendingEnv {
@@ -480,6 +487,7 @@ fn build_tab_in(
         .with_initialization_script(if init_on("COSMETIC") { crate::blocker::COSMETIC_JS } else { "" })
         .with_initialization_script(if init_on("GLANCE") { crate::glance::GLANCE_JS } else { "" })
         .with_initialization_script(if !agent_tab && !private && init_on("HIDE") { crate::hide::PICK_JS } else { "" })
+        .with_initialization_script(if !agent_tab && init_on("LOGIN") { ctx.login_js.as_str() } else { "" })
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
         .with_initialization_script(if init_on("WEBRTC") { WEBRTC_JS } else { "" })
         .with_initialization_script(if init_on("CALL") { CALL_JS } else { "" })
@@ -1465,6 +1473,8 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
         (true, false, false, v) if v == k('W') => CloseTab,
         (true, false, false, v) if v == k('L') => Omnibox,
         (true, false, false, v) if v == k('K') => Palette,
+        (true, true, false, v) if v == k('L') => FillLogin,
+        (true, true, false, v) if v == k('P') => Passwords,
         (false, false, false, F6) => Omnibox,
         (true, false, false, TAB) => NextTab,
         (true, true, false, TAB) => PrevTab,
@@ -2046,7 +2056,7 @@ fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
         let _ = core.add_WebMessageReceived(
             &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
-                    hear_click(&c, id, 0, &args);
+                    hear_click(&c, id, 0, &args, None);
                 }
                 Ok(())
             })),
@@ -2077,9 +2087,9 @@ fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>) {
         let c = ctx.clone();
         if let Ok(f) = frame.cast::<ICoreWebView2Frame2>() {
             let _ = f.add_WebMessageReceived(
-                &FrameWebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                &FrameWebMessageReceivedEventHandler::create(Box::new(move |from, args| {
                     if let Some(args) = args {
-                        hear_click(&c, id, n, &args);
+                        hear_click(&c, id, n, &args, from);
                     }
                     Ok(())
                 })),
@@ -2101,13 +2111,25 @@ fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>) {
     }
 }
 
-fn hear_click(ctx: &Ctx, id: u64, frame: u32, args: &ICoreWebView2WebMessageReceivedEventArgs) {
+fn hear_click(ctx: &Ctx, id: u64, frame: u32, args: &ICoreWebView2WebMessageReceivedEventArgs, from: Option<ICoreWebView2Frame>) {
     let mut j = PWSTR::null();
     if unsafe { args.WebMessageAsJson(&mut j) }.is_err() {
         return;
     }
     let Ok(msg) = serde_json::from_str::<serde_json::Value>(&take(j)) else { return };
     if msg["t"].as_str() == Some(ctx.popup_token.as_str()) {
+        if msg["lumen"] == "login" {
+            let mut src = PWSTR::null();
+            if unsafe { args.Source(&mut src) }.is_ok()
+                && let Some(said) = crate::autofill::said(&msg, &take(src), frame)
+            {
+                if matches!(said, crate::autofill::Said::Field(_)) {
+                    *ctx.login_frame.borrow_mut() = from.and_then(|f| f.cast().ok()).map(|f| (id, frame, f));
+                }
+                let _ = ctx.proxy.send_event(Ev::Login(id, said));
+            }
+            return;
+        }
         ctx.clicks.borrow_mut().entry(id).or_default().hear(frame, &msg);
     }
 }
@@ -2438,6 +2460,16 @@ pub fn let_play(wv: &WebView, origin: &str, may: bool) {
     }
 }
 
+/// Runs a script in the page, or in the frame of it that was heard last.
+pub fn run_in_frame(ctx: &Ctx, wv: &WebView, id: u64, frame: u32, js: &str) -> bool {
+    if frame == 0 {
+        return wv.evaluate_script(js).is_ok();
+    }
+    let held = ctx.login_frame.borrow();
+    let Some((_, _, f)) = held.as_ref().filter(|(t, n, _)| (*t, *n) == (id, frame)) else { return false };
+    unsafe { f.ExecuteScript(&HSTRING::from(js), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())))).is_ok() }
+}
+
 pub fn set_passwords(wv: &WebView, on: bool) {
     unsafe {
         if let Ok(p6) = wv
@@ -2446,7 +2478,7 @@ pub fn set_passwords(wv: &WebView, on: bool) {
             .and_then(|c| c.Profile())
             .and_then(|p| p.cast::<ICoreWebView2Profile6>())
         {
-            let _ = p6.SetIsPasswordAutosaveEnabled(on);
+            let _ = p6.SetIsPasswordAutosaveEnabled(false);
             let _ = p6.SetIsGeneralAutofillEnabled(on);
         }
     }

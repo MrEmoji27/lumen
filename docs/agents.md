@@ -403,7 +403,8 @@ centred, in the taskbar, with sound. One Lumen per profile, always.
   a state. They never hold your own profile's cookies, and a shared profile refuses them.
 - Recordings (`browser_record_stop`) are files of tool calls in `Agent downloads\recordings`.
   `browser_replay` runs one again; it authorizes every step the same way a live call is authorized.
-- Agent tabs never go into history, never save passwords, get no site permissions.
+- Agent tabs never go into history, never save passwords, get no site permissions. The person's
+  saved passwords are never offered in them.
 - The "Agent working · Stop" chip in the sidebar shuts the door and closes every agent tab.
 
 ## What I'd still add
