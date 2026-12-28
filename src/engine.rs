@@ -77,6 +77,8 @@ pub struct Held {
 #[derive(Debug)]
 pub enum Ev {
     Ui(String),
+    /// Look if this file is here: row, bytes at the last look, looks without a new byte.
+    Landed(u64, i64, u8),
     Title(u64, String),
     Url(u64, String),
     Loading(u64, bool),

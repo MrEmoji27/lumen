@@ -875,6 +875,7 @@ struct App {
     dl_unseen: bool,
     dl_pace: HashMap<u64, Pace>,
     dl_meta: HashMap<u64, (String, Vec<String>, Option<String>)>,
+    landing: std::collections::HashSet<u64>,
     parked: Vec<(u64, WebView)>,
     cut_off: HashMap<u64, Instant>,
     /// Windows on trial, which nobody sees yet, and the tab that opened each.
@@ -1368,6 +1369,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         dl_unseen: false,
         dl_pace: HashMap::new(),
         dl_meta: HashMap::new(),
+        landing: Default::default(),
         parked: Vec::new(),
         cut_off: HashMap::new(),
         on_trial: HashMap::new(),
@@ -2141,7 +2143,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::Embeds(_) | Ev::EmbedGo(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
+    matches!(ev, Ev::Download(_) | Ev::Landed(..) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::Embeds(_) | Ev::EmbedGo(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -3946,6 +3948,37 @@ impl App {
             let _ = view.set_visible(false);
             let _ = view.load_url("about:blank");
             self.parked.push((tab, view));
+        }
+    }
+
+    fn look_for_file(&self, id: u64, had: i64, still: u8) {
+        let proxy = self.ctx.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(2));
+            let _ = proxy.send_event(Ev::Landed(id, had, still));
+        });
+    }
+
+    /// WebView2 never says "completed" for a program (.exe, .msi, .bat): it has its name, its mark and all its bytes, and the state stays
+    /// "in progress" for good. Until then the bytes are in another file, so the full size under the right name is the end.
+    fn landed(&mut self, id: u64, had: i64, still: u8) {
+        let Some(d) = self.downloads.iter().find(|d| d.id == id && d.state == "progress") else {
+            self.landing.remove(&id);
+            return;
+        };
+        let all = d.received > 0 && (d.total <= 0 || d.received >= d.total);
+        if d.received != had || !all {
+            return self.look_for_file(id, d.received, 0);
+        }
+        if std::fs::metadata(&d.path).is_ok_and(|m| m.len() == d.received as u64) {
+            let done = engine::Dl { state: "done", speed: 0, ..d.clone() };
+            self.landing.remove(&id);
+            return self.on_event(Ev::Download(done));
+        }
+        if still < 30 {
+            self.look_for_file(id, had, still + 1);
+        } else {
+            self.landing.remove(&id);
         }
     }
 
@@ -5923,7 +5956,11 @@ impl App {
             Ev::CloseMe(id) if self.on_trial.remove(&id).is_some() => self.drop_popup(id),
             Ev::CloseMe(id) => self.close(id),
             Ev::Usage(procs) => self.on_usage(procs),
+            Ev::Landed(id, had, still) => self.landed(id, had, still),
             Ev::Download(mut d) => {
+                if d.state == "progress" && self.ctx.downloads.borrow().contains_key(&d.id) && self.landing.insert(d.id) {
+                    self.look_for_file(d.id, d.received, 0);
+                }
                 if d.state == "progress" {
                     d.speed = self.dl_pace.entry(d.id).or_default().speed(Instant::now(), d.received);
                 } else {
