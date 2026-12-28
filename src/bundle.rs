@@ -28,7 +28,7 @@ const TRAVELS: &[&str] = &[
 /// In the file only: they fit this screen, this machine or this line.
 const FILE_ONLY: &[&str] = &[
     "recent_colors", "sidebar_width", "sleep_after_min", "discard_after_min", "battery_saver", "video_buffer_mb", "share_processes", "accelerate_downloads",
-    "ask_download", "download_limit_kbps", "keep_seeding", "torrent_note", "font_scale", "ntp_bg", "wallpaper_blur", "wallpaper_dim", "ram_limit",
+    "ask_download", "download_limit_kbps", "keep_seeding", "torrent_note", "font_scale", "ui_size", "ntp_bg", "wallpaper_blur", "wallpaper_dim", "ram_limit",
     "ram_limit_mb", "cpu_limit", "cpu_limit_pct", "net_limit", "net_limit_kbps", "default_zoom", "clear_on_exit", "userscripts", "servo_sites", "journal",
     "trim_watched",
 ];

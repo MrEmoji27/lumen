@@ -1082,6 +1082,7 @@ fn main() {
     let unclean = journal::start(&settings, restored_tabs(&session));
     startup_mark("settings_at");
 
+    chrome::set_size(settings.ui_size);
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     event_loop.set_device_event_filter(DeviceEventFilter::Always);
     let (w, h) = if session.width >= 720.0 && session.height >= 480.0 {
@@ -1099,7 +1100,7 @@ fn main() {
         .with_visible(false)
         .with_skip_taskbar(headless())
         .with_inner_size(LogicalSize::new(w, h))
-        .with_min_inner_size(LogicalSize::new(720.0, 480.0))
+        .with_min_inner_size(least_size())
         .with_maximized(session.maximized)
         .build(&event_loop)
         .expect("window");
@@ -1879,17 +1880,29 @@ fn put_on_stage(stage: &mut Option<stage::Stage>, id: u64, v: &WebView, size: (f
     let _ = v.set_visible(true);
 }
 
+/// From the interface's units to the window's.
 fn logical_rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+    let k = chrome::size();
     Rect {
-        position: LogicalPosition::new(x, y).into(),
-        size: LogicalSize::new(w.max(1.0), h.max(1.0)).into(),
+        position: LogicalPosition::new(x * k, y * k).into(),
+        size: LogicalSize::new((w * k).max(1.0), (h * k).max(1.0)).into(),
     }
 }
 
 fn logical_size(ctx: &Ctx) -> (f64, f64) {
     let s = ctx.window.inner_size();
-    let f = ctx.window.scale_factor();
+    let f = ui_scale(ctx);
     (s.width as f64 / f, s.height as f64 / f)
+}
+
+fn ui_scale(ctx: &Ctx) -> f64 {
+    ctx.window.scale_factor() * chrome::size()
+}
+
+/// Under this the interface has no room. On a small screen it must still fit.
+fn least_size() -> LogicalSize<f64> {
+    let k = chrome::size().clamp(1.0, 1.25);
+    LogicalSize::new(720.0 * k, 480.0 * k)
 }
 
 const BANGS: &[(&str, &str)] = &[
@@ -2479,7 +2492,7 @@ impl App {
         }
         self.sync_panes();
         let (act, other, div) = self.panes();
-        let scale = self.ctx.window.scale_factor();
+        let scale = ui_scale(&self.ctx);
         let r = if self.settings.look == "glass" { self.settings.radius.max(14) } else { self.settings.radius };
         let radius = if fs { 0 } else { (r as f64 * scale).round() as i32 };
         match div.filter(|_| !self.ui_full()) {
@@ -4539,7 +4552,7 @@ impl App {
         let f = self.fill.as_ref().filter(|f| self.panel == Panel::None && (f.tab == self.active || self.split == Some(f.tab)))?;
         let (mine, other, _) = self.panes();
         let pane = if f.tab == self.active { mine } else { other };
-        let k = f.field.dpr / self.ctx.window.scale_factor() as f32;
+        let k = f.field.dpr / ui_scale(&self.ctx) as f32;
         let [x, y, w, h] = f.field.rect.map(|v| v * k);
         Some(chrome::logins::UiFill {
             pane: (pane.0 as f32, pane.1 as f32, pane.2 as f32, pane.3 as f32),
@@ -5186,6 +5199,12 @@ impl App {
         let old = std::mem::replace(&mut self.settings, new);
         if old.compact != self.settings.compact {
             self.peek = false;
+        }
+        if old.ui_size != self.settings.ui_size {
+            chrome::set_size(self.settings.ui_size);
+            self.ctx.window.set_min_inner_size(Some(least_size()));
+            self.chrome.rescale();
+            self.layout();
         }
         if old.theme != self.settings.theme {
             self.retheme();
@@ -10009,7 +10028,7 @@ impl App {
                 t.idle_at = Some(now);
             }
         }
-        let (width, height) = logical_size(&self.ctx);
+        let LogicalSize { width, height } = self.ctx.window.inner_size().to_logical::<f64>(self.ctx.window.scale_factor());
         let maximized = self.ctx.window.is_maximized();
         let keep: Vec<&Tab> = keepable(&self.tabs, self.active);
         let saved: Vec<SavedTab> = keep

@@ -1475,7 +1475,7 @@ impl Chrome {
             }
             let cue = HSTRING::from(DRIVE_CUE);
             let _ = SendMessageW(drive_edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize)));
-            let dpi = GetDpiForWindow(hwnd) as f32;
+            let dpi = (unit(hwnd) * 96.0) as f32;
             let gfx = Gfx::new(hwnd, dpi).expect("direct2d");
             let fonts = Rc::new(gfx.installed_families().to_vec());
             install_media_keys(parent, proxy.clone());
@@ -1575,9 +1575,17 @@ impl Chrome {
         }
     }
 
+    /// The size changed, the window did not.
+    pub fn rescale(&self) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        let mut rc = RECT::default();
+        let _ = unsafe { GetClientRect(self.hwnd, &mut rc) };
+        i.sized(rc.right as u32, rc.bottom as u32);
+    }
+
     pub fn set_bounds(&self, x: f64, y: f64, w: f64, h: f64) {
         unsafe {
-            let k = GetDpiForWindow(self.hwnd) as f64 / 96.0;
+            let k = unit(self.hwnd);
             let _ = SetWindowPos(
                 self.hwnd,
                 None,
@@ -1605,7 +1613,7 @@ impl Chrome {
     pub fn set_glance_dim(&self, x: f64, y: f64, w: f64, h: f64) {
         if let Some(dim) = self.inner.try_borrow().ok().and_then(|i| i.glance_dim) {
             unsafe {
-                let k = GetDpiForWindow(self.hwnd) as f64 / 96.0;
+                let k = unit(self.hwnd);
                 let _ = SetWindowPos(
                     dim,
                     Some(HWND_TOP),
@@ -2016,6 +2024,17 @@ impl Inner {
 
     fn k(&self) -> f32 {
         self.gfx.dpi / 96.0
+    }
+
+    fn sized(&mut self, w: u32, h: u32) {
+        let dpi = (unit(self.hwnd) * 96.0) as f32;
+        let changed = dpi != self.gfx.dpi;
+        self.gfx.resize(w, h, dpi);
+        if changed {
+            self.make_fonts();
+        }
+        self.layout_edits();
+        self.invalidate();
     }
 
     fn make_fonts(&mut self) {
@@ -6440,6 +6459,22 @@ fn screen_px(hwnd: HWND) -> (u32, u32) {
     (4096, 4096)
 }
 
+static SIZE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
+pub fn set_size(pct: u32) {
+    SIZE.store(pct, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How much bigger than usual the person wants the interface.
+pub fn size() -> f64 {
+    SIZE.load(std::sync::atomic::Ordering::Relaxed) as f64 / 100.0
+}
+
+/// Real pixels in one unit of the interface. A page has its own scale, which is Windows' alone.
+pub fn unit(hwnd: HWND) -> f64 {
+    unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.0 * size()
+}
+
 fn inner_of(hwnd: HWND) -> Option<&'static RefCell<Inner>> {
     let p = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const RefCell<Inner>;
     if p.is_null() { None } else { Some(unsafe { &*p }) }
@@ -6472,14 +6507,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_ERASEBKGND => LRESULT(1),
             WM_SIZE => {
                 let (w, h) = ((lp.0 & 0xffff) as u32, ((lp.0 >> 16) & 0xffff) as u32);
-                let dpi = GetDpiForWindow(hwnd) as f32;
-                let dpi_changed = dpi != i.gfx.dpi;
-                i.gfx.resize(w, h, dpi);
-                if dpi_changed {
-                    i.make_fonts();
-                }
-                i.layout_edits();
-                i.invalidate();
+                i.sized(w, h);
                 LRESULT(0)
             }
             WM_MOUSEMOVE => {

@@ -293,6 +293,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Colors,
             Themes,
             Seg("theme", "Theme", "Dark, light, or whatever Windows is doing.", &[("dark", "Dark"), ("light", "Light"), ("system", "System")]),
+            Seg("ui_size", "Size of Lumen", "All of Lumen, not only its text. Pages keep their own zoom.", &[("90", "90%"), ("100", "100%"), ("110", "110%"), ("125", "125%"), ("150", "150%")]),
             Toggle("dark_pages", "Darken light sites", "When Lumen is dark, Dark Reader repaints sites that have no dark mode. Shift+F9 skips a site."),
             Reset("colors", "Reset the colours"),
         ]),
@@ -1438,7 +1439,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             54.0
         }
         Item::Seg(k, label, hint, opts) => {
-            let cur = val(i, k).as_str().unwrap_or("").to_string();
+            let cur = val(i, k).as_str().map_or_else(|| val(i, k).to_string(), str::to_string);
             if seg_width(i, opts) > r.w {
                 let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 0.0);
                 let chips: Vec<_> = opts.iter().map(|(v, l)| (*l, *v == cur, PageHit::Seg(k, v))).collect();
@@ -3498,7 +3499,10 @@ pub fn drag_end(i: &mut Inner, y: f32) -> bool {
 pub fn click(i: &mut Inner, p: PageHit) {
     let Some(s) = i.state.clone() else { return };
     match p {
-        PageHit::Seg(k, v) => set(i, k, json!(v)),
+        PageHit::Seg(k, v) => {
+            let number = v.parse::<u32>().ok().filter(|_| val(i, k).is_number());
+            set(i, k, number.map_or_else(|| json!(v), |n| json!(n)));
+        }
         PageHit::FirstRunDone => set(i, "first_run_done", json!(true)),
         PageHit::Toggle(k) => {
             let on = get(&s.settings, k).as_bool().unwrap_or(false);

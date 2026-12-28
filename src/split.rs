@@ -13,7 +13,6 @@ use windows::Win32::{
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Controls::WM_MOUSELEAVE,
-        HiDpi::GetDpiForWindow,
         Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
         WindowsAndMessaging::*,
     },
@@ -107,7 +106,7 @@ impl Divider {
 
     pub fn set_bounds(&self, x: f64, y: f64, w: f64, h: f64) {
         unsafe {
-            let k = GetDpiForWindow(self.hwnd) as f64 / 96.0;
+            let k = crate::chrome::unit(self.hwnd);
             let _ = SetWindowPos(
                 self.hwnd,
                 None,
@@ -175,7 +174,7 @@ impl Inner {
             }
             let parent = GetParent(hwnd).ok()?;
             let _ = ScreenToClient(parent, &mut p);
-            let k = GetDpiForWindow(parent) as f64 / 96.0;
+            let k = crate::chrome::unit(parent);
             Some(p.x as f64 / k.max(0.001))
         }
     }

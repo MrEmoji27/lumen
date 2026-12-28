@@ -134,7 +134,7 @@ impl Page {
 
     pub fn set_bounds(&self, x: f64, y: f64, w: f64, h: f64) {
         unsafe {
-            let k = GetDpiForWindow(self.hwnd) as f64 / 96.0;
+            let k = crate::chrome::unit(self.hwnd);
             let _ = SetWindowPos(
                 self.hwnd,
                 None,

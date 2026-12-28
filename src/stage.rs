@@ -80,11 +80,10 @@ impl Stage {
         self.hwnd.0 as isize
     }
     pub fn slot(&mut self, tab: u64, page: (f64, f64)) -> (f64, f64, f64, f64) {
-        use windows::Win32::UI::HiDpi::GetDpiForWindow;
         use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos};
         let idx = self.tiles.slot(tab);
         let n = self.tiles.slots.len().max(1);
-        let scale = unsafe { GetDpiForWindow(self.hwnd) }.max(96) as f64 / 96.0;
+        let scale = crate::chrome::unit(self.hwnd);
         let (w, h) = ((page.0 * n as f64 * scale) as i32, (page.1 * scale) as i32);
         unsafe {
             let _ = SetWindowPos(self.hwnd, None, 0, 0, w, h, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER);

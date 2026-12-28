@@ -754,6 +754,8 @@ Could not copy|No se pudo copiar|Não foi possível copiar|Tidak bisa menyalin
 1 page read|1 página leída|1 página lida|1 halaman dibaca
 {} pages read|{} páginas leídas|{} páginas lidas|{} halaman dibaca
 did not finish|no terminó|não terminou|tidak selesai
+Size of Lumen|Tamaño de Lumen|Tamanho do Lumen|Ukuran Lumen
+All of Lumen, not only its text. Pages keep their own zoom.|Todo Lumen, no solo su texto. Las páginas mantienen su propio zoom.|O Lumen inteiro, não só o texto. As páginas mantêm o seu próprio zoom.|Seluruh Lumen, bukan hanya teksnya. Halaman tetap memakai zoom sendiri.
 Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
 One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
 Save to…|Guardar en…|Salvar em…|Simpan ke…

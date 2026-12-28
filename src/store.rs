@@ -165,6 +165,7 @@ pub struct Settings {
     pub display_font: String,
     pub mono_font: String,
     pub font_scale: u32,
+    pub ui_size: u32,
     pub title_weight: u32,
     pub clock: bool,
     pub clock_24h: bool,
@@ -294,6 +295,7 @@ impl Default for Settings {
             display_font: "instrument".into(),
             mono_font: "cascadia".into(),
             font_scale: 100,
+            ui_size: 100,
             title_weight: 400,
             clock: true,
             clock_24h: true,
@@ -467,6 +469,7 @@ impl Settings {
         clean_font(&mut self.display_font, "instrument");
         clean_font(&mut self.mono_font, "cascadia");
         self.font_scale = self.font_scale.clamp(90, 130);
+        self.ui_size = self.ui_size.clamp(90, 150);
         self.video_buffer_mb = if self.video_buffer_mb == 0 { 0 } else { self.video_buffer_mb.clamp(20, 1000) };
         self.burn_after_min = self.burn_after_min.clamp(1, 240);
         self.dns_url = self.dns_url.trim().to_string();

@@ -464,15 +464,16 @@ impl Watch {
 
     pub fn show(&self, page: (f64, f64, f64, f64), name: &str, rgb: (u8, u8, u8), step: &str, taken: bool, lent: bool) {
         let scale = unsafe { GetDpiForWindow(self.owner) }.max(96) as f32 / 96.0;
+        let ui = crate::chrome::unit(self.owner) as f32;
         let mut o = POINT::default();
         unsafe {
             let _ = ClientToScreen(self.owner, &mut o);
         }
         let r = RECT {
-            left: o.x + (page.0 as f32 * scale) as i32,
-            top: o.y + (page.1 as f32 * scale) as i32,
-            right: o.x + ((page.0 + page.2) as f32 * scale) as i32,
-            bottom: o.y + ((page.1 + page.3) as f32 * scale) as i32,
+            left: o.x + (page.0 as f32 * ui) as i32,
+            top: o.y + (page.1 as f32 * ui) as i32,
+            right: o.x + ((page.0 + page.2) as f32 * ui) as i32,
+            bottom: o.y + ((page.1 + page.3) as f32 * ui) as i32,
         };
         let color = Rgb(rgb.0 as f32 / 255.0, rgb.1 as f32 / 255.0, rgb.2 as f32 / 255.0);
         let first = !self.shown.get();
@@ -480,14 +481,14 @@ impl Watch {
         self.page.set(r);
         {
             let mut p = self.pill.borrow_mut();
-            let changed = moved || p.name != name || p.step != step || p.taken != taken || p.lent != lent || p.color != color || p.scale != scale;
+            let changed = moved || p.name != name || p.step != step || p.taken != taken || p.lent != lent || p.color != color || p.scale != ui;
             if changed {
                 p.name = name.to_string();
                 p.step = step.to_string();
                 p.taken = taken;
                 p.lent = lent;
                 p.color = color;
-                p.scale = scale;
+                p.scale = ui;
                 layout_pill(&mut p, r);
                 draw_pill(&p);
             }

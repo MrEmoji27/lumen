@@ -59,6 +59,8 @@ The rules all three keep:
   the camera, a message to an agent) is the same card.
 - **Site icons**, kept on disk by site. A start-page tile without one asks that site for its own
   icon, once a run. No icon service ever sees the address.
+- **Any size.** Settings, Appearance: the whole interface at 90, 100, 110, 125 or 150 %. Words, icons, rows, cards, all of
+  it. Pages keep their own zoom.
 - **Every layout.** Vertical (the sidebar), horizontal (a tab strip, like Chrome) and hybrid (the
   sidebar under a toolbar), compact or not, sidebar left or right. The page is a window of its
   own on top of Lumen's drawing, so a card that has to reach over it lifts Lumen's window above
