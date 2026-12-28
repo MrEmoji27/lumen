@@ -50,6 +50,7 @@ mod stage;
 mod watch;
 mod translate;
 mod autoplay;
+mod forget;
 mod hide;
 mod update;
 mod upnp;
@@ -719,6 +720,8 @@ struct App {
     rules: store::Rules,
     zooms: sites::Zooms,
     hidden: hide::Hidden,
+    /// Chromium's own history holds a site nobody may remember. Wiping it empties Back in every tab, so that waits for the next start.
+    unseen: bool,
     /// The tab, its site, and what has the line round it.
     hiding: Option<(u64, String, hide::Found)>,
     probed: HashSet<String>,
@@ -1084,6 +1087,7 @@ fn main() {
     blocker.set_enabled(settings.adblock);
     blocker.set_cosmetic(settings.cosmetic);
     blocker.set_off_sites(&settings.adblock_off_sites);
+    forget::set(&settings.never_remember);
     privacy_stats::set_enabled(settings.privacy_stats);
     blocker.set_gpc(settings.gpc);
     {
@@ -1191,6 +1195,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         rules: store::load_rules(),
         zooms: store::load_zooms(),
         hidden: hide::load(),
+        unseen: false,
         hiding: None,
         probed: HashSet::new(),
         site_cookies: None,
@@ -4140,6 +4145,31 @@ impl App {
         autoplay::script(self.settings.wait_click, &self.rules) + &hide::script(&self.hidden)
     }
 
+    fn note_unseen(&mut self, url: &str) {
+        if !self.unseen && forget::url(url) {
+            self.unseen = true;
+            store::set_clear_history_pending(true);
+        }
+    }
+
+    fn forget_site(&mut self, site: &str) {
+        let n = self.library.forget_site(site);
+        self.library.flush();
+        self.recall.forget_site(site);
+        self.progress.forget_site(site);
+        self.site_favs.retain(|h, _| !forget::of(site, h));
+        sitefavs::save(&self.site_favs);
+        favicons::forget_site(site);
+        privacy_stats::forget_site(site);
+        journal::forget_site(site);
+        self.archived.retain(|a| !forget::url_of(site, &a.url));
+        self.closed.retain(|t| !forget::url_of(site, &t.url));
+        self.unseen = true;
+        store::set_clear_history_pending(true);
+        self.dirty = true;
+        self.chrome.flash(format!("Pages forgotten: {n}"));
+    }
+
     fn may_hide(&self, i: usize) -> bool {
         let t = &self.tabs[i];
         !t.agent && !self.off_record(t) && t.reader.is_none() && hide::site(&t.url).is_some()
@@ -4583,6 +4613,14 @@ impl App {
                 }
             }
         }
+        if old.never_remember != self.settings.never_remember {
+            forget::set(&self.settings.never_remember);
+            for site in self.settings.never_remember.clone() {
+                if !old.never_remember.contains(&site) {
+                    self.forget_site(&site);
+                }
+            }
+        }
         if old.adblock_off_sites != self.settings.adblock_off_sites {
             self.blocker.set_off_sites(&self.settings.adblock_off_sites);
         }
@@ -4701,6 +4739,7 @@ impl App {
                     }
                     if !self.off_record(&self.tabs[i]) {
                         self.library.visit(&u, &self.tabs[i].title);
+                        self.note_unseen(&u);
                     }
                     if self.tabs[i].agent_ok.as_deref().is_some_and(|site| site != engine::origin_of(&u)) {
                         self.lend(i, None);
@@ -4806,6 +4845,8 @@ impl App {
                     && self.tabs[i].favicon != f
                 {
                     if !self.tabs[i].private && !self.tabs[i].agent {
+                        let u = self.tabs[i].url.clone();
+                        self.note_unseen(&u);
                         if sitefavs::remember(&mut self.site_favs, &self.tabs[i].url, &f) {
                             self.site_favs_dirty = true;
                             self.chrome.set_site_fav(&speeddial::host_of(&self.tabs[i].url), &f);
@@ -7565,7 +7606,7 @@ impl App {
 
     fn archive_tab(&mut self, i: usize) {
         let Some(t) = self.tabs.get(i) else { return };
-        if t.url.is_empty() || t.private || t.agent {
+        if t.url.is_empty() || t.private || t.agent || forget::url(&t.url) {
             return;
         }
         let when = std::time::SystemTime::now()
@@ -9123,7 +9164,7 @@ impl App {
             self.clear_pending = true;
             return;
         };
-        store::set_clear_history_pending(false);
+        store::set_clear_history_pending(self.unseen);
         engine::clear_data(v, None, false);
     }
 

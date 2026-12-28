@@ -195,6 +195,7 @@ pub struct Settings {
     pub https_first: bool,
     pub http_ok: Vec<String>,
     pub adblock_off_sites: Vec<String>,
+    pub never_remember: Vec<String>,
     pub gpc: bool,
 }
 
@@ -320,6 +321,7 @@ impl Default for Settings {
             https_first: true,
             http_ok: Vec::new(),
             adblock_off_sites: Vec::new(),
+            never_remember: Vec::new(),
             gpc: true,
             speed_dial: true,
             shortcuts: vec![
@@ -502,6 +504,11 @@ impl Settings {
         self.adblock_off_sites.sort();
         self.adblock_off_sites.dedup();
         self.adblock_off_sites.truncate(500);
+        self.never_remember.iter_mut().for_each(|h| *h = crate::blocker::site_key(h));
+        self.never_remember.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
+        self.never_remember.sort();
+        self.never_remember.dedup();
+        self.never_remember.truncate(500);
         self.popup_sites.iter_mut().for_each(|h| *h = crate::blocker::site_key(h));
         self.popup_sites.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
         self.popup_sites.sort();

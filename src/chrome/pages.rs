@@ -73,6 +73,7 @@ pub enum PageHit {
     SiteClear(String),
     SiteZoom(String),
     SiteShow(String),
+    SiteRemember(String),
     SiteHttp(String),
     SiteAdblock(String),
     PermDefault(&'static str, &'static str),
@@ -2950,6 +2951,21 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
     }
     y = card.bottom() + lo.s5;
 
+    if !s.settings.never_remember.is_empty() {
+        y = group_label(i, col, y, "Never remembered", s.settings.never_remember.len());
+        let card = rows_card(i, col, y, s.settings.never_remember.len(), ROW);
+        for (n, host) in s.settings.never_remember.iter().enumerate() {
+            let r = R::new(card.x, y + n as f32 * ROW, card.w, ROW);
+            if r.y > st.bottom() || r.bottom() < st.y {
+                continue;
+            }
+            site_icon(i, R::new(r.x + 18.0, r.y + (ROW - 18.0) / 2.0, 18.0, 18.0), host);
+            i.gfx.text_own(host, R::new(r.x + 48.0, r.y, r.w * 0.6, ROW), lo.body, th.text);
+            row_action(i, r.right() - 12.0, r.y + (ROW - 28.0) / 2.0, "Remember it again", PageHit::SiteRemember(host.clone()));
+        }
+        y = card.bottom() + lo.s5;
+    }
+
     if !s.hidden.is_empty() {
         y = group_label(i, col, y, "Things you hid", s.hidden.iter().map(|(_, n)| n).sum());
         let card = rows_card(i, col, y, s.hidden.len(), ROW);
@@ -3506,6 +3522,11 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::SiteZoom(host) => send(&i.proxy, json!({"t": "zoomForget", "host": host})),
         PageHit::SiteShow(site) => send(&i.proxy, json!({"t": "hiddenShow", "site": site})),
         PageHit::SiteHttp(host) => send(&i.proxy, json!({"t": "httpForget", "host": host})),
+        PageHit::SiteRemember(host) => {
+            let mut list = s.settings.never_remember.clone();
+            list.retain(|h| *h != host);
+            set(i, "never_remember", json!(list));
+        }
         PageHit::SiteAdblock(host) => {
             let mut list = s.settings.adblock_off_sites.clone();
             list.retain(|h| *h != host);

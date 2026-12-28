@@ -414,6 +414,7 @@ pub enum Hit {
     SitePerm(String, &'static str),
     SiteClear,
     SiteShow,
+    SiteForget,
     SiteSettings,
     SiteAdblock,
     Unlock(bool),
@@ -2958,7 +2959,7 @@ impl Inner {
         if self.say.is_some() && !typed && !matches!(h, Some(Hit::SayCard | Hit::SayMode(_) | Hit::SaySend | Hit::SayClose | Hit::AgentMessage(..))) {
             self.close_say();
         }
-        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteShow | Hit::SiteSettings | Hit::SiteAdblock)) {
+        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteShow | Hit::SiteForget | Hit::SiteSettings | Hit::SiteAdblock)) {
             self.site_open = false;
             send(&self.proxy, json!({"t": "focusPage"}));
         }
@@ -3873,14 +3874,21 @@ impl Inner {
         }
         let lo = self.look.clone();
         let gone = crate::hide::site(&tab.url).and_then(|h| s.hidden.iter().find(|(x, _)| *x == h)).map_or(0, |(_, n)| *n);
-        let h = 196.0 + kinds.len() as f32 * 56.0 + if gone > 0 { 36.0 } else { 0.0 };
-        let card = if self.look.kind.top_toolbar() {
+        let (x, top, w) = if self.look.kind.top_toolbar() {
             let o = self.omni_rect();
-            R::new(o.x, o.bottom() + 6.0, o.w.min(320.0), h)
+            (o.x, o.bottom() + 6.0, o.w.min(320.0))
         } else {
             let (x, w) = float_col(sb, self.cards_right());
-            R::new(x, 86.0 + self.ws_h(s), w, h)
+            (x, 86.0 + self.ws_h(s), w)
         };
+        let rest = 196.0 + if gone > 0 { 36.0 } else { 0.0 } + if tab.private { 0.0 } else { 46.0 };
+        let room = self.size_dip().1 - top - 8.0 - rest;
+        while kinds.len() as f32 * 56.0 > room
+            && let Some(at) = kinds.iter().rposition(|k| answered(k).is_none())
+        {
+            kinds.remove(at);
+        }
+        let card = R::new(x, top, w, rest + kinds.len() as f32 * 56.0);
         self.float_card(card, 1.0);
         self.hit(card, Hit::SiteCard);
         let site = host(&tab.url);
@@ -3904,6 +3912,14 @@ impl Inner {
         self.gfx.text_wrap(&words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
         self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), on, "siteadblock", 1.0, Some(Hit::SiteAdblock));
         y += 46.0;
+        if !tab.private {
+            let row = R::new(row.x, y, row.w, row.h);
+            let never = crate::forget::host(&site);
+            let words = if never { "Never remembered. You stay signed in." } else { "Never remember this site, and delete its history" };
+            self.gfx.text_wrap(words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
+            self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), never, "siteforget", 1.0, Some(Hit::SiteForget));
+            y += 46.0;
+        }
         for kind in &kinds {
             self.label(&crate::sites::label(kind), R::new(card.x + 16.0, y, card.w - 32.0, 16.0), th.faint);
             y += 20.0;
@@ -5681,6 +5697,20 @@ impl Inner {
                     }
                     send(p, json!({"t": "settings", "v": st}));
                     send(p, json!({"t": "reload"}));
+                }
+            }
+            Hit::SiteForget => {
+                if let Some(s) = &self.state
+                    && let Some(tab) = s.active_tab()
+                {
+                    let site = host(&tab.url);
+                    let mut st = s.settings.clone();
+                    if crate::forget::host(&site) {
+                        st.never_remember.retain(|h| !crate::forget::of(h, &site));
+                    } else {
+                        st.never_remember.push(crate::blocker::site_key(&site));
+                    }
+                    send(p, json!({"t": "settings", "v": st}));
                 }
             }
             Hit::ZoomChip => send(p, json!({"t": "zoomSet", "pct": 100})),

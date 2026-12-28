@@ -26,7 +26,7 @@ pub fn save(favs: &Favs) {
 
 pub fn remember(favs: &mut Favs, url: &str, data_uri: &str) -> bool {
     let host = host_of(url);
-    if host.is_empty() || !data_uri.starts_with("data:image/") || data_uri.len() > MAX_BYTES {
+    if host.is_empty() || crate::forget::host(&host) || !data_uri.starts_with("data:image/") || data_uri.len() > MAX_BYTES {
         return false;
     }
     if favs.get(&host).is_some_and(|old| old == data_uri) || (!favs.contains_key(&host) && favs.len() >= MAX_SITES) {

@@ -22,6 +22,7 @@ pub type Hit = (String, String, String);
 enum Job {
     Add { url: String, title: String, text: String },
     Forget(String),
+    ForgetSite(String),
     Clear(Option<u64>),
     Search { q: String, limit: usize, reply: Box<dyn FnOnce(String, Vec<Hit>) + Send> },
 }
@@ -43,12 +44,19 @@ impl Recall {
     }
 
     pub fn add(&self, url: &str, title: &str, text: &str) {
+        if crate::forget::url(url) {
+            return;
+        }
         let text: String = text.chars().take(MAX_TEXT).collect();
         let _ = self.tx.send(Job::Add { url: url.into(), title: title.into(), text });
     }
 
     pub fn forget(&self, url: &str) {
         let _ = self.tx.send(Job::Forget(url.into()));
+    }
+
+    pub fn forget_site(&self, site: &str) {
+        let _ = self.tx.send(Job::ForgetSite(site.into()));
     }
 
     pub fn clear(&self, since: Option<u64>) {
@@ -85,6 +93,11 @@ fn run(path: &Path, job: Job) {
     match job {
         Job::Add { url, title, text } => append(path, &json!({"u": url, "t": title, "x": text, "at": now()})),
         Job::Forget(url) => append(path, &json!({"u": url, "del": 1})),
+        Job::ForgetSite(site) => {
+            if path.exists() {
+                rewrite(path, |r| !crate::forget::url_of(&site, &r.url), usize::MAX);
+            }
+        }
         Job::Clear(None) => {
             let _ = fs::remove_file(path);
         }

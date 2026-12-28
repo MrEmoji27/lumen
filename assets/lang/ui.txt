@@ -647,6 +647,11 @@ Editing files|Edición de archivos|Edição de arquivos|Mengubah berkas
 Local fonts|Fuentes locales|Fontes locais|Fon lokal
 Window placement|Posición de ventanas|Posição de janelas|Penempatan jendela
 Autoplay|Reproducción automática|Reprodução automática|Putar otomatis
+Never remember this site, and delete its history|No recordar nunca este sitio y borrar su historial|Nunca lembrar deste site e apagar o histórico dele|Jangan pernah ingat situs ini, dan hapus riwayatnya
+Never remembered. You stay signed in.|Nunca se recuerda. La sesión sigue abierta.|Nunca lembrado. Você continua conectado.|Tidak pernah diingat. Anda tetap masuk.
+Never remembered  {n}|Nunca recordados  {}|Nunca lembrados  {}|Tidak pernah diingat  {}
+Remember it again|Volver a recordarlo|Lembrar de novo|Ingat lagi
+Pages forgotten: {n}|Páginas olvidadas: {}|Páginas esquecidas: {}|Halaman dilupakan: {}
 Hide this…|Ocultar esto…|Ocultar isto…|Sembunyikan ini…
 Hide this?|¿Ocultar esto?|Ocultar isto?|Sembunyikan ini?
 Hide it|Ocultar|Ocultar|Sembunyikan
