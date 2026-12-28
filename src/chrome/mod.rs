@@ -2382,7 +2382,7 @@ impl Inner {
         let Some(s) = &self.state else { return R::new(0.0, 0.0, 0.0, 0.0) };
         if let Some((_, tool, _)) = self.top_rows() {
             let pad = 8.0;
-            let nav = 3.0 * 32.0 + pad;
+            let nav = 3.0 * 32.0 + pad + if self.look.kind.sidebar() { 36.0 } else { 0.0 };
             let right = 2.0 * 34.0 + pad;
             let x = tool.x + nav;
             let w = (tool.right() - right - x).max(120.0);
