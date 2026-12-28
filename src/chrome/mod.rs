@@ -3928,6 +3928,9 @@ impl Inner {
         if s.settings.wait_click {
             kinds.push(crate::autoplay::KIND.into());
         }
+        if s.settings.wait_embeds {
+            kinds.push(crate::embeds::KIND.into());
+        }
         for (o, k, _) in &s.rules {
             if o == &origin && !kinds.iter().any(|x| x == k) {
                 kinds.push(k.clone());
@@ -3985,7 +3988,7 @@ impl Inner {
             self.label(&crate::sites::label(kind), R::new(card.x + 16.0, y, card.w - 32.0, 16.0), th.faint);
             y += 20.0;
             let cur = answered(kind);
-            let cells: Vec<(&str, Hit)> = ["Allow", "Block", "Ask"].map(|l| (if l == "Ask" && kind == crate::autoplay::KIND { "Default" } else { l }, Hit::SitePerm(kind.to_string(), l))).to_vec();
+            let cells: Vec<(&str, Hit)> = ["Allow", "Block", "Ask"].map(|l| (if l == "Ask" && crate::sites::follows_settings(kind) { "Default" } else { l }, Hit::SitePerm(kind.to_string(), l))).to_vec();
             let at = [Some(true), Some(false), None].iter().position(|v| *v == cur);
             self.seg_cells(R::new(card.x + 12.0, y, card.w - 24.0, 30.0), &cells, at);
             y += 36.0;

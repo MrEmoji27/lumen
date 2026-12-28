@@ -357,6 +357,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("cosmetic", "Hide cookie banners and ad leftovers", "Filter-list hiding rules, applied as plain CSS."),
             Toggle("keep_place", "Remember where a video stopped", "Anything over five minutes picks up there next time, and waits on the new tab page. Kept on this PC only, never for a private tab."),
             Toggle("wait_click", "Nothing plays until I click", "Video and sound wait for your first click on the page, muted video too. The sites that may start by themselves: the site's card, Autoplay, Allow."),
+            Toggle("wait_embeds", "Embeds wait for my click", "A video, a post or a map from another site shows a button until you press it. Each one costs as much as a page of its own. The sites that may load them: the site's card, Embeds, Allow."),
             Toggle("float_video", "Keep watching when I leave the tab", "A video that plays with sound moves to a small window on top. Go back to its tab and it goes home."),
             Toggle("sponsorblock", "Skip sponsors on YouTube", "Fetches hashed-prefix segments and the player skips them, with a toast."),
             Toggle("userscripts", "Run my userscripts", "Your *.user.js files in the userscripts folder of Lumen's data, in your own tabs. Never private or agent tabs. A new tab picks up a change."),
@@ -2884,7 +2885,7 @@ enum PermTarget<'a> {
 
 fn perm_chips(i: &mut Inner, right: f32, cy: f32, target: PermTarget<'_>, cur: Option<bool>) -> f32 {
     // Autoplay has nobody to ask: without an answer the site follows the setting.
-    let unset = |label: &'static str| if label == "Ask" && matches!(target, PermTarget::Site(_, crate::autoplay::KIND)) { "Default" } else { label };
+    let unset = |label: &'static str| if label == "Ask" && matches!(target, PermTarget::Site(_, kind) if crate::sites::follows_settings(kind)) { "Default" } else { label };
     let th = i.theme;
     let lo = i.look.clone();
     let f = lo.font(12.5, 450).align(Align::Center);
@@ -2973,7 +2974,7 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
     y += h + 10.0 + lo.s5;
 
     y = group_label(i, col, y, "When a site has no answer", 0);
-    let kinds = || crate::sites::KINDS.iter().filter(|k| k.key != crate::autoplay::KIND);
+    let kinds = || crate::sites::KINDS.iter().filter(|k| !crate::sites::follows_settings(k.key));
     let card = rows_card(i, col, y, kinds().count(), ROW);
     for (n, kind) in kinds().enumerate() {
         let r = R::new(card.x, y + n as f32 * ROW, card.w, ROW);

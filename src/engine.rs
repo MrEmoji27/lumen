@@ -20,7 +20,7 @@ use webview2_com::{
     IsDocumentPlayingAudioChangedEventHandler, LaunchingExternalUriSchemeEventHandler, Microsoft::Web::WebView2::Win32::*,
     NewWindowRequestedEventHandler, SourceChangedEventHandler, TrySuspendCompletedHandler, WebMessageReceivedEventHandler,
     WindowCloseRequestedEventHandler, BasicAuthenticationRequestedEventHandler, ContextMenuRequestedEventHandler,
-    ScriptDialogOpeningEventHandler, StatusBarTextChangedEventHandler, WebResourceRequestedEventHandler,
+    FrameNavigationStartingEventHandler, ScriptDialogOpeningEventHandler, StatusBarTextChangedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::{
     Win32::{
@@ -96,6 +96,9 @@ pub enum Ev {
     Login(u64, crate::autofill::Said),
     Picture(u64, crate::picture::Step),
     Slim(u64, serde_json::Value),
+    /// That tab has frames that were stopped and need their button.
+    Embeds(u64),
+    EmbedGo(u64, crate::embeds::Waiting),
     Synced(Box<crate::sync::Back>),
     SyncMade(Result<Box<crate::sync::State>, crate::sync::Trouble>),
     SyncForm(std::path::PathBuf, crate::logins::Secret),
@@ -300,6 +303,8 @@ pub struct Ctx {
     pub popup_js: String,
     pub login_js: String,
     pub popup_token: String,
+    pub embeds: RefCell<crate::embeds::Say>,
+    pub embed_go: RefCell<Option<crate::embeds::Go>>,
     /// The frame a login field was seen in last: where to fill.
     pub login_frame: RefCell<Option<(u64, u32, ICoreWebView2Frame2)>>,
 }
@@ -599,7 +604,7 @@ fn build_tab_in(
     }
     hook_external(&wv, id, ctx.proxy.clone(), agent_page);
     hook_popup_sensor(&wv, ctx.popup_info.clone(), id);
-    hook_popup_page(&wv, id, ctx);
+    hook_popup_page(&wv, id, ctx, agent_page);
     hook_ground(&wv, ctx);
     hook_rtc(&wv, who);
     hook_call(&wv, id, ctx.proxy.clone());
@@ -2055,7 +2060,7 @@ fn hook_popup_sensor(wv: &WebView, queue: Rc<RefCell<PopupQueue>>, id: u64) {
     }
 }
 
-fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
+fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>, agent: bool) {
     let core = wv.webview();
     let mut token = 0i64;
     let c = ctx.clone();
@@ -2072,9 +2077,11 @@ fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
         let c = ctx.clone();
         if let Ok(core) = core.cast::<ICoreWebView2_4>() {
             let _ = core.add_FrameCreated(
-                &FrameCreatedEventHandler::create(Box::new(move |_, args| {
+                &FrameCreatedEventHandler::create(Box::new(move |top, args| {
                     if let Some(frame) = args.and_then(|a| a.Frame().ok()) {
-                        hook_frame(&frame, id, &c);
+                        let mut at = PWSTR::null();
+                        let page = top.filter(|w| !agent && w.Source(&mut at).is_ok()).map(|_| take(at)).filter(|u| c.embeds.borrow().waits(u));
+                        hook_frame(&frame, id, &c, page.map(Rc::from));
                     }
                     Ok(())
                 })),
@@ -2085,7 +2092,8 @@ fn hook_popup_page(wv: &WebView, id: u64, ctx: &Rc<Ctx>) {
 }
 
 /// A frame's messages come to the frame, not to the page it is in.
-fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>) {
+/// `page` is the address on top, when its embeds wait for a click.
+fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>, page: Option<Rc<str>>) {
     let (mut n, mut token) = (0u32, 0i64);
     unsafe {
         if frame.cast::<ICoreWebView2Frame5>().and_then(|f| f.FrameId(&mut n)).is_err() {
@@ -2093,6 +2101,9 @@ fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>) {
         }
         let c = ctx.clone();
         if let Ok(f) = frame.cast::<ICoreWebView2Frame2>() {
+            if let Some(page) = page {
+                hold_embed(&f, id, page, ctx);
+            }
             let _ = f.add_WebMessageReceived(
                 &FrameWebMessageReceivedEventHandler::create(Box::new(move |from, args| {
                     if let Some(args) = args {
@@ -2108,13 +2119,39 @@ fn hook_frame(frame: &ICoreWebView2Frame, id: u64, ctx: &Rc<Ctx>) {
             let _ = f.add_FrameCreated(
                 &FrameChildFrameCreatedEventHandler::create(Box::new(move |_, args| {
                     if let Some(frame) = args.and_then(|a| a.Frame().ok()) {
-                        hook_frame(&frame, id, &c);
+                        hook_frame(&frame, id, &c, None);
                     }
                     Ok(())
                 })),
                 &mut token,
             );
         }
+    }
+}
+
+/// The frame stays on its first, empty document, which lives in the page's own process: a page of ours in it would cost 63 MB.
+fn hold_embed(f: &ICoreWebView2Frame2, id: u64, page: Rc<str>, ctx: &Rc<Ctx>) {
+    let mut token = 0i64;
+    // Once the person started it, the embed goes where it likes.
+    let started = Cell::new(false);
+    let c = ctx.clone();
+    unsafe {
+        let _ = f.add_NavigationStarting(
+            &FrameNavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args.filter(|_| !started.get()) else { return Ok(()) };
+                let mut u = PWSTR::null();
+                args.Uri(&mut u)?;
+                let Some(name) = crate::embeds::name(&page, &take(u)) else { return Ok(()) };
+                if c.embed_go.borrow_mut().take_if(|go| go.is(id, name)).is_some() {
+                    started.set(true);
+                    return Ok(());
+                }
+                // No "completed" comes for a frame that a script made empty first.
+                let _ = c.proxy.send_event(Ev::Embeds(id));
+                args.SetCancel(true)
+            })),
+            &mut token,
+        );
     }
 }
 

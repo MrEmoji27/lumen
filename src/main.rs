@@ -23,6 +23,7 @@ mod crypt;
 mod defaultapp;
 mod dns;
 mod doctor;
+mod embeds;
 mod engine;
 mod extlink;
 mod favicons;
@@ -1149,6 +1150,8 @@ fn main() {
         clicks: Rc::new(RefCell::new(HashMap::new())),
         popup_js,
         login_js,
+        embeds: RefCell::default(),
+        embed_go: RefCell::new(None),
         login_frame: RefCell::new(None),
         popup_token,
     });
@@ -1405,6 +1408,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     }
     app.apply_limits(None);
     app.ctx.rules_js.replace(app.rules_js());
+    app.refresh_embeds();
     app.refresh_dark();
     app.load_downloads();
     startup_mark("ready_at");
@@ -2089,7 +2093,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
+    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::Embeds(_) | Ev::EmbedGo(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -4814,8 +4818,13 @@ impl App {
         }
     }
 
+    fn refresh_embeds(&self) {
+        self.ctx.embeds.replace(embeds::Say { wait: self.settings.wait_embeds, rules: self.rules.clone() });
+    }
+
     /// A page that is open keeps what it started with: the next load follows the new rules.
     fn refresh_rules_js(&mut self) {
+        self.refresh_embeds();
         let js = self.rules_js();
         if *self.ctx.rules_js.borrow() == js {
             return;
@@ -5570,6 +5579,20 @@ impl App {
             Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::Login(id, said) => self.on_login(id, said),
             Ev::Slim(id, place) => self.slim_go(id, place),
+            Ev::Embeds(id) => {
+                if let Some(t) = self.idx(id).map(|i| &self.tabs[i])
+                    && let Some(v) = &t.view
+                {
+                    embeds::show(v, id, &t.url, &self.ctx.proxy);
+                }
+            }
+            Ev::EmbedGo(id, w) => {
+                if let Some(v) = self.idx(id).and_then(|i| self.tabs[i].view.as_ref()) {
+                    self.ctx.embed_go.replace(Some(embeds::Go::new(id, w.name)));
+                    embeds::load(v, &w);
+                    journal::feature("embed", self.idx(id).is_some_and(|i| self.tabs[i].private));
+                }
+            }
             Ev::Synced(back) => self.on_synced(*back),
             Ev::SyncMade(made) => self.sync_made(made),
             Ev::SyncForm(dir, phrase) => self.sync_form(&dir, phrase),
@@ -7573,6 +7596,10 @@ impl App {
                     if kind == autoplay::KIND {
                         self.refresh_rules_js();
                         self.let_play(origin);
+                        self.chrome.flash("The site starts with this the next time it loads.".into());
+                    }
+                    if kind == embeds::KIND {
+                        self.refresh_embeds();
                         self.chrome.flash("The site starts with this the next time it loads.".into());
                     }
                     self.push();

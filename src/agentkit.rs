@@ -71,10 +71,14 @@ fn push<T>(q: &mut VecDeque<T>, v: T) {
 }
 
 pub fn cdp(wv: &WebView, method: &str, params: &Value, done: impl FnOnce(Result<Value, String>) + 'static) {
+    cdp_on(&wv.webview(), method, params, done);
+}
+
+pub fn cdp_on(core: &ICoreWebView2, method: &str, params: &Value, done: impl FnOnce(Result<Value, String>) + 'static) {
     let done = Rc::new(RefCell::new(Some(done)));
     let d2 = done.clone();
     let r = unsafe {
-        wv.webview().CallDevToolsProtocolMethod(
+        core.CallDevToolsProtocolMethod(
             &HSTRING::from(method),
             &HSTRING::from(params.to_string()),
             &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, out| {

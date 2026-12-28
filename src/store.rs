@@ -140,6 +140,7 @@ pub struct Settings {
     pub keep_place: bool,
     pub float_video: bool,
     pub wait_click: bool,
+    pub wait_embeds: bool,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -261,6 +262,7 @@ impl Default for Settings {
             keep_place: true,
             float_video: false,
             wait_click: false,
+            wait_embeds: false,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,

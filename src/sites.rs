@@ -22,9 +22,15 @@ pub const KINDS: &[Kind] = &[
     Kind { key: "fonts", label: "Local fonts" },
     Kind { key: "window placement", label: "Window placement" },
     Kind { key: crate::autoplay::KIND, label: "Autoplay" },
+    Kind { key: crate::embeds::KIND, label: "Embeds" },
 ];
 
 pub const COMMON: usize = 5;
+
+/// A site without an answer follows the switch in Settings: nothing asks.
+pub fn follows_settings(kind: &str) -> bool {
+    kind == crate::autoplay::KIND || kind == crate::embeds::KIND
+}
 
 pub fn label(key: &str) -> String {
     if let Some(scheme) = key.strip_prefix("open ") {

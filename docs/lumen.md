@@ -248,6 +248,11 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   own files. WebView2 also keeps a history file; Lumen wipes that one at the next start.
 - Nothing plays until you click, if you want that (Settings > Performance). A site you trust may start
   by itself: its card, Autoplay, Allow.
+- Embeds wait for a click, if you want that (Settings > Performance). A video, a post or a map from
+  another site is stopped before it loads and shows a button instead. Waiting costs about 5 MB. Loaded,
+  measured in the background: YouTube 100 MB, a map 35, a post from X 20 to 50. One click loads that
+  one, and a video plays at once. For YouTube the button shows the video's own picture, which comes
+  from YouTube. Embeds inside another site's frame are left alone. A site can have its own answer.
 - Userscripts: `*.user.js` files in Lumen's data folder, with Chrome-style `@match`
   patterns, run in your own tabs only.
 - Pop-ups blocked unless you clicked for them. A link you click opens, in the page or in a frame in it.
