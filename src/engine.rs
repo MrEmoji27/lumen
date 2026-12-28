@@ -524,18 +524,26 @@ fn build_tab_in(
             let Opening { gesture, site, tab, frame } = ctx.popup_info.borrow_mut().pop_front().unwrap_or_default();
             let target = crate::privacy_stats::host(&uri);
             let page = ctx.clicks.borrow().get(&tab).cloned().unwrap_or_default().click_in(frame.unwrap_or(0), &uri);
+            let (block, trusted) = {
+                let p = ctx.popup_policy.borrow();
+                (p.block, p.trusted.clone())
+            };
+            let link = crate::popup::link_click(&page, &target);
+            let may = !block || link || crate::popup::same_site(&site, &target) || crate::popup::trusted_site(&trusted, &site);
+            let mended = if may { None } else { crate::popup::mended(&page, &uri) };
+            let (uri, target) = match &mended {
+                Some(was) => (was.clone(), crate::privacy_stats::host(was)),
+                None => (uri, target),
+            };
             let ask = crate::popup::Ask {
                 gesture,
-                link: crate::popup::link_click(&page, &target),
+                link,
                 opener: site.clone(),
                 target: target.clone(),
                 sign_in: crate::popup::sign_in(&uri),
                 popup_rule: crate::blocker::popup_rule(&uri),
                 empty: crate::popup::empty(&uri),
-            };
-            let (block, trusted) = {
-                let p = ctx.popup_policy.borrow();
-                (p.block, p.trusted.clone())
+                mended: mended.is_some(),
             };
             let verdict = crate::popup::decide(&ask, block, &trusted);
             if verdict == crate::popup::Verdict::Deny {
@@ -548,9 +556,13 @@ fn build_tab_in(
             let new_id = ctx.alloc_id();
             if verdict == crate::popup::Verdict::Trial {
                 ctx.clicks.borrow_mut().entry(new_id).or_default().trial = Some((tab, site));
+            } else if block && !agent_tab && !link && !ask.mended && !ask.sign_in && !crate::popup::trusted_site(&trusted, &site) {
+                let said = page.was.clone().filter(|_| page.link && !page.veil && page.url == uri).unwrap_or_default();
+                ctx.clicks.borrow_mut().entry(new_id).or_default().own = Some(crate::popup::Own { tab, site, said });
             }
+            ctx.clicks.borrow_mut().entry(tab).or_default().spent = Some(Instant::now());
             // WebView2 never shows the first request of a window with no opener, so nobody could clean it later.
-            let own = if crate::blocker::danger_host(&uri) {
+            let own = if mended.is_some() || crate::blocker::danger_host(&uri) {
                 Some(uri.clone())
             } else if frame.is_some() && !ask.sign_in && crate::popup::alone_click(&page) {
                 let clean = clean_url(&uri);
@@ -1002,20 +1014,31 @@ fn hook_page(
     answer_turns(wv, turn.clone(), refused.clone());
     unsafe {
         let p = proxy.clone();
-        let (d_start, pass_start, turn_start) = (docs.clone(), pass.clone(), turn.clone());
+        let (d_start, pass_start, turn_start, stray) = (docs.clone(), pass.clone(), turn.clone(), refused.clone());
         let _ = core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut redirected = Default::default();
                 let _ = args.IsRedirected(&mut redirected);
-                if redirected.as_bool() {
-                    clicks.borrow_mut().remove(&id);
-                    let _ = p.send_event(Ev::NavRedirected(id));
-                    return Ok(());
-                }
                 let mut u = PWSTR::null();
                 args.Uri(&mut u)?;
                 let u = take(u);
+                if redirected.as_bool() {
+                    let own = clicks.borrow_mut().remove(&id).and_then(|p| p.own);
+                    if let Some(own) = own {
+                        let to = crate::privacy_stats::host(&u);
+                        if !own.may_go(&u) {
+                            crate::privacy_stats::popup(&own.site, who);
+                            stray.replace(Some(Ev::PopupStray(id, own.tab, to, own.site)));
+                            return args.SetCancel(true);
+                        }
+                        if crate::popup::same_site(&own.site, &to) {
+                            clicks.borrow_mut().entry(id).or_default().own = Some(own);
+                        }
+                    }
+                    let _ = p.send_event(Ev::NavRedirected(id));
+                    return Ok(());
+                }
                 turn_start.replace(None);
                 if u.starts_with("magnet:") {
                     args.SetCancel(true)?;
@@ -1071,6 +1094,14 @@ fn hook_page(
                     turn_start.replace(Some(Turn { url: u, posts: false, answer: Answer::Refuse(Some(stray)) }));
                     return Ok(());
                 }
+                if let Some(own) = person.own.clone().filter(|o| web && !o.may_go(&u))
+                    && !ours
+                {
+                    crate::privacy_stats::popup(&own.site, who);
+                    let stray = Ev::PopupStray(id, own.tab, crate::privacy_stats::host(&u), own.site);
+                    turn_start.replace(Some(Turn { url: u, posts: false, answer: Answer::Refuse(Some(stray)) }));
+                    return Ok(());
+                }
                 let step = crate::popup::Step {
                     gesture: ours || history_nav(&args) || crate::popup::asked_nav(&person, &u),
                     redirected: served.as_bool(),
@@ -1099,8 +1130,12 @@ fn hook_page(
                 }
                 let _ = p.send_event(Ev::NavStart(id, u.clone()));
                 clicks.borrow_mut().remove(&id);
+                let passed = person.trial.clone().filter(|_| web && !who.agent).map(|(tab, site)| crate::popup::Own { tab, site, said: String::new() });
                 if let Some(trial) = person.trial.filter(|_| !web) {
                     clicks.borrow_mut().entry(id).or_default().trial = Some(trial);
+                }
+                if let Some(own) = person.own.or(passed).filter(|o| !web || crate::popup::same_site(&o.site, &crate::privacy_stats::host(&u))) {
+                    clicks.borrow_mut().entry(id).or_default().own = Some(own);
                 }
                 let clean = clean_url(&u);
                 let listed = rewrite.as_ref().and_then(|f| f(clean.as_deref().unwrap_or(&u), who));

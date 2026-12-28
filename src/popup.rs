@@ -19,13 +19,27 @@ pub fn script(token: &str) -> String {
     const SCRIPT: &str = r#"try{(()=>{const W=window.chrome&&window.chrome.webview;if(!W)return;
 const T='__TOKEN__';
 const P=W.postMessage.bind(W);
-const say=(k,link,url,alone,behind)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0,behind:behind||0})}catch(_){}};
+const say=(k,link,url,alone,behind,veil,was)=>{try{P({__proto__:null,t:T,lumen:k,link:link,url:url,alone:alone||0,behind:behind||0,veil:veil||0,was:was})}catch(_){}};
 const attr=Element.prototype.getAttribute;
 const opens=t=>!!t&&t!=='_self'&&t!=='_top'&&t!=='_parent';
 const goal=el=>{const t=attr.call(el,'target');if(t!==null)return t;const b=el.ownerDocument.querySelector('base[target]');return b?b.getAttribute('target'):''};
-const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;const tab=e.ctrlKey||e.metaKey||e.button===1;
+const path=Event.prototype.composedPath,under=Document.prototype.elementsFromPoint;
+const linkAt=e=>path.call(e).find(n=>n.nodeType===1&&(n.tagName==='A'||n.tagName==='AREA'));
+const seen=el=>{try{return el.checkVisibility({opacityProperty:true,visibilityProperty:true})}catch(_){return true}};
+const blank=a=>{if(!seen(a))return true;if(a.tagName!=='A'||a.getAttribute('aria-label')||a.getAttribute('aria-labelledby')||a.title||a.innerText.trim())return false;
+ for(const n of [a,...a.querySelectorAll('*')]){if(/^(img|svg|picture|video|canvas|object|embed|iframe|input)$/i.test(n.tagName)&&seen(n))return false;
+  for(const p of [null,'::before','::after']){const c=getComputedStyle(n,p);if(c.backgroundImage!=='none'||(p&&!/^(none|normal|""|'')$/.test(c.content)))return false}}
+ return true};
+const veiled=(a,e)=>{try{if(!blank(a))return 0;let b=a.getBoundingClientRect();for(const n of a.children){const c=n.getBoundingClientRect();if(c.width*c.height>b.width*b.height)b=c}
+ const w=Math.min(b.right,innerWidth)-Math.max(b.left,0),h=Math.min(b.bottom,innerHeight)-Math.max(b.top,0);
+ if(getComputedStyle(a).position==='fixed'||w*h>=innerWidth*innerHeight/2)return 1;
+ const o=under.call(document,e.clientX,e.clientY).find(n=>!a.contains(n)&&!n.contains(a)),c=o&&o.closest('a[href],button,input,select,textarea,label,video,iframe,[role=button],[onclick]');
+ return c&&!c.contains(a)&&c.href!==a.href?1:0}catch(_){return 0}};
+let press=null;
+const onPress=e=>{if(!e.isTrusted)return;const a=linkAt(e);press=a?{a,url:a.href?String(a.href):''}:null};
+const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0,veil=0,was;const tab=e.ctrlKey||e.metaKey||e.button===1;
  while(el&&el.nodeType===1){const tag=el.tagName;
-  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';const to=goal(el);
+  if(tag==='A'||tag==='AREA'){if(!url)url=el.href?String(el.href):'';const to=goal(el);veil=veiled(el,e);if(press&&press.a===el&&press.url!==url)was=press.url;
    if(opens(to)||(tab&&/^https?:/i.test(url)))link=1;
    const rel=el.getAttribute('rel')||'';
    if(tab||/(^|\s)no(opener|referrer)(\s|$)/i.test(rel)||(/^_blank$/i.test(to)&&!/(^|\s)opener(\s|$)/i.test(rel)))alone=1;
@@ -34,14 +48,14 @@ const onClick=e=>{if(!e.isTrusted)return;let el=e.target,link=0,url='',alone=0;c
   if(tag==='BUTTON'||tag==='INPUT'){if(opens(el.getAttribute('formtarget')))link=1;
    else if(el.form&&opens(goal(el.form)))link=1;break}
   el=el.parentElement}
- say('click',link,url,alone,tab&&!e.shiftKey?1:0)};
+ press=null;say('click',link,url,alone,tab&&!e.shiftKey?1:0,veil,was)};
 const onKey=e=>{if(!e.isTrusted)return;if(e.key==='Enter'||e.key===' '||e.key==='Spacebar')say('key',0,'')};
 let by=null;
 const onSubmit=e=>{by=e.submitter};
 const onForm=e=>{const f=e.target,s=by&&by.form===f?by:null;by=null;
  const a=n=>(s&&attr.call(s,'form'+n))||attr.call(f,n)||'';
  say('form',0,'',/^_blank$/i.test((s&&attr.call(s,'formtarget'))||goal(f))&&!/^(post|dialog)$/i.test(a('method'))?1:0)};
-const ears=w=>{for(const [k,f] of [['click',onClick],['auxclick',onClick],['keydown',onKey],['submit',onSubmit],['formdata',onForm]])w.addEventListener(k,f,true);
+const ears=w=>{for(const [k,f] of [['pointerdown',onPress],['click',onClick],['auxclick',onClick],['keydown',onKey],['submit',onSubmit],['formdata',onForm]])w.addEventListener(k,f,true);
  for(const k of ['load','pointerover'])w.document.addEventListener(k,into,true)};
 const mute=f=>{try{return !!f&&f.tagName==='IFRAME'&&f.hasAttribute('sandbox')&&!f.sandbox.contains('allow-scripts')}catch(_){return false}};
 const told={};
@@ -73,6 +87,8 @@ pub struct Ask {
     pub popup_rule: bool,
     /// Opened with no address: the page sends it somewhere afterwards.
     pub empty: bool,
+    /// The window goes where the link said before the page changed it.
+    pub mended: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +112,7 @@ pub fn decide(ask: &Ask, block: bool, trusted: &[String]) -> Verdict {
     if trusted_site(trusted, &ask.opener) {
         return Verdict::Allow;
     }
-    if ask.link || ask.sign_in {
+    if ask.link || ask.sign_in || ask.mended {
         return Verdict::Allow;
     }
     if same_site(&ask.opener, &ask.target) {
@@ -115,6 +131,13 @@ pub fn empty(url: &str) -> bool {
 /// The first page of a window that opened empty: the rules a window with an address had to pass.
 pub fn passes_trial(opener: &str, to: &str) -> bool {
     !crate::blocker::popup_rule(to) && (sign_in(to) || same_site(opener, &crate::privacy_stats::host(to)))
+}
+
+/// A page's window to its own site, sent on from there: to that site again, or to somebody who asks for a login.
+pub fn passes_own(opener: &str, to: &str) -> bool {
+    let query = to.split_once('?').map_or("", |(_, q)| q);
+    let has = |k: &str| query.split('&').any(|p| p.split('=').next() == Some(k));
+    passes_trial(opener, to) || (!crate::blocker::popup_rule(to) && (has("SAMLRequest") || (has("client_id") && (has("redirect_uri") || has("response_type")))))
 }
 
 const SIGN_IN: &[(&str, &str)] = &[
@@ -190,6 +213,22 @@ fn under(host: &str, site: &str) -> bool {
 
 const CLICK_WINDOW: Duration = Duration::from_secs(10);
 
+/// A window a script opened to its own site, and nobody has clicked in it yet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    /// The tab and the site that opened it.
+    pub tab: u64,
+    pub site: String,
+    /// Where the link said it goes, when the page sends clicks past its own counter.
+    pub said: String,
+}
+
+impl Own {
+    pub fn may_go(&self, to: &str) -> bool {
+        passes_own(&self.site, to) || (!crate::blocker::popup_rule(to) && same_site(&crate::privacy_stats::host(&self.said), &crate::privacy_stats::host(to)))
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Page {
     pub link: bool,
@@ -205,6 +244,13 @@ pub struct Page {
     pub opened_alone: bool,
     /// This page is a window on trial: the tab and the site that opened it.
     pub trial: Option<(u64, String)>,
+    pub own: Option<Own>,
+    /// A window came out of this page: the click behind it is used up.
+    pub spent: Option<Instant>,
+    /// The link clicked shows nothing and lies over the page: a trap.
+    pub veil: bool,
+    /// Where the link went when the button went down, if the page changed it before the click. Empty: nowhere.
+    pub was: Option<String>,
     /// The click asked for a tab that stays behind: the middle button or Ctrl, without Shift.
     pub behind: bool,
     /// It has a frame that may run no script: one its own scripts can reach into, one they cannot.
@@ -235,6 +281,9 @@ impl Page {
 
     pub fn hear(&mut self, frame: u32, msg: &serde_json::Value) {
         if frame != 0 {
+            if matches!(msg["lumen"].as_str(), Some("click" | "key")) {
+                self.own = None;
+            }
             return self.frames.entry(frame).or_default().hear(0, msg);
         }
         let yes = |k: &str| msg[k].as_u64() == Some(1);
@@ -244,8 +293,10 @@ impl Page {
             "click" => {
                 (self.link, self.alone, self.behind) = (yes("link"), yes("alone"), yes("behind"));
                 (self.url, self.at) = (url, Some(now));
+                (self.veil, self.was) = (yes("veil"), msg["was"].as_str().map(String::from));
+                self.own = None;
             }
-            "key" => self.keyed = Some(now),
+            "key" => (self.keyed, self.own) = (Some(now), None),
             "open_frame" => self.open_frame = true,
             "sealed_frame" => self.sealed_frame = true,
             "form" => self.form = Some((now, yes("alone"))),
@@ -278,10 +329,13 @@ pub fn alone_click(page: &Page) -> bool {
 
 pub fn link_click(page: &Page, target: &str) -> bool {
     let Some(at) = page.at else { return false };
-    if at.elapsed() > CLICK_WINDOW {
+    if at.elapsed() > CLICK_WINDOW || page.veil {
         return false;
     }
     let host = crate::privacy_stats::host(&page.url);
+    if page.was.as_ref().is_some_and(|w| !same_site(&crate::privacy_stats::host(w), &host)) {
+        return false;
+    }
     if let Some((url, opened)) = &page.opened
         && *opened >= at
         && crate::privacy_stats::host(url) == target
@@ -290,6 +344,13 @@ pub fn link_click(page: &Page, target: &str) -> bool {
         return !host.is_empty() && host == target && bare(url) == bare(&page.url);
     }
     page.link && (host.is_empty() || host == target)
+}
+
+/// The page changed the link under the finger and asks for the new address: where the link said it goes.
+pub fn mended(page: &Page, uri: &str) -> Option<String> {
+    let was = page.was.as_deref().filter(|w| web_page(w))?;
+    let fresh = page.at.is_some_and(|t| t.elapsed() <= CLICK_WINDOW);
+    (fresh && page.link && !page.veil && page.url == uri).then(|| was.to_string())
 }
 
 fn bare(url: &str) -> &str {
@@ -340,14 +401,13 @@ pub fn asked_nav(page: &Page, to: &str) -> bool {
     if page.frames.values().any(|f| linked(f, to)) {
         return true;
     }
-    if page.keyed.is_some_and(|t| t.elapsed() <= NAV_ASK) {
-        return true;
-    }
-    linked(page, to) || (page.url.is_empty() && page.at.is_some_and(|t| t.elapsed() <= NAV_ASK))
+    // One click, one thing: a page that got its window may not go to an advert behind it.
+    let free = |t: Option<Instant>| t.is_some_and(|t| t.elapsed() <= NAV_ASK && page.spent.is_none_or(|s| s < t));
+    free(page.keyed) || linked(page, to) || (page.url.is_empty() && free(page.at))
 }
 
 fn linked(page: &Page, to: &str) -> bool {
-    page.at.is_some_and(|t| t.elapsed() <= NAV_ASK) && same_site(&crate::privacy_stats::host(&page.url), &crate::privacy_stats::host(to))
+    !page.veil && page.at.is_some_and(|t| t.elapsed() <= NAV_ASK) && same_site(&crate::privacy_stats::host(&page.url), &crate::privacy_stats::host(to))
 }
 
 pub fn host_of(text: &str) -> String {
@@ -368,11 +428,87 @@ mod tests {
     use super::*;
 
     fn ask(opener: &str, target: &str) -> Ask {
-        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), sign_in: false, popup_rule: false, empty: false }
+        Ask { gesture: true, link: false, opener: opener.into(), target: target.into(), sign_in: false, popup_rule: false, empty: false, mended: false }
     }
 
     fn trusted() -> Vec<String> {
         vec!["example.com".into()]
+    }
+
+    fn clicked(url: &str) -> Page {
+        Page { link: true, url: url.into(), at: Some(Instant::now()), ..Page::default() }
+    }
+
+    #[test]
+    fn an_invisible_link_over_the_page_opens_nothing() {
+        let page = Page { veil: true, ..clicked("https://ads.example.net/x") };
+        assert!(!link_click(&page, "ads.example.net"));
+        assert!(!asked_nav(&page, "https://ads.example.net/x"), "nor in the same tab");
+        assert!(asked_nav(&Page { veil: false, ..page }, "https://ads.example.net/x"));
+    }
+
+    #[test]
+    fn a_link_changed_under_the_finger_goes_where_it_said() {
+        let ad = "https://ads.example.net/x";
+        let page = Page { was: Some("https://news.example.org/a".into()), ..clicked(ad) };
+        assert!(!link_click(&page, "ads.example.net"));
+        assert_eq!(mended(&page, ad).as_deref(), Some("https://news.example.org/a"));
+        assert_eq!(mended(&page, "https://ads.example.net/other"), None, "only for the link itself");
+        let bare = Page { was: Some(String::new()), ..clicked(ad) };
+        assert!(!link_click(&bare, "ads.example.net"), "it went nowhere before");
+        assert_eq!(mended(&bare, ad), None);
+        let own = Page { was: Some("https://www.example.net/a".into()), ..clicked(ad) };
+        assert!(link_click(&own, "ads.example.net"), "a site may count its own clicks");
+        let mut a = ask("shop.example", "news.example.org");
+        a.mended = true;
+        assert_eq!(decide(&a, true, &[]), Verdict::Allow);
+        a.gesture = false;
+        assert_eq!(decide(&a, true, &[]), Verdict::Deny);
+    }
+
+    #[test]
+    fn a_click_that_opened_a_window_does_not_move_the_page_too() {
+        let now = Instant::now();
+        let page = Page { at: Some(now), spent: Some(now + Duration::from_millis(1)), ..Page::default() };
+        assert!(!asked_nav(&page, "https://ads.example.net/x"));
+        assert!(asked_nav(&Page { spent: None, ..page.clone() }, "https://ads.example.net/x"));
+        assert!(asked_nav(&Page { at: Some(now + Duration::from_millis(2)), ..page.clone() }, "https://ads.example.net/x"), "the next click is a new one");
+        assert!(!asked_nav(&Page { at: None, keyed: Some(now), ..page }, "https://ads.example.net/x"));
+    }
+
+    #[test]
+    fn a_window_to_the_own_site_may_go_on_to_a_login_and_nowhere_else() {
+        assert!(passes_own("shop.example", "https://www.shop.example/file"));
+        assert!(passes_own("shop.example", "https://accounts.google.com/o/oauth2/v2/auth"));
+        assert!(passes_own("shop.example", "https://login.corp.example.com/saml?SAMLRequest=abc"));
+        assert!(passes_own("shop.example", "https://id.corp.example.com/a?client_id=1&redirect_uri=x"));
+        assert!(!passes_own("shop.example", "https://ads.example.net/x?client_id=1"));
+        assert!(!passes_own("shop.example", "https://ads.example.net/SAMLRequest=abc"));
+    }
+
+    #[test]
+    fn a_click_past_the_sites_own_counter_ends_where_the_link_said() {
+        let own = Own { tab: 1, site: "shop.example".into(), said: "https://news.example.org/a".into() };
+        assert!(own.may_go("https://www.news.example.org/a"));
+        assert!(own.may_go("https://shop.example/out"));
+        assert!(!own.may_go("https://ads.example.net/x"));
+        assert!(!Own { said: String::new(), ..own }.may_go("https://news.example.org/a"));
+    }
+
+    #[test]
+    fn a_click_in_the_window_makes_it_the_persons() {
+        for frame in [0, 7] {
+            let mut page = Page { own: Some(Own::default()), ..Page::default() };
+            page.hear(frame, &serde_json::json!({"lumen": "here"}));
+            assert!(page.own.is_some());
+            page.hear(frame, &serde_json::json!({"lumen": "click", "url": ""}));
+            assert!(page.own.is_none());
+        }
+        let mut page = Page::default();
+        page.hear(0, &serde_json::json!({"lumen": "click", "link": 1, "url": "https://a.example/", "veil": 1, "was": "https://b.example/"}));
+        assert!(page.veil && page.was.as_deref() == Some("https://b.example/"));
+        page.hear(0, &serde_json::json!({"lumen": "click", "link": 1, "url": "https://a.example/", "veil": 0}));
+        assert!(!page.veil && page.was.is_none(), "each click speaks for itself");
     }
 
     #[test]
