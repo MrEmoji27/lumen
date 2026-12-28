@@ -4,6 +4,7 @@ mod gfx;
 pub mod layout;
 mod motion;
 mod pages;
+mod play;
 mod report;
 mod dashboard;
 mod doctor;
@@ -763,6 +764,13 @@ pub(crate) struct Inner {
     glance_dim: Option<HWND>,
     renaming: Option<usize>,
     closing: Vec<Closing>,
+    /// The clock's digits now, and before.
+    clock_shows: ([Option<char>; 4], [Option<char>; 4]),
+    card_name: std::cell::Cell<&'static str>,
+    /// Rows still standing where a closed tab goes: drawn this much lower than they can be clicked.
+    held: f32,
+    loads: bool,
+    loading: bool,
     seen_tabs: std::collections::HashSet<u64>,
     last_ws: usize,
     wallpaper: Option<String>,
@@ -881,6 +889,8 @@ const TIMER_SPIN: usize = 1;
 const TIMER_CLOCK: usize = 2;
 const TIMER_ANIM: usize = 3;
 const TIMER_MEM: usize = 5;
+const TIMER_LOAD: usize = 8;
+const LOAD_MS: u32 = 90;
 const TIMER_COPIED: usize = 6;
 const TIMER_FLASH: usize = 7;
 #[cfg(debug_assertions)]
@@ -1586,6 +1596,11 @@ impl Chrome {
                 glance_dim: Some(dim),
                 renaming: None,
                 closing: Vec::new(),
+                clock_shows: ([None; 4], [None; 4]),
+                card_name: std::cell::Cell::new(""),
+                held: 0.0,
+                loads: false,
+                loading: false,
                 seen_tabs: std::collections::HashSet::new(),
                 last_ws: 0,
                 wallpaper: None,
@@ -2970,11 +2985,12 @@ impl Inner {
             eprintln!("PAINT begin {:.1} draw {:.1} end {:.1}", (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
         }
         self.sync_float_layer(&s);
+        self.load_timer();
         if self.motion.running() != self.animating {
             self.animating = self.motion.running();
             unsafe {
                 if self.animating {
-                    SetTimer(Some(self.hwnd), TIMER_ANIM, 16, None);
+                    SetTimer(Some(self.hwnd), TIMER_ANIM, if self.look.ascii() { 33 } else { 16 }, None);
                 } else {
                     let _ = KillTimer(Some(self.hwnd), TIMER_ANIM);
                 }
@@ -3015,6 +3031,9 @@ impl Inner {
         self.slide_sidebar(s);
         if self.last_ws != s.active_workspace {
             self.last_ws = s.active_workspace;
+            if lo.ascii() {
+                self.closing.clear();
+            }
             self.motion.restart(Id::Workspace(s.active_workspace), Prop::Opacity, 0.0, 1.0, 150, Ease::OutCubic);
         }
         self.closing.retain(|c| c.at.elapsed().as_secs_f32() < 0.5);
@@ -3232,7 +3251,7 @@ impl Inner {
     }
 
     fn hit(&mut self, r: R, h: Hit) {
-        self.hits.push((r, h));
+        self.hits.push((R::new(r.x, r.y - self.held, r.w, r.h), h));
     }
 
     fn is_hover(&self, h: &Hit) -> bool {
@@ -3823,7 +3842,11 @@ impl Inner {
                 self.gfx.round(R::new(hl.x, hl.y + 4.0, 2.0, hl.h - 8.0), 1.0, th.accent.alpha(wf));
             }
         }
+        let leaving = if typed.is_some() && !compact { self.leaving() } else { Vec::new() };
+        let held = |y: f32| leaving.iter().fold(0.0, |d, g| if g.1 <= y + d + 1.0 { d + row_h } else { d });
         for ((row, h), want_y) in rows.iter().zip(want.iter().copied()) {
+            self.held = held(list.y - self.scroll + want_y);
+            let want_y = want_y + self.held;
             match row {
                 Row::Tab(t) => {
                     let oy = self.motion.spring(Id::Tab(t.id), Prop::Y, want_y, 220);
@@ -3862,6 +3885,14 @@ impl Inner {
                 }
             }
         }
+        self.held = 0.0;
+        for (t, gy, p) in &leaving {
+            let d = dent(t);
+            let r = R::new(sb.x + pad + d, *gy, sb.w - 2.0 * pad - d, row_h);
+            if r.bottom() >= list.y && r.y <= list.bottom() {
+                self.typed_ghost(t, r, *p);
+            }
+        }
         let ghosts: Vec<(UiTab, f32)> = self.closing.iter().filter(|_| typed.is_none()).map(|c| (c.tab.clone(), c.y)).collect();
         for (tab, gy) in &ghosts {
             let o = self.motion.enter(Id::Ghost(tab.id), Prop::H, 1.0, 0.0, 190, Ease::OutCubic).clamp(0.0, 1.0);
@@ -3873,7 +3904,8 @@ impl Inner {
                 self.draw_tab_body(tab, r, s, false, false, o * wf);
             }
         }
-        let nr = R::new(sb.x + pad, y + rows_h + if typed.is_some() { 0.0 } else { 3.0 }, sb.w - 2.0 * pad, row_h);
+        self.held = held(y + rows_h);
+        let nr = R::new(sb.x + pad, y + rows_h + self.held + if typed.is_some() { 0.0 } else { 3.0 }, sb.w - 2.0 * pad, row_h);
         let hov = self.is_hover(&Hit::NewTab);
         let a = self.motion.hover(Id::Button("newtab"), if hov { 1.0 } else { 0.0 });
         if a > 0.01 {
@@ -3895,6 +3927,7 @@ impl Inner {
         if nr.y < list.bottom() {
             self.hit(nr, Hit::NewTab);
         }
+        self.held = 0.0;
         self.list_max = (y + rows_h + 3.0 + row_h + self.scroll - list.y - list.h).max(0.0);
         if let Some(d) = &self.drag
             && d.moved
@@ -4163,6 +4196,7 @@ impl Inner {
     }
 
     fn card_in(&mut self, name: &'static str) -> bool {
+        self.card_name.set(name);
         let a = self.motion.enter(Id::Named(name), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic);
         let moving = a < 0.999;
         if moving {
@@ -4172,6 +4206,7 @@ impl Inner {
     }
 
     fn card_out(&self, faded: bool) {
+        self.card_name.set("");
         if faded {
             self.gfx.end_fade();
         }
@@ -6915,6 +6950,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_TIMER => {
                 if wp.0 == TIMER_SPIN || wp.0 == TIMER_CLOCK || wp.0 == TIMER_ANIM || wp.0 == TIMER_MEM {
                     i.invalidate();
+                }
+                if wp.0 == TIMER_LOAD {
+                    if IsIconic(GetAncestor(hwnd, GA_ROOT)).as_bool() {
+                        i.load_timer();
+                    } else {
+                        i.invalidate();
+                    }
                 }
                 if wp.0 == TIMER_COPIED {
                     let _ = KillTimer(Some(hwnd), TIMER_COPIED);

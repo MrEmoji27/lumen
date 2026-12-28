@@ -364,7 +364,7 @@ impl Inner {
         self.hit(r, hit);
     }
 
-    fn tab_name(t: &UiTab) -> String {
+    pub(super) fn tab_name(t: &UiTab) -> String {
         if t.veiled {
             return lang::t("Locked tab").into_owned();
         }
@@ -594,7 +594,7 @@ impl Inner {
         let (x0, x1) = (g.x + cw, g.right - cw);
         self.hit(R::new(g.x, top - ch / 2.0, r.w, 2.0 * ch), hit);
         let cells = ((x1 - x0) / cw) as usize;
-        let (mut left, mut rest, mut x) = (cells, all, x0);
+        let (mut left, mut used, mut rest, mut x) = (cells, 0, all, x0);
         for (id, b) in &tabs {
             if left == 0 {
                 break;
@@ -602,14 +602,14 @@ impl Inner {
             let n = ((left as f64 * *b as f64 / rest.max(1) as f64).round() as usize).clamp(1, left);
             let mine = own.is_some_and(|(o, _)| o == *id);
             let ink = if own.is_some() && !mine { th.line } else if mine || *b >= HEAVY_TAB { th.accent } else { th.dim };
-            self.gfx.put(&weigh(*b).repeat(n), x, top + ch, true, ink);
-            x += n as f32 * cw;
+            let drawn = self.mem_cells(*id, n).min(cells - used);
+            self.gfx.put(&weigh(*b).repeat(drawn), x, top + ch, true, ink);
+            x += drawn as f32 * cw;
+            used += drawn;
             left -= n;
             rest -= b;
         }
-        if tabs.is_empty() {
-            self.gfx.put(&".".repeat(cells), x0, top + ch, false, th.line);
-        }
+        self.gfx.put(&".".repeat(cells - used), x, top + ch, false, th.line);
         let cy = top + 2.0 * ch;
         let line = self.row(x0 + cw, x1 - cw, cy);
         if let Some(t) = over.filter(|t| t.status != "new") {
@@ -767,11 +767,12 @@ impl Inner {
             let hour: Vec<char> = now.hour(lo.clock_24h).chars().collect();
             let min: Vec<char> = format!("{:02}", now.m).chars().collect();
             let digits = [(hour.len() > 1).then(|| hour[0]), hour.last().copied(), Some(min[0]), Some(min[1])];
+            let (was, turn) = self.clock_turn(digits);
             self.motion.set_config(lo.motion);
             let on = if lo.clock_light { self.motion.enter(Id::Named("lamp"), Prop::Progress, 0.0, 1.0, LAMP_MS, Ease::OutCubic) } else { 1.0 };
             self.motion.set_config(still());
             let edge = lo.cells().map_or(th.dim, |c| c.edge);
-            let face = lamp::Face { digits, dw, rows, lamp: (on * 16.0).round() as u8, lit: lo.clock_light, dim: edge, ink: th.text, hot: th.accent, bg: th.bg };
+            let face = lamp::Face { digits, was, turn, dw, rows, lamp: (on * 16.0).round() as u8, lit: lo.clock_light, dim: edge, ink: th.text, hot: th.accent, bg: th.bg };
             self.gfx.lamp_clock(&face, g.x, y);
             let at = g.x + (lamp::width(dw) as f32 + 2.0) * cw;
             if lo.clock_seconds {
@@ -863,7 +864,8 @@ impl Inner {
         let (cw, ch) = self.cell();
         self.floats.push((R::new(r.x, r.y, r.w + cw, r.h + ch / 2.0), 0.0));
         self.gfx.fill(R::new(r.x, r.y, r.w + cw, r.h + ch / 2.0), th.bg);
-        self.gfx.card(R::new(r.x, r.y + 6.0, r.w, r.h - 12.0), th.dim, th.line);
+        let part = self.card_act(r);
+        self.gfx.card(R::new(r.x, r.y + 6.0, r.w, r.h - 12.0), th.dim, th.line, part);
     }
 
     /// A setting: its name, dots up to its control, and what it does under it. Gives the height and the control's row.
@@ -941,19 +943,25 @@ impl Inner {
     }
 
     /// The head of a page: its name, what it says about itself, a double line. Gives where the page starts.
-    pub(super) fn typed_title(&self, col: R, y: f32, title: &str, sub: &str) -> f32 {
-        self.typed_title_by(col, y, title, sub, 9.0 * self.cell().0)
+    pub(super) fn typed_title(&mut self, col: R, y: f32, title: &str, sub: &str) -> f32 {
+        let room = 9.0 * self.cell().0;
+        self.typed_title_by(col, y, title, sub, room)
     }
 
     /// The same, with this much room kept free at its right for a button.
-    pub(super) fn typed_title_by(&self, col: R, y: f32, title: &str, sub: &str, room: f32) -> f32 {
-        let lo = &self.look;
+    pub(super) fn typed_title_by(&mut self, col: R, y: f32, title: &str, sub: &str, room: f32) -> f32 {
+        let lo = self.look.clone();
+        let lo = &lo;
         let th = lo.theme;
         let (cw, ch) = self.cell();
         let cy = y + ch / 2.0;
         let name = lang::t(title).to_uppercase();
         let end = col.x + self.gfx.measure_own(&name, lo.body_strong);
-        self.gfx.text_own(&name, self.row(col.x, col.right(), cy), lo.body_strong, th.text);
+        let (typed, going) = self.typed_so_far(title, &name);
+        if going {
+            self.gfx.put("_", col.x + self.gfx.measure_own(&typed, lo.body_strong), cy, true, th.accent);
+        }
+        self.gfx.text_own(&typed, self.row(col.x, col.right(), cy), lo.body_strong, th.text);
         self.gfx.rule(col.x, col.right(), cy + ch, true, lo.cells().map_or(th.line, |c| c.edge));
         let sub = lang::t(sub).trim_end_matches('.').to_string();
         let w = self.gfx.measure_own(&sub, lo.body);

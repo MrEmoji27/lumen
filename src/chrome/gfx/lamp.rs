@@ -14,6 +14,8 @@ const GAP: usize = 2;
 const COLON: usize = 8;
 const EM: f32 = 500.0;
 const FINE: f32 = 6.0;
+/// Steps from one digit to the next.
+pub const TURNS: u8 = 12;
 /// Rows of light above and under the digits.
 pub const HALO: usize = 5;
 
@@ -22,6 +24,9 @@ type Six = [f32; 6];
 #[derive(Clone, PartialEq)]
 pub struct Face {
     pub digits: [Option<char>; 4],
+    /// The digits before, and how many of `TURNS` steps are done.
+    pub was: [Option<char>; 4],
+    pub turn: u8,
     pub dw: usize,
     pub rows: usize,
     /// 0 dark, 16 full.
@@ -163,7 +168,7 @@ impl Gfx {
         }
         let shapes = kept.as_mut()?;
         let bahn = self.digit_face();
-        for ch in f.digits.iter().flatten() {
+        for ch in f.digits.iter().chain(&f.was).flatten() {
             if !shapes.digits.contains_key(&(*ch, f.dw, f.rows)) {
                 let made = self.digit_cells(bahn.as_ref().unwrap_or(&c.faces[1]), *ch, f.dw, f.rows)?;
                 shapes.digits.retain(|k, _| k.1 == f.dw && k.2 == f.rows);
@@ -190,13 +195,18 @@ impl Gfx {
         let glow = dw as f32 * c.w * 1.3;
         for (k, ch) in f.digits.iter().enumerate() {
             let Some(cells) = ch.and_then(|ch| shapes.digits.get(&(ch, dw, rows))) else { continue };
+            let old = f.was[k].filter(|w| f.turn < TURNS && Some(*w) != *ch).and_then(|w| shapes.digits.get(&(w, dw, rows)));
             for (n, v) in cells.iter().enumerate() {
                 let (i, j) = (at[k] + n % dw, n / dw);
-                if v.iter().all(|p| *p < 0.16) {
+                let loose = old.filter(|_| super::super::play::toss(n, k) % 8 + (n % dw) * 4 / dw >= f.turn as usize);
+                let blank = |v: &Six| v.iter().all(|p| *p < 0.16);
+                if blank(v) && loose.is_none_or(|o| blank(&o[n])) {
                     continue;
                 }
                 let light = if f.lit { on * (-(far(i as f32, j as f32) / glow).powf(1.6)).exp() } else { 0.9 };
-                let sign = if v.iter().any(|p| *p < 0.72) {
+                let sign = if loose.is_some() {
+                    shapes.marks[1 + super::super::play::toss(n * 5 + k, f.turn as usize) % (shapes.marks.len() - 1)].0
+                } else if v.iter().any(|p| *p < 0.72) {
                     let want: Six = std::array::from_fn(|p| v[p] * (0.5 + light * 0.5));
                     let off = |s: &Six| (0..6).map(|p| (s[p] - want[p]).powi(2)).sum::<f32>();
                     shapes.marks.iter().min_by(|a, b| off(&a.1).total_cmp(&off(&b.1))).map_or('#', |m| m.0)

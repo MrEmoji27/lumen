@@ -446,9 +446,59 @@ impl Gfx {
         }
     }
 
-    /// A box that floats: double lines across, and a shadow of colons right and below.
-    pub fn card(&self, r: R, edge: Color, shade: Color) {
+    /// A box that is only partly there: two pens start at its left top corner and meet at the right bottom one.
+    fn card_part(&self, r: R, edge: Color, shade: Color, part: f32) {
         let Some(c) = &self.ascii else { return };
+        let (rt, h) = (r.right() - c.w, r.h);
+        let (wide, tall) = (((rt - r.x) / c.w).round(), (h / c.h).round());
+        let far = ((wide + tall) * part).floor();
+        let (across, down) = (far.min(wide), (far - wide).max(0.0).min(tall));
+        let (low, along) = (far.min(tall), (far - tall).max(0.0).min(wide));
+        let (x2, y2) = ((r.x + across * c.w).min(rt), (r.y + down * c.h).min(r.bottom()));
+        let (y3, x3) = ((r.y + low * c.h).min(r.bottom()), (r.x + along * c.w).min(rt));
+        if down > 0.0 {
+            self.column_of(':', r.right(), r.y + c.h / 2.0, y2.max(r.y + c.h), shade);
+        }
+        if along > 1.0 {
+            self.row_of(':', r.x + c.w, x3, r.bottom() + c.h * 0.6, false, shade);
+        }
+        if c.ask.lines {
+            let m = c.w / 2.0;
+            self.thin(r.x + m, r.y, x2 + m, r.y, edge);
+            self.thin(r.x + m, r.y, r.x + m, y3, edge);
+            if down > 0.0 {
+                self.thin(rt + m, r.y, rt + m, y2, edge);
+            }
+            if along > 0.0 {
+                self.thin(r.x + m, r.bottom(), x3 + m, r.bottom(), edge);
+            }
+            return;
+        }
+        self.put("+", r.x, r.y, false, edge);
+        self.row_of('=', r.x + c.w, x2, r.y, false, edge);
+        if across >= wide {
+            self.put("+", rt, r.y, false, edge);
+        }
+        if y2 > r.y + c.h {
+            self.column_of('|', rt, r.y + c.h / 2.0, y2 - c.h / 2.0, edge);
+        }
+        if y3 > r.y + c.h {
+            self.column_of('|', r.x, r.y + c.h / 2.0, y3 - c.h / 2.0, edge);
+        }
+        if low >= tall {
+            self.put("+", r.x, r.bottom(), false, edge);
+        }
+        if along > 1.0 {
+            self.row_of('=', r.x + c.w, x3, r.bottom(), false, edge);
+        }
+    }
+
+    /// A box that floats: double lines across, and a shadow of colons right and below.
+    pub fn card(&self, r: R, edge: Color, shade: Color, part: f32) {
+        let Some(c) = &self.ascii else { return };
+        if part < 1.0 {
+            return self.card_part(r, edge, shade, part);
+        }
         self.column_of(':', r.right(), r.y + c.h / 2.0, r.bottom() + c.h / 2.0, shade);
         self.row_of(':', r.x + c.w, r.right(), r.bottom() + c.h * 0.6, false, shade);
         if c.ask.lines {

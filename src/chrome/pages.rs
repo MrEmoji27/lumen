@@ -2133,7 +2133,7 @@ fn back_button(i: &mut Inner, st: R) {
     i.hit(r, h);
 }
 
-pub(super) fn title_block(i: &Inner, col: R, y: f32, title: &str, sub: &str) -> f32 {
+pub(super) fn title_block(i: &mut Inner, col: R, y: f32, title: &str, sub: &str) -> f32 {
     let th = i.theme;
     if i.look.ascii() {
         return i.typed_title(col, y, title, sub);
@@ -2413,8 +2413,12 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                 let raw = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
                 let pct = i.motion.tween(super::motion::Id::Dl(d.id), super::motion::Prop::Progress, raw, 600, super::motion::Ease::OutCubic);
                 let bar = R::new(tx, y + 59.0, col.right() - 10.0 - tx, 4.0);
-                i.gfx.round(bar, 2.0, th.line);
-                if pct > 0.0 {
+                if typed {
+                    i.typed_load(bar, raw, d.state, d.speed);
+                } else {
+                    i.gfx.round(bar, 2.0, th.line);
+                }
+                if pct > 0.0 && !typed {
                     i.gfx.round(R::new(bar.x, bar.y, (bar.w * pct.min(1.0)).max(4.0), 4.0), 2.0, if d.state == "paused" { th.faint } else { th.text });
                 }
             }

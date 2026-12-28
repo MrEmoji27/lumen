@@ -20,6 +20,8 @@ pub enum Id {
     Glance,
     Dl(u64),
     Named(&'static str),
+    Card(&'static str),
+    Spot(i32, i32),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

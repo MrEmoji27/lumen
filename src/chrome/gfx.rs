@@ -651,6 +651,10 @@ impl Gfx {
         self.quiet.set(on);
     }
 
+    pub fn measuring(&self) -> bool {
+        self.quiet.get()
+    }
+
     fn sized(&self, s: &str, f: Font, w: u32, find: impl FnOnce() -> Option<f32>) -> f32 {
         if let Some(v) = self.sizes.borrow().get(&(f, w)).and_then(|m| m.get(s)) {
             return *v;
