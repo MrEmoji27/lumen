@@ -62,6 +62,7 @@ const told={};
 const into=e=>{if(!mute(e.target))return;const w=e.target.contentWindow;if(!w)return;let k='open_frame';try{ears(w)}catch(_){k='sealed_frame'}
  if(!told[k]){told[k]=1;say(k,0,'')}};
 ears(window);
+if(window===window.top&&window.navigation)navigation.addEventListener('navigate',e=>{if(!e.userInitiated&&!e.destination.sameDocument&&document.links.length>9)say('leave',0,e.destination.url)},true);
 if(window!==window.top&&!mute(window.frameElement))say('here',0,'');
 for(const k of ['open','write','writeln']){const F=Document.prototype[k];if(typeof F==='function')Document.prototype[k]=function(){const r=F.apply(this,arguments);if(this===document)ears(window);return r}}
 const O=window.open;
@@ -242,6 +243,8 @@ pub struct Page {
     pub opened: Option<(String, Instant)>,
     /// That one was asked for with no opener.
     pub opened_alone: bool,
+    /// The page goes there by itself, and it was a page to read: ten links or more.
+    pub leaves: Option<(String, Instant)>,
     /// This page is a window on trial: the tab and the site that opened it.
     pub trial: Option<(u64, String)>,
     pub own: Option<Own>,
@@ -297,6 +300,7 @@ impl Page {
                 self.own = None;
             }
             "key" => (self.keyed, self.own) = (Some(now), None),
+            "leave" => self.leaves = Some((url, now)),
             "open_frame" => self.open_frame = true,
             "sealed_frame" => self.sealed_frame = true,
             "form" => self.form = Some((now, yes("alone"))),
@@ -372,6 +376,7 @@ pub struct Step {
     pub from: String,
     pub to: String,
     pub loaded: Duration,
+    pub full: bool,
     pub agent: bool,
 }
 
@@ -386,7 +391,12 @@ pub fn blocks_redirect(step: &Step, block: bool, allowed: &[String]) -> bool {
     if same_site(&from, &to) || trusted_site(allowed, &from) {
         return false;
     }
-    step.loaded > REDIRECT_GRACE
+    step.full || step.loaded > REDIRECT_GRACE
+}
+
+/// A page that sends people on by itself has next to nothing on it. One full of links came to stay.
+pub fn left_full(page: &Page, to: &str) -> bool {
+    page.leaves.as_ref().is_some_and(|(url, t)| url == to && t.elapsed() <= CLICK_WINDOW)
 }
 
 pub fn web_page(url: &str) -> bool {
@@ -787,7 +797,7 @@ mod tests {
     }
 
     fn step(from: &str, to: &str) -> Step {
-        Step { gesture: false, redirected: false, from: from.into(), to: to.into(), loaded: Duration::from_secs(5), agent: false }
+        Step { gesture: false, redirected: false, from: from.into(), to: to.into(), loaded: Duration::from_secs(5), full: false, agent: false }
     }
 
     #[test]
@@ -823,6 +833,18 @@ mod tests {
         assert!(!blocks_redirect(&s, true, &[]));
         s.loaded = Duration::from_millis(1001);
         assert!(blocks_redirect(&s, true, &[]));
+        s.loaded = Duration::ZERO;
+        s.full = true;
+        assert!(blocks_redirect(&s, true, &[]), "a page full of links gets no second to do it in");
+    }
+
+    #[test]
+    fn a_page_says_where_it_goes_by_itself() {
+        let mut page = Page::default();
+        page.hear(0, &serde_json::json!({ "lumen": "leave", "url": "https://ads.example.net/x" }));
+        assert!(left_full(&page, "https://ads.example.net/x"));
+        assert!(!left_full(&page, "https://news.example/a"));
+        assert!(!left_full(&Page::default(), "https://ads.example.net/x"));
     }
 
     #[test]

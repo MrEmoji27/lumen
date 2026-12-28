@@ -1114,6 +1114,7 @@ fn hook_page(
                     from: doc.url,
                     to: u.clone(),
                     loaded: doc.loaded.map(|t| t.elapsed()).unwrap_or_default(),
+                    full: crate::popup::left_full(&person, &u),
                     agent: who.agent,
                 };
                 let mut once = pass_start.borrow_mut();
