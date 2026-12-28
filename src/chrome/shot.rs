@@ -170,6 +170,7 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                             "fullscreen" => Action::Fullscreen,
                             "tabsearch" => Action::TabSearch,
                             "palette" => Action::Palette,
+                            "split" => Action::Split,
                             "filllogin" => Action::FillLogin,
                             "picture" => Action::Picture,
                             "handpage" => Action::HandPage,

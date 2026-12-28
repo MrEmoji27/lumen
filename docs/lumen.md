@@ -315,7 +315,8 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   sit under the table. The dashboard puts the same live numbers on tiles, with tabs, downloads
   and what was blocked today.
 - History you can search by what a page said.
-- Pins, bookmarks with folders and import, a speed dial, workspaces, split view, tab search.
+- Pins, bookmarks with folders and import, a speed dial, workspaces, split view (two pages side
+  by side: `Ctrl+\`, or right-click a tab, or type "split" in the command palette), tab search.
   A pin remembers the page it was made on: wander off and one click takes it home. Essentials
   are icons above the tabs, the same in every workspace. Each workspace can have its own colour.
 - Tab folders: right-click a tab, Put in a new folder. Drag tabs in, out and between, or the whole folder. A click on

@@ -1075,6 +1075,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         ("reload", "Reload", PalRun::Msg(json!({"t": "reload"}))),
         ("image", "Picture of the page", PalRun::Msg(json!({"t": "pictureAsk"}))),
         ("send", "Hand this page to an agent", PalRun::Msg(json!({"t": "handAsk"}))),
+        ("split", if s.tabs.iter().any(|t| t.split) { "Unsplit" } else { "Split with next tab" }, PalRun::Msg(json!({"t": "split", "id": active}))),
         ("sliders", "Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
         ("palette", "Settings: Look", PalRun::Set("look".into())),
         ("sidebar", "Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
