@@ -3629,7 +3629,7 @@ impl App {
         let keep: Vec<store::SavedDl> = self
             .downloads
             .iter()
-            .filter(|d| !d.private)
+            .filter(|d| !d.private && !forget::url(&d.url))
             .filter(|d| d.kind == "file" || d.state == "done" || d.state == "failed")
             .filter(|d| !self.aria_ids.values().any(|v| *v == d.id) || d.state == "done" || d.state == "failed")
             .take(100)
