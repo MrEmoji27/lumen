@@ -2888,7 +2888,7 @@ impl Inner {
         }
         self.draw_link(s);
         self.draw_popup_note(s);
-        if s.panel == "none" && !s.full {
+        if s.panel == "none" {
             pages::draw_flash(self, R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
         }
         if self.color.is_some() {
@@ -5097,12 +5097,6 @@ impl Inner {
         let th = lo.theme;
         let geo = self.ntp_geometry();
         let top = geo.top + (1.0 - t3) * 10.0;
-        if let Some((msg, at)) = &self.page.flash
-            && at.elapsed().as_secs_f32() < 5.0
-        {
-            let a = (5.0 - at.elapsed().as_secs_f32()).min(1.0);
-            self.gfx.text(msg, R::new(geo.field.x + 2.0, geo.field.bottom() + 6.0, geo.field.w, 18.0), lo.font(12.0, 450), th.faint.alpha(a));
-        }
         let lifted = self.dial_drag.as_ref().filter(|d| d.moved).map(|d| d.from);
         let target = lifted.and_then(|_| geo.grid.index_at(self.mouse.0, self.mouse.1 - geo.top)).filter(|n| matches!(geo.cells.get(*n), Some(Cell::Tile(_))));
         for (n, cell) in geo.cells.iter().enumerate() {
