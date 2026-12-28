@@ -3137,6 +3137,10 @@ impl Inner {
                 self.told("notice", |i| i.draw_update_note(st, s));
             }
         }
+        // The hidden sidebar comes in over the page, so over its frame too.
+        if lo.ascii() && !s.full {
+            self.typed_page(s);
+        }
         match lo.kind {
             Kind::Vertical => self.draw_sidebar(s),
             Kind::Horizontal => self.draw_top(s),
@@ -3146,11 +3150,7 @@ impl Inner {
                 self.told("suggestions", |i| i.draw_suggestions(s));
             }
         }
-        if lo.ascii() {
-            if !s.full {
-                self.typed_page(s);
-            }
-        } else if lo.page_border && !s.full {
+        if !lo.ascii() && lo.page_border && !s.full {
             let (x, y, w, h) = s.stage;
             let st = R::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0);
             self.gfx.round_stroke(st, lo.page_radius + 1.0, th.line, 1.0);

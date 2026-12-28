@@ -2433,7 +2433,6 @@ impl App {
             return (0.0, 0.0, w, h);
         }
         let hidden = self.settings.hide_sidebar && self.layout_kind().sidebar();
-        let side = if hidden { 0.0 } else { self.sidebar_w() };
         let right = self.settings.sidebar_side == "right";
         let gap = if hidden {
             self.settings.gap.max(chrome::layout::EDGE_BAND as u32)
@@ -2442,6 +2441,8 @@ impl App {
         };
         let gap = if self.settings.look == "glass" { self.settings.gap.max(10) } else { gap } as f32;
         let (gap, tall) = chrome::Look::page_gap(&self.settings, gap, self.pixels());
+        // A page over the edge takes the mouse, and the hidden sidebar would never hear of it.
+        let side = if hidden { gap as f64 } else { self.sidebar_w() };
         let (x, y, sw, sh) = chrome::layout::stage(
             self.layout_kind(),
             w as f32,
