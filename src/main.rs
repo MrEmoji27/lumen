@@ -6819,8 +6819,8 @@ impl App {
             "permSet" => {
                 let (origin, kind) = (m["origin"].as_str().unwrap_or(""), m["kind"].as_str().unwrap_or(""));
                 let v = match m["v"].as_str() {
-                    Some("allow") => sites::Verdict::Allow,
-                    Some("block") => sites::Verdict::Block,
+                    Some("Allow") => sites::Verdict::Allow,
+                    Some("Block") => sites::Verdict::Block,
                     _ => sites::Verdict::Ask,
                 };
                 let keep = !(m["lock"].as_bool().unwrap_or(false) && self.active_tab().is_some_and(|t| self.off_record(t)));
