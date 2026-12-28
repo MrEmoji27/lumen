@@ -295,13 +295,17 @@ pub fn draw(i: &mut Inner, s: &UiState) {
     i.label(title(&card.key), R::new(rect.x + PAD, rect.y + PAD + 1.0, 200.0, 14.0), th.faint);
     i.hit(rect, Hit::ColorCard);
 
-    let sv = R::new(rect.x + PAD, rect.y + PAD + 14.0 + 10.0, W - 2.0 * PAD, SV_H);
+    let typed = lo.ascii();
+    let sv = i.gfx.cols(R::new(rect.x + PAD, rect.y + PAD + 14.0 + 10.0, W - 2.0 * PAD, SV_H));
+    let soft = if typed { 0.0 } else { 8.0 };
     card.sv = sv;
     let pure = hsv_to_rgb(card.h, 1.0, 1.0);
-    i.gfx.round(sv, 8.0, Color(1.0, 1.0, 1.0, 1.0));
-    i.gfx.grad(sv, 8.0, &[(0.0, Color(1.0, 1.0, 1.0, 1.0)), (1.0, pure)], false);
-    i.gfx.grad(sv, 8.0, &[(0.0, Color(0.0, 0.0, 0.0, 0.0)), (1.0, Color(0.0, 0.0, 0.0, 1.0))], true);
-    i.gfx.round_stroke(sv, 8.0, th.line, 1.0);
+    i.gfx.round(sv, soft, Color(1.0, 1.0, 1.0, 1.0));
+    i.gfx.grad(sv, soft, &[(0.0, Color(1.0, 1.0, 1.0, 1.0)), (1.0, pure)], false);
+    i.gfx.grad(sv, soft, &[(0.0, Color(0.0, 0.0, 0.0, 0.0)), (1.0, Color(0.0, 0.0, 0.0, 1.0))], true);
+    if !typed {
+        i.gfx.round_stroke(sv, 8.0, th.line, 1.0);
+    }
     let (kx, ky) = (sv.x + card.s * sv.w, sv.bottom() - card.v * sv.h);
     i.gfx.circle(kx, ky, 6.0, card.color);
     i.gfx.ring(kx, ky, 6.0, 6.0, Color(1.0, 1.0, 1.0, 1.0), 2.0);
@@ -311,8 +315,10 @@ pub fn draw(i: &mut Inner, s: &UiState) {
     let hue = R::new(sv.x, sv.bottom() + 12.0, sv.w, HUE_H);
     card.hue = hue;
     let spoke = |n: f32| hsv_to_rgb(n * 60.0, 1.0, 1.0);
-    i.gfx.grad(hue, HUE_H / 2.0, &[(0.0, spoke(0.0)), (1.0 / 6.0, spoke(1.0)), (2.0 / 6.0, spoke(2.0)), (0.5, spoke(3.0)), (4.0 / 6.0, spoke(4.0)), (5.0 / 6.0, spoke(5.0)), (1.0, spoke(6.0))], false);
-    i.gfx.round_stroke(hue, HUE_H / 2.0, th.line, 1.0);
+    i.gfx.grad(hue, if typed { 0.0 } else { HUE_H / 2.0 }, &[(0.0, spoke(0.0)), (1.0 / 6.0, spoke(1.0)), (2.0 / 6.0, spoke(2.0)), (0.5, spoke(3.0)), (4.0 / 6.0, spoke(4.0)), (5.0 / 6.0, spoke(5.0)), (1.0, spoke(6.0))], false);
+    if !typed {
+        i.gfx.round_stroke(hue, HUE_H / 2.0, th.line, 1.0);
+    }
     let hx = hue.x + card.h / 360.0 * hue.w;
     i.gfx.circle(hx, hue.y + HUE_H / 2.0, 6.0, Color(1.0, 1.0, 1.0, 1.0));
     i.gfx.ring(hx, hue.y + HUE_H / 2.0, 6.0, 6.0, th.shade.alpha(0.5), 1.0);
@@ -321,9 +327,11 @@ pub fn draw(i: &mut Inner, s: &UiState) {
     let mut y = hue.bottom() + 16.0;
     i.label("Presets", R::new(sv.x, y, 100.0, 12.0), th.faint);
     y += 12.0 + 4.0;
-    let row = R::new(sv.x + 3.0, y, sv.w - 6.0, SW);
+    let row = R::new(sv.x + if typed { 0.0 } else { 3.0 }, y, sv.w - 6.0, SW);
+    let cw = i.cell().0;
+    let (wide, step) = if typed { (3.0 * cw, 4.0 * cw) } else { (SW, SW + GAP) };
     for (n, hex) in presets().iter().enumerate() {
-        let r = R::new(row.x + n as f32 * (SW + GAP), row.y, SW, SW);
+        let r = R::new(row.x + n as f32 * step, row.y, wide, SW);
         swatch(i, r, Color::from_hex(hex).unwrap_or(th.text), hex, card.color.hex());
         i.hit(r, Hit::ColorPreset(n));
     }
@@ -333,9 +341,9 @@ pub fn draw(i: &mut Inner, s: &UiState) {
         i.label("Recent", R::new(sv.x, y, 100.0, 12.0), th.faint);
         y += 12.0 + 4.0;
         let n = s.settings.recent_colors.len().min(6);
-        let row = R::new(sv.x + (sv.w - (n as f32 * SW + (n as f32 - 1.0) * GAP)) / 2.0, y, sv.w, SW);
+        let row = R::new(if typed { sv.x } else { sv.x + (sv.w - (n as f32 * SW + (n as f32 - 1.0) * GAP)) / 2.0 }, y, sv.w, SW);
         for (k, hex) in s.settings.recent_colors.iter().take(6).enumerate() {
-            let r = R::new(row.x + k as f32 * (SW + GAP), row.y, SW, SW);
+            let r = R::new(row.x + k as f32 * step, row.y, wide, SW);
             swatch(i, r, Color::from_hex(hex).unwrap_or(th.text), hex, card.color.hex());
             i.hit(r, Hit::ColorRecent(k));
         }

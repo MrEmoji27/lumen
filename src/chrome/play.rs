@@ -114,13 +114,16 @@ impl Inner {
         let live = state == "progress" && speed > 0;
         let edge = self.look.cells().map_or(th.line, |c| c.edge);
         self.gfx.put(&".".repeat(cells.saturating_sub(done)), r.x + done as f32 * cw, cy, false, edge);
-        self.gfx.put(&"=".repeat(done - 1), r.x, cy, true, if live { th.text } else { th.dim });
+        let at = (self.born.elapsed().as_millis() / LOAD_MS as u128) as usize % (done + PULSE);
+        let runs = live && self.look.motion.enabled;
+        let lit = |n: usize| runs && at >= n && at - n < done - 1;
+        let bar: String = (0..done - 1).map(|k| if (0..3).any(|n| lit(n) && at - n == k) { ' ' } else { '=' }).collect();
+        self.gfx.put(&bar, r.x, cy, true, if live { th.text } else { th.dim });
         self.gfx.put(if live { ">" } else { "|" }, r.x + (done - 1) as f32 * cw, cy, true, if live { th.accent } else { th.dim });
-        if live && self.look.motion.enabled {
+        if runs {
             self.loads = true;
-            let at = (self.born.elapsed().as_millis() / LOAD_MS as u128) as usize % (done + PULSE);
             for (n, sign) in ["#", "*", "+"].into_iter().enumerate() {
-                if at >= n && at - n < done - 1 {
+                if lit(n) {
                     self.gfx.put(sign, r.x + (at - n) as f32 * cw, cy, true, th.accent);
                 }
             }

@@ -714,16 +714,30 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
         None => "An agent CLI runs your task in Lumen".to_string(),
     };
     let title_y = st.y + lo.s5 + 2.0;
-    title_block(i, col, title_y, "Drive", &sub);
-    if running {
+    let words: &[(&str, PageHit)] = match (running, paused) {
+        (false, _) => &[],
+        (true, true) => &[("Stop", PageHit::DriveStop)],
+        (true, false) => &[("Stop", PageHit::DriveStop), ("Pause and take over", PageHit::DrivePause)],
+    };
+    if lo.ascii() {
+        let (cw, ch) = i.cell();
+        let room: f32 = words.iter().map(|(w, _)| i.choice_w(w) + cw).sum();
+        i.typed_title_by(col, title_y, "Drive", &sub, room + cw);
+        let mut right = i.typed_head(col).1;
+        for (n, (w, hit)) in words.iter().enumerate() {
+            right = i.typed_button(right, title_y + ch / 2.0, w, hit.clone(), if n == 0 { th.accent } else { th.text }) - cw;
+        }
+    } else {
+        title_block(i, col, title_y, "Drive", &sub);
+    }
+    if running && !lo.ascii() {
         let f = lo.body.align(Align::Center);
         let stop_w = i.gfx.measure("Stop", f) + 2.0 * lo.s4 + 18.0;
-        let up = if lo.ascii() { i.cell().1 / 2.0 - 15.0 } else { 22.0 };
-        let x = col.right().min(st.right() - 9.0 * 8.0) - if lo.ascii() { 0.0 } else { 48.0 } - stop_w;
-        stop_button(i, x, title_y + up, "Stop", PageHit::DriveStop);
+        let x = col.right().min(st.right() - 9.0 * 8.0) - 48.0 - stop_w;
+        stop_button(i, x, title_y + 22.0, "Stop", PageHit::DriveStop);
         if !paused {
             let w = i.gfx.measure("Pause and take over", f) + 2.0 * lo.s4;
-            outline_button(i, x - lo.s2 - w, title_y + up, "Pause and take over", PageHit::DrivePause, false);
+            outline_button(i, x - lo.s2 - w, title_y + 22.0, "Pause and take over", PageHit::DrivePause, false);
         }
     }
 
@@ -1008,6 +1022,16 @@ fn draw_seg(i: &mut Inner, right: f32, cy: f32, key: &'static str, opts: &'stati
     }
 }
 
+/// How far choices move up in the ASCII look, to stand right under their label.
+fn tuck(i: &Inner) -> f32 {
+    if i.look.ascii() { 0.75 * i.cell().1 } else { 0.0 }
+}
+
+/// So many cells in the ASCII look, and this in the others.
+fn cells_or(i: &Inner, cells: f32, other: f32) -> f32 {
+    if i.look.ascii() { cells * i.cell().0 } else { other }
+}
+
 fn draw_toggle(i: &mut Inner, right: f32, cy: f32, key: &'static str, on: bool, enabled: bool) {
     let r = R::new(right - 38.0, cy - 11.0, 38.0, 22.0);
     let hit = enabled.then(|| Hit::Page(PageHit::Toggle(key)));
@@ -1016,11 +1040,12 @@ fn draw_toggle(i: &mut Inner, right: f32, cy: f32, key: &'static str, on: bool, 
 
 fn draw_slider(i: &mut Inner, right: f32, cy: f32, key: &'static str, scale: Scale, unit: &str, v: f32, dim: bool) {
     let th = i.theme;
-    let val = R::new(right - 64.0, cy - 10.0, 64.0, 20.0);
+    let wide = cells_or(i, 8.0, 64.0);
+    let val = R::new(right - wide, cy - 10.0, wide, 20.0);
     i.gfx.text(&fmt_value(v, unit), val, i.look.font(12.0, 450).align(Align::Right), if dim { th.faint } else { th.dim });
     let p = ratio(scale, v);
     if i.look.ascii() {
-        let track = i.typed_slider(val.x - 8.0, cy, p, dim);
+        let track = i.typed_slider(val.x - i.cell().0, cy, p, dim);
         i.hit(R::new(track.x - 8.0, cy - 9.0, track.w + 16.0, 18.0), Hit::Page(PageHit::Slider(key)));
         i.page.sliders.push((key, track, scale));
         return;
@@ -1091,8 +1116,9 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
         x += 100.0;
     }
     y += if typed { 0.0 } else { h.max(70.0) };
-    let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), "Accent", "One colour, for what is live: a working agent, a running download, the clock's colon.", 110.0);
-    let sw = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
+    let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), "Accent", "One colour, for what is live: a working agent, a running download, the clock's colon.", if typed && s.settings.accent.is_empty() { 4.0 * i.cell().0 } else { 110.0 });
+    let side = if typed { 4.0 * i.cell().0 } else { 28.0 };
+    let sw = R::new(right - side, cy - 14.0, side, 28.0);
     i.gfx.round(sw, i.look.r_md, th.accent);
     i.gfx.round_stroke(sw, i.look.r_md, th.line, 1.0);
     i.hit(sw, Hit::Page(PageHit::Accent));
@@ -1113,8 +1139,8 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     for (k, label) in ROLES {
         let custom = val(i, k).as_str().unwrap_or("").to_string();
         let hint = if custom.is_empty() { "The palette's own".to_string() } else { custom.clone() };
-        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, if i.look.ascii() && custom.is_empty() { 28.0 } else { 120.0 });
-        let chip = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
+        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, if typed && custom.is_empty() { side } else { 120.0 });
+        let chip = R::new(right - side, cy - 14.0, side, 28.0);
         let c = role_color(i, k, &custom);
         let hh = self_hover(i, PageHit::Color(k));
         i.gfx.round(chip, i.look.r_md, c);
@@ -1550,6 +1576,12 @@ fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Reset(group, hint) => {
             let bw = i.gfx.measure("Reset", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
+            if i.look.ascii() {
+                let (cw, ch) = i.cell();
+                i.gfx.text(hint, R::new(r.x, r.y + 0.25 * ch, r.w - i.choice_w("Reset") - 2.0 * cw, ch), i.look.small, th.dim);
+                i.typed_button(right, r.y + 0.75 * ch, "Reset", PageHit::ResetGroup(group), th.text);
+                return 2.0 * ch;
+            }
             i.gfx.text(hint, R::new(r.x, r.y, r.w - bw - i.look.s5, 54.0), i.look.small, th.faint);
             draw_button(i, right, r.y + 27.0, "Reset", PageHit::ResetGroup(group));
             54.0
@@ -1558,6 +1590,7 @@ fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let cur = val(i, k).as_str().map_or_else(|| val(i, k).to_string(), str::to_string);
             if seg_width(i, opts) > r.w {
                 let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 0.0);
+                let h = h - tuck(i);
                 let chips: Vec<_> = opts.iter().map(|(v, l)| (*l, *v == cur, PageHit::Seg(k, v))).collect();
                 return draw_chips(i, r, r.y + h, &chips) - r.y;
             }
@@ -1567,6 +1600,11 @@ fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Pick(k, label, hint, opts) => {
             let cur = val(i, k).as_str().unwrap_or("").to_string();
+            if i.look.ascii() {
+                let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 0.0);
+                let chips: Vec<_> = opts.iter().map(|(v, l)| (*l, *v == cur, PageHit::Seg(k, v))).collect();
+                return i.typed_choices(r, r.y + h - tuck(i), &chips) - r.y;
+            }
             let mut y = r.y + 8.0;
             i.gfx.text(label, R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 20.0;
@@ -1580,14 +1618,14 @@ fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             draw_chips(i, r, y, &chips) - r.y
         }
         Item::Toggle(k, label, hint) => {
-            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 34.0);
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, cells_or(i, 6.0, 34.0));
             let on = val(i, k).as_bool().unwrap_or(false);
             draw_toggle(i, right, cy, k, on, true);
             h
         }
         Item::Range(k, label, hint, scale, unit) => {
             let limited = limit_toggle(k).is_some();
-            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, if limited { 290.0 } else { 240.0 });
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, if limited { cells_or(i, 38.0, 290.0) } else { cells_or(i, 31.0, 240.0) });
             let v = val(i, k).as_f64().unwrap_or(0.0) as f32;
             match limit_toggle(k) {
                 Some(t) => {
@@ -1604,8 +1642,9 @@ fn draw_item_row(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let f = i.look.font(13.0, 450).align(Align::Center);
             let widths: Vec<f32> = ENGINES.iter().map(|(l, _)| i.gfx.measure(l, f) + 22.0).collect();
             let total: f32 = widths.iter().sum::<f32>() + 4.0;
-            if total > r.w {
+            if total > r.w || i.look.ascii() {
                 let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Search engine", "", 0.0);
+                let h = h - tuck(i);
                 let chips: Vec<_> = ENGINES.iter().enumerate().map(|(n, (l, url))| (*l, s.settings.search == *url, PageHit::Engine(n))).collect();
                 return draw_chips(i, r, r.y + h, &chips) - r.y;
             }
@@ -2122,6 +2161,17 @@ pub(super) fn close_button(i: &mut Inner, st: R) {
     back_button(i, st);
 }
 
+/// What the way back says in the ASCII look.
+pub(super) fn back_words(i: &Inner) -> Option<String> {
+    let label = match i.page.back {
+        "" => return None,
+        "settings" => "Settings",
+        other => other,
+    };
+    let wide = i.state.as_ref().is_some_and(|s| s.stage.2 >= 84.0 * i.cell().0);
+    i.look.ascii().then(|| if wide { format!("<- {}", crate::lang::t(label)) } else { "<-".into() })
+}
+
 fn back_button(i: &mut Inner, st: R) {
     let label = match i.page.back {
         "" => return,
@@ -2129,9 +2179,8 @@ fn back_button(i: &mut Inner, st: R) {
         other => other,
     };
     let th = i.theme;
-    if i.look.ascii() {
+    if let Some(words) = back_words(i) {
         let cw = i.cell().0;
-        let words = if column(st, 860.0).x >= st.x + i.choice_w(label) + 5.0 * cw { format!("<- {}", crate::lang::t(label)) } else { "<-".into() };
         i.worded(st.x + 2.0 * cw, st.y + i.look.s5 + 2.0 + i.cell().1 / 2.0, &words, Hit::Page(PageHit::Back), th.text);
         return;
     }
@@ -2327,7 +2376,7 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
     }
     let chip = format!("Speed limit: {}", chip_label(s.settings.download_limit_kbps));
     let cf = i.look.small_strong.align(Align::Center);
-    let cw = i.gfx.measure(&chip, cf) + 2.0 * if i.look.ascii() { 16.0 } else { i.look.s3 };
+    let cw = i.gfx.measure(&chip, cf) + 2.0 * cells_or(i, 2.0, i.look.s3);
     let cr = R::new(col.right() - cw, y + 1.0, cw, 28.0);
     let clear = s.downloads.iter().any(|d| d.state == "done" || d.state == "failed");
     let clear_w = if clear { i.gfx.measure("Clear finished", cf) + 2.0 * i.look.s3 + i.look.s2 } else { 0.0 };
@@ -2361,6 +2410,10 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
         return;
     }
 
+    let (cell, ch) = i.cell();
+    let typed_rows = i.look.ascii();
+    // A name, how it goes, its bar, an empty row.
+    let tall = |d: &UiDl| if !typed_rows { 74.0 } else if matches!(d.state, "progress" | "paused") { 4.0 * ch } else { 3.0 * ch };
     for g in group_order() {
         let rows: Vec<&UiDl> = s.downloads.iter().filter(|d| group(d.state) == g).collect();
         if rows.is_empty() {
@@ -2379,24 +2432,26 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
         if s.settings.torrent_note && rows.iter().any(|d| d.kind == "torrent") {
             let msg = "Windows may ask to let aria2 through the firewall. Allow it for faster torrents. (click to hide)";
             let h = Hit::Page(PageHit::DlNote);
-            i.gfx.text(msg, R::new(col.x + 14.0, y + 4.0, col.w - 28.0, 22.0), i.look.small, if i.is_hover(&h) { th.text } else { th.faint });
+            i.gfx.text(msg, if typed_rows { R::new(col.x + 3.0 * cell, y, col.w - 3.0 * cell, ch) } else { R::new(col.x + 14.0, y + 4.0, col.w - 28.0, 22.0) }, i.look.small, if i.is_hover(&h) { th.text } else { th.faint });
             i.hit(R::new(col.x, y + 4.0, col.w, 22.0), h);
-            y += 30.0;
+            y += if typed_rows { 2.0 * ch } else { 30.0 };
         }
         for d in rows {
             let r = R::new(col.x - i.look.s2, y, col.w + 2.0 * i.look.s2, 72.0);
             if r.bottom() < st.y || r.y > st.bottom() {
-                y += 74.0;
+                y += tall(d);
                 continue;
             }
-            row_plate(i, r.inset(6.0, 3.0), d.id);
+            row_plate(i, if typed_rows { R::new(col.x, y, col.w, tall(d) - ch) } else { r.inset(6.0, 3.0) }, d.id);
             let failed = d.state == "failed";
-            let tile = R::new(col.x + 10.0, y + 14.0, 44.0, 44.0);
-            if !i.look.ascii() {
+            let typed = i.look.ascii();
+            let line = |n: f32| y + n * ch;
+            let tile = if typed { R::new(col.x + 3.0 * cell, y, 4.0 * cell, ch) } else { R::new(col.x + 10.0, y + 14.0, 44.0, 44.0) };
+            if !typed {
                 i.gfx.round(tile, i.look.r_md, th.bg);
                 i.gfx.round_stroke(tile, i.look.r_md, th.line, 1.0);
             }
-            i.gfx.text(&tile_label(d), tile, i.look.mono_at(10.0, 700).align(Align::Center), if failed { th.faint.alpha(0.7) } else { th.text });
+            i.gfx.text(&tile_label(d), tile, i.look.mono_at(10.0, 700).align(if typed { Align::Left } else { Align::Center }), if failed { th.faint.alpha(0.7) } else { th.text });
             let acts: &[(&str, &'static str)] = match d.state {
                 "progress" => &[("Pause", "pause"), ("Cancel", "cancel")],
                 "paused" => &[("Resume", "resume"), ("Cancel", "cancel")],
@@ -2405,10 +2460,13 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                 "failed" if d.url.starts_with("http") => &[("Retry", "retry")],
                 _ => &[],
             };
-            let typed = i.look.ascii();
-            let act_y = if typed { y + 10.0 } else { y + 22.0 };
-            let mut right = col.right() - 10.0;
-            if d.state == "done" || d.state == "failed" {
+            let act_y = if typed { line(0.5) - 14.0 } else { y + 22.0 };
+            let edge = if typed { col.right() } else { col.right() - 10.0 };
+            let mut right = edge;
+            if typed && matches!(d.state, "done" | "failed") {
+                i.sign(right - cell, line(0.5), "x", Hit::Page(PageHit::Dl("remove", d.id)), true, th.dim);
+                right -= 3.0 * cell;
+            } else if d.state == "done" || d.state == "failed" {
                 let xr = R::new(right - 28.0, act_y, 28.0, 28.0);
                 let h = Hit::Page(PageHit::Dl("remove", d.id));
                 let hov = i.is_hover(&h);
@@ -2422,16 +2480,15 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
             for (label, a) in acts.iter().rev() {
                 right = row_action(i, right, act_y, label, PageHit::Dl(a, d.id));
             }
-            let tx = tile.right() + i.look.s3;
+            let tx = tile.right() + if typed { cell } else { i.look.s3 };
             let tw = (right - i.look.s3 - tx).max(60.0);
-            i.gfx.text_own(&d.name, R::new(tx, y + 13.0, tw, 22.0), i.look.body_strong, if failed { th.dim } else { th.text });
+            i.gfx.text_own(&d.name, if typed { R::new(tx, y, tw, ch) } else { R::new(tx, y + 13.0, tw, 22.0) }, i.look.body_strong, if failed { th.dim } else { th.text });
             let other = d.state == "done" && d.check == Some(Check::Other);
-            let sw = if typed { col.right() - 10.0 - tx } else { tw };
-            i.gfx.text(&status_line(d), R::new(tx, y + 35.0, sw, 18.0), i.look.small, if other { th.danger } else { th.faint });
+            i.gfx.text(&status_line(d), if typed { R::new(tx, line(1.0), edge - tx, ch) } else { R::new(tx, y + 35.0, tw, 18.0) }, i.look.small, if other { th.danger } else { th.faint });
             if d.state == "progress" || d.state == "paused" {
                 let raw = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
                 let pct = i.motion.tween(super::motion::Id::Dl(d.id), super::motion::Prop::Progress, raw, 600, super::motion::Ease::OutCubic);
-                let bar = R::new(tx, y + 59.0, col.right() - 10.0 - tx, 4.0);
+                let bar = if typed { R::new(tx, line(2.0), edge - tx, ch) } else { R::new(tx, y + 59.0, edge - tx, 4.0) };
                 if typed {
                     i.typed_load(bar, raw, d.state, d.speed);
                 } else {
@@ -2441,7 +2498,7 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                     i.gfx.round(R::new(bar.x, bar.y, (bar.w * pct.min(1.0)).max(4.0), 4.0), 2.0, if d.state == "paused" { th.faint } else { th.text });
                 }
             }
-            y += 74.0;
+            y += tall(d);
         }
     }
     i.gfx.unclip();
@@ -2455,11 +2512,12 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
     i.gfx.clip(st);
     let mut y = st.y + i.look.s5 + 2.0 - i.page.scroll;
     let title_y = y;
-    y = title_block(i, col, y, "History", "Newest first. Private tabs are never recorded.");
+    let about = "Newest first. Private tabs are never recorded.";
+    y = if i.look.ascii() { i.typed_title_by(col, y, "History", about, i.choice_w("Clear history…") + 2.0 * i.cell().0) } else { title_block(i, col, y, "History", about) };
     if !s.history.is_empty() {
         let w = i.gfx.measure("Clear history…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
         if i.look.ascii() {
-            let right = col.right().min(st.right() - 11.0 * i.cell().0);
+            let right = i.typed_head(col).1;
             i.typed_button(right, title_y + i.cell().1 / 2.0, "Clear history…", PageHit::ClearHistory, th.text);
         } else {
             outline_button(i, col.right() - w - 48.0, title_y + 4.0, "Clear history…", PageHit::ClearHistory, false);
@@ -2482,17 +2540,17 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
         }
     }
     let lo = i.look.clone();
-    const ROW: f32 = 46.0;
+    let row_h = if i.look.ascii() { 2.0 * i.cell().1 } else { 46.0 };
     for (day, list) in days {
         y += lo.s3;
         y = group_label(i, col, y, &day, 0);
-        let card = R::new(col.x, y, col.w, list.len() as f32 * ROW);
+        let card = R::new(col.x, y, col.w, list.len() as f32 * row_h);
         if card.bottom() >= st.y && card.y <= st.bottom() {
             i.boxed(card);
         }
         for (n, (url, title, time)) in list.into_iter().enumerate() {
-            let r = R::new(card.x, y, card.w, ROW);
-            y += ROW;
+            let r = R::new(card.x, y, card.w, row_h);
+            y += row_h;
             if r.y > st.bottom() || r.bottom() < st.y {
                 continue;
             }
@@ -2506,17 +2564,17 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
                 i.gfx.round(r.inset(4.0, 4.0), lo.r_md, th.hover);
             }
             let mut x = r.x + 18.0;
-            i.gfx.text(&time, R::new(x, r.y, 48.0, ROW), lo.mono_at(11.5, 450), th.faint);
+            i.gfx.text(&time, R::new(x, r.y, 48.0, row_h), lo.mono_at(11.5, 450), th.faint);
             x += 52.0;
             let host = super::host(&url);
-            site_icon(i, R::new(x, r.y + (ROW - 18.0) / 2.0, 18.0, 18.0), &host);
+            site_icon(i, R::new(x, r.y + (row_h - 18.0) / 2.0, 18.0, 18.0), &host);
             x += 30.0;
             let hf = lo.mono_at(11.5, 450);
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw - if hov { 30.0 } else { 0.0 };
             let name = if title.is_empty() { url.clone() } else { title };
-            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
-            i.gfx.text(&host, R::new(hx, r.y, hw, ROW), hf.align(Align::Right), th.faint);
+            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), row_h), lo.body, th.text);
+            i.gfx.text(&host, R::new(hx, r.y, hw, row_h), hf.align(Align::Right), th.faint);
             i.hit(r, open);
             if hov {
                 let xr = R::new(r.right() - 42.0, r.y + 9.0, 28.0, 28.0);
@@ -2532,13 +2590,13 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
     if !s.archived.is_empty() {
         y += lo.s3;
         y = group_label(i, col, y, "Archived", 0);
-        let card = R::new(col.x, y, col.w, s.archived.len() as f32 * ROW);
+        let card = R::new(col.x, y, col.w, s.archived.len() as f32 * row_h);
         if card.bottom() >= st.y && card.y <= st.bottom() {
             i.boxed(card);
         }
         for (n, a) in s.archived.iter().enumerate() {
-            let r = R::new(card.x, y, card.w, ROW);
-            y += ROW;
+            let r = R::new(card.x, y, card.w, row_h);
+            y += row_h;
             if r.y > st.bottom() || r.bottom() < st.y {
                 continue;
             }
@@ -2551,17 +2609,17 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
                 i.gfx.round(r.inset(4.0, 4.0), lo.r_md, th.hover);
             }
             let mut x = r.x + 18.0;
-            i.gfx.text(&a.when, R::new(x, r.y, 104.0, ROW), lo.mono_at(11.5, 450), th.faint);
+            i.gfx.text(&a.when, R::new(x, r.y, 104.0, row_h), lo.mono_at(11.5, 450), th.faint);
             x += 108.0;
             let host = super::host(&a.url);
-            site_icon(i, R::new(x, r.y + (ROW - 18.0) / 2.0, 18.0, 18.0), &host);
+            site_icon(i, R::new(x, r.y + (row_h - 18.0) / 2.0, 18.0, 18.0), &host);
             x += 30.0;
             let hf = lo.mono_at(11.5, 450);
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw;
             let name = if a.title.is_empty() { a.url.clone() } else { a.title.clone() };
-            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), ROW), lo.body, th.text);
-            i.gfx.text(&host, R::new(hx, r.y, hw, ROW), hf.align(Align::Right), th.faint);
+            i.gfx.text_own(&name, R::new(x, r.y, (hx - lo.s4 - x).max(60.0), row_h), lo.body, th.text);
+            i.gfx.text(&host, R::new(hx, r.y, hw, row_h), hf.align(Align::Right), th.faint);
             i.hit(r, open);
         }
     }
@@ -2571,7 +2629,9 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
 }
 
 const BM_BUTTONS_W: f32 = 270.0;
-const BM_ROW_H: f32 = 46.0;
+fn bm_row_h(i: &Inner) -> f32 {
+    if i.look.ascii() { 2.0 * i.cell().1 } else { 46.0 }
+}
 
 pub fn bm_search_rect(st: R, top: f32) -> R {
     let col = column(st, COL_W);
@@ -2676,17 +2736,17 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
             y += lo.s2;
             continue;
         }
-        let card = R::new(col.x, y, col.w, rows.len().max(1) as f32 * BM_ROW_H);
+        let card = R::new(col.x, y, col.w, rows.len().max(1) as f32 * bm_row_h(i));
         if card.bottom() >= top && card.y <= st.bottom() {
             i.boxed(card);
         }
         if rows.is_empty() {
-            i.gfx.text("Empty. Drag a bookmark here, or use Move to folder.", R::new(card.x + 18.0, y, card.w - 36.0, BM_ROW_H), lo.small, th.faint);
-            y += BM_ROW_H;
+            i.gfx.text("Empty. Drag a bookmark here, or use Move to folder.", R::new(card.x + 18.0, y, card.w - 36.0, bm_row_h(i)), lo.small, th.faint);
+            y += bm_row_h(i);
         }
         for (n, m) in rows.iter().enumerate() {
-            let r = R::new(card.x, y, card.w, BM_ROW_H);
-            y += BM_ROW_H;
+            let r = R::new(card.x, y, card.w, bm_row_h(i));
+            y += bm_row_h(i);
             if r.bottom() < top || r.y > st.bottom() {
                 continue;
             }
@@ -2704,16 +2764,16 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
             let name = if m.title.is_empty() { m.url.clone() } else { m.title.clone() };
             let host = super::host(&m.url);
             let fade = if lifted { 0.4 } else { 1.0 };
-            site_icon(i, R::new(r.x + 18.0, r.y + (BM_ROW_H - 18.0) / 2.0, 18.0, 18.0), &host);
+            site_icon(i, R::new(r.x + 18.0, r.y + (bm_row_h(i) - 18.0) / 2.0, 18.0, 18.0), &host);
             let hf = lo.mono_at(11.5, 450);
             let hw = (i.gfx.measure(&host, hf) + 4.0).min(240.0);
             let hx = r.right() - 18.0 - hw - if hov { 30.0 } else { 0.0 };
             let tx = r.x + 48.0;
-            i.gfx.text_own(&name, R::new(tx, r.y, (hx - lo.s4 - tx).max(60.0), BM_ROW_H), lo.body, th.text.alpha(fade));
-            i.gfx.text(&host, R::new(hx, r.y, hw, BM_ROW_H), hf.align(Align::Right), th.faint.alpha(fade));
+            i.gfx.text_own(&name, R::new(tx, r.y, (hx - lo.s4 - tx).max(60.0), bm_row_h(i)), lo.body, th.text.alpha(fade));
+            i.gfx.text(&host, R::new(hx, r.y, hw, bm_row_h(i)), hf.align(Align::Right), th.faint.alpha(fade));
             i.hit(r, open);
             if hov && dragging.is_none() {
-                let xr = R::new(r.right() - 42.0, r.y + (BM_ROW_H - 28.0) / 2.0, 28.0, 28.0);
+                let xr = R::new(r.right() - 42.0, r.y + (bm_row_h(i) - 28.0) / 2.0, 28.0, 28.0);
                 let xh = i.is_hover(&rm);
                 if xh {
                     i.gfx.round(xr, lo.round(28.0), th.press);
@@ -3089,12 +3149,13 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     }
     let body = R::new(nav.right() + 1.0, st.y + head, st.w - nav.w - 1.0, st.h - head);
     let col = R::new(body.x + 40.0, body.y, (body.w - 96.0).clamp(160.0, 720.0), body.h);
-    let inner = |r: R| R::new(r.x + 18.0, r.y, r.w - 36.0, r.h);
+    let pad = if i.look.ascii() { 0.0 } else { 18.0 };
+    let inner = |r: R| R::new(r.x + pad, r.y, r.w - 2.0 * pad, r.h);
     let mark = i.hits.len();
     i.gfx.measure_only(true);
     let heights: Vec<Vec<f32>> = schema
         .iter()
-        .map(|(_, items)| items.iter().map(|it| draw_item(i, it, R::new(inner(col).x, 0.0, inner(col).w, 54.0), s) + 1.0).collect())
+        .map(|(_, items)| items.iter().map(|it| draw_item(i, it, R::new(inner(col).x, 0.0, inner(col).w, 54.0), s) + if lo.ascii() { 0.0 } else { 1.0 }).collect())
         .collect();
     i.gfx.measure_only(false);
     i.hits.truncate(mark);
@@ -3313,7 +3374,8 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
     };
     y = title_block(i, col, y, "Site settings", &sub);
     const ROW: f32 = 50.0;
-    let inner = |r: R| R::new(r.x + 18.0, r.y, r.w - 36.0, r.h);
+    let pad = if i.look.ascii() { 0.0 } else { 18.0 };
+    let inner = |r: R| R::new(r.x + pad, r.y, r.w - 2.0 * pad, r.h);
 
     y = group_label(i, col, y, "Pages open at", 0);
     let range = Item::Range(
@@ -3540,13 +3602,15 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
     let mem_r = cpu_r - 72.0;
     let bar_x = mem_r - 80.0 - i.look.s4 - 96.0;
     let name_w = (if narrow { mem_r - 80.0 } else { bar_x } - i.look.s4 - col.x).max(80.0);
-    i.label("Tab", R::new(col.x, y, 200.0, 20.0), th.faint);
+    let typed = i.look.ascii();
+    i.label("Tab", R::new(col.x, y, 200.0, if typed { row_h } else { 20.0 }), th.faint);
     for (label, right) in [("Memory", mem_r), ("CPU", cpu_r), ("Network", net_r)] {
         let lw = i.gfx.measure_tracked(&crate::lang::t(label).to_uppercase(), i.look.label, i.look.label_track);
-        i.label(label, R::new(right - lw, y, lw + 4.0, 20.0), th.faint);
+        i.label(label, R::new(right - lw, y, lw + if typed { 0.0 } else { 4.0 }, if typed { row_h } else { 20.0 }), th.faint);
     }
-    y += 24.0;
-    i.gfx.line(col.x, y, col.right(), y, th.line, 1.0);
+    y += if typed { 2.0 * row_h } else { 24.0 };
+    let under = if typed { y - row_h / 2.0 } else { y };
+    i.gfx.line(col.x, under, col.right(), under, th.line, 1.0);
 
     let total_mem = t["mem"].as_f64().unwrap_or(0.0).max(1.0);
     let mut rows: Vec<UsageRow> = Vec::new();

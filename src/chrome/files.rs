@@ -659,8 +659,9 @@ fn geometry(i: &Inner, card: &FileCard) -> (R, Vec<R>, Vec<R>, Vec<(String, R)>,
     let up = R::new(path_box.right() + 8.0, path_box.y, 44.0, 30.0);
     let label_y = path_box.bottom() + 8.0;
     let cols_top = label_y + 18.0;
-    let cancel = R::new(rect.right() - PAD - 84.0, rect.bottom() - PAD - 28.0, 84.0, 28.0);
-    let go = R::new(cancel.x - 8.0 - 84.0, cancel.y, 84.0, 28.0);
+    let wide = if i.look.ascii() { i.choice_w("Cancel") } else { 84.0 };
+    let cancel = R::new(rect.right() - PAD - wide, rect.bottom() - PAD - 28.0, wide, 28.0);
+    let go = R::new(cancel.x - 8.0 - wide, cancel.y, wide, 28.0);
     let name_box = if card.what.save() {
         R::new(rect.x + PAD + LEFT_W + 12.0, go.y - 8.0 - 26.0, rect.right() - PAD - (rect.x + PAD + LEFT_W + 12.0), 26.0)
     } else {
@@ -732,6 +733,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
     i.gfx.text_own(&path, R::new(path_box.x + pad, path_box.y, path_box.w - 2.0 * pad, path_box.h), lo.font(12.5, 450), th.text);
     i.hit(path_box, Hit::FilePath);
     let hov = i.is_hover(&Hit::FileUp);
+    let up = i.even_pill(up, "Up");
     i.gfx.round(up, 6.0, if hov { th.hover } else { th.raise });
     i.gfx.round_stroke(up, 6.0, th.line, 1.0);
     i.gfx.text("Up", up, lo.font(12.0, 500).align(Align::Center), if hov { th.text } else { th.dim });

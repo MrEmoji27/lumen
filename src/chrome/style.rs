@@ -231,9 +231,23 @@ impl Look {
     }
 
     /// The room round a page: at its sides, and above and below it.
-    pub fn page_gap(s: &Settings, gap: f32) -> (f32, f32) {
-        let k = s.font_scale as f32 / 100.0;
-        if style_of(s) == Style::Ascii { (8.0 * k, 18.0 * k) } else { (gap, gap) }
+    pub fn page_gap(s: &Settings, gap: f32, k: f32) -> (f32, f32) {
+        Self::typed_cell(s, k).unwrap_or((gap, gap))
+    }
+
+    /// The ASCII look's cell, before there is anything drawn. `k` is the pixels in one unit.
+    pub fn typed_cell(s: &Settings, k: f32) -> Option<(f32, f32)> {
+        (style_of(s) == Style::Ascii).then(|| super::gfx::ascii::cell_of(s.font_scale as f32 / 100.0, k))
+    }
+
+    /// How wide the sidebar is. In the ASCII look whole columns, and an odd number of them when it is narrow: that has a middle.
+    pub fn side_w(s: &Settings, narrow: bool, k: f32) -> f32 {
+        match (Self::typed_cell(s, k), narrow) {
+            (Some((cw, _)), true) => 7.0 * cw,
+            (Some((cw, _)), false) => (s.sidebar_width as f32 / cw).round() * cw,
+            (None, true) => 56.0,
+            (None, false) => s.sidebar_width as f32,
+        }
     }
 
     pub fn font(&self, size: f32, weight: u32) -> Font {

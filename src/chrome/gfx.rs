@@ -615,6 +615,9 @@ impl Gfx {
             return;
         }
         self.tell(|| Note::Text(r, s.to_string()));
+        if self.type_rows(&self.said(s), r, f, c) {
+            return;
+        }
         let Some(fmt) = self.format(f) else { return };
         let w = wide(&self.said(s));
         unsafe {

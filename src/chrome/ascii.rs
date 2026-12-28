@@ -6,8 +6,8 @@ use super::theme::Color;
 use super::*;
 
 const LAMP_MS: u32 = 700;
-/// Rows of the memory box, its lines counted.
-const MEM_ROWS: f32 = 4.0;
+/// Rows of the memory box. Its top line is the bottom line of the tabs.
+const MEM_ROWS: f32 = 3.0;
 
 /// Where things stand in a sidebar. The `f32`s are the middles of rows.
 pub(super) struct Side {
@@ -20,6 +20,8 @@ pub(super) struct Side {
     pub top: f32,
     pub bottom: f32,
     pub list: R,
+    /// The address box stands right on the tabs: they share a line.
+    pub joined: bool,
 }
 
 struct Start {
@@ -63,11 +65,11 @@ impl Inner {
 
     pub(super) fn row(&self, x: f32, right: f32, cy: f32) -> R {
         let h = self.cell().1;
-        R::new(x, cy - h / 2.0, (right - x).max(0.0), h)
+        self.gfx.cols(R::new(x, cy - h / 2.0, (right - x).max(0.0), h))
     }
 
     /// A sign that is a button. `x` is where the sign starts; the place to click is a cell wider on each side.
-    fn sign(&mut self, x: f32, cy: f32, sign: &str, hit: Hit, on: bool, ink: Color) {
+    pub(super) fn sign(&mut self, x: f32, cy: f32, sign: &str, hit: Hit, on: bool, ink: Color) {
         let cw = self.cell().0;
         let w = sign.chars().count() as f32 * cw;
         let r = self.row(x - cw, x + w + cw, cy);
@@ -81,6 +83,19 @@ impl Inner {
         if on {
             self.hit(r, hit);
         }
+    }
+
+    /// A sign of the narrow sidebar: in its middle, and all of the row is the button.
+    fn sign_mid(&mut self, g: &Side, cy: f32, sign: &str, hit: Hit) {
+        let cw = self.cell().0;
+        let th = self.look.theme;
+        let r = self.row(g.x + cw, g.right - cw, cy);
+        let (over, quit) = (self.is_hover(&hit), hit == Hit::Close);
+        if over {
+            self.gfx.fill(r, if quit { th.danger } else { th.hover });
+        }
+        self.gfx.put_mid(sign, (g.x + g.right) / 2.0, cy, true, if over && quit { th.bg } else { th.text });
+        self.hit(r, hit);
     }
 
     /// `[ words ]`, bright under the mouse. Gives back its right end.
@@ -105,10 +120,12 @@ impl Inner {
     pub(super) fn typed_side(&self, s: &UiState, sb: R, small: bool) -> Side {
         let (cw, ch) = self.cell();
         let bar = self.look.kind.top_toolbar();
-        let w = (sb.w / cw).floor() * cw;
-        let x = if self.cards_right() { sb.x } else { sb.right() - w };
+        let w = (sb.w / cw).round() * cw;
+        let x = (sb.x / cw + 0.01).floor() * cw;
+        let between = !small && (self.ws_h(s) > 0.0 || !s.listen.is_empty() || !s.kdbx.is_empty()) || !s.essentials.is_empty();
+        let joined = !bar && !small && !between;
         let first = sb.y + ch / 2.0 + if bar { 0.0 } else { 6.0 };
-        let mut n = if bar { 0.0 } else if small { 6.0 } else { 4.0 };
+        let mut n = if bar { 0.0 } else if small { 7.0 } else if joined { 3.0 } else { 4.0 };
         let mut take = |on: bool, rows: f32| {
             let at = first + n * ch;
             n += if on { rows } else { 0.0 };
@@ -122,7 +139,7 @@ impl Inner {
         let foot = self.typed_foot(small);
         let bottom = sb.bottom() - 4.0 - foot * ch - ch / 2.0;
         let list = R::new(x + cw, top + ch / 2.0, w - 2.0 * cw, (bottom - top - ch).max(1.0));
-        Side { x, right: x + w, first, ws, chips, ess, top, bottom, list }
+        Side { x, right: x + w, first, ws, chips, ess, top, bottom, list, joined }
     }
 
     fn typed_foot(&self, small: bool) -> f32 {
@@ -146,11 +163,9 @@ impl Inner {
         self.hit(R::new(sb.x, sb.y, sb.w, if bar { 6.0 } else { ch + 8.0 }), Hit::Drag);
         if !bar && small {
             let loading = s.active_tab().is_some_and(|t| t.loading);
-            let keys = [("X", Hit::Close), ("[]", Hit::Max), ("_", Hit::Min), (if self.cards_right() { "<<" } else { ">>" }, Hit::Sidebar), (if loading { "x" } else { "F5" }, Hit::Reload), (">_", Hit::Omni)];
-            for (n, (sign, hit)) in keys.into_iter().enumerate() {
-                let x = if sign.len() == 1 { g.x + 3.0 * cw } else { g.x + 2.0 * cw };
-                let ink = if hit == Hit::Omni { th.accent } else { th.text };
-                self.sign(x, g.first + n as f32 * ch, sign, hit, true, ink);
+            let keys = [(0, "X", Hit::Close), (1, "[]", Hit::Max), (2, "-", Hit::Min), (4, if self.cards_right() { "<<" } else { ">>" }, Hit::Sidebar), (5, if loading { "x" } else { "F5" }, Hit::Reload), (6, ">_", Hit::Omni)];
+            for (n, sign, hit) in keys {
+                self.sign_mid(&g, g.first + n as f32 * ch, sign, hit);
             }
         } else if !bar {
             self.typed_nav(s, g.x + cw, g.first, true);
@@ -161,12 +176,14 @@ impl Inner {
         self.typed_chips(s, &g, small);
         self.typed_essentials(s, &g, small);
         let edge = th.line;
+        let tabs = R::new(g.x, g.top, g.right - g.x, g.bottom - g.top);
         if small {
-            self.gfx.frame(R::new(g.x, g.top, g.right - g.x, g.bottom - g.top), "", th.text, None, edge);
+            self.gfx.frame(tabs, "", th.text, None, edge);
         } else {
             let name = s.workspaces.get(s.active_workspace).filter(|_| s.workspaces.len() > 1).map(|w| w.name.to_lowercase()).unwrap_or_else(|| low("Tabs"));
             let hov = self.is_hover(&Hit::NewTab);
-            let plus = self.gfx.frame(R::new(g.x, g.top, g.right - g.x, g.bottom - g.top), &name, th.text, Some(("+", if hov { th.accent } else { th.text })), edge);
+            let more = Some(("+", if hov { th.accent } else { th.text }));
+            let plus = if self.look.show_memory { self.gfx.lid(tabs, &name, th.text, more, edge) } else { self.gfx.frame(tabs, &name, th.text, more, edge) };
             self.hit(plus, Hit::NewTab);
         }
         self.told("tabs", |i| i.draw_tab_list(s, sb, small));
@@ -223,7 +240,7 @@ impl Inner {
         let sb = self.sidebar().unwrap_or_default();
         let g = self.typed_side(s, sb, s.compact());
         if s.compact() {
-            return self.row(g.x + cw, g.right - cw, g.first + 5.0 * ch);
+            return self.row(g.x + cw, g.right - cw, g.first + 6.0 * ch);
         }
         R::new(g.x, g.first + ch, g.right - g.x, 2.0 * ch)
     }
@@ -251,7 +268,8 @@ impl Inner {
         self.gfx.clear(o);
         self.hit(R::new(o.x, o.y - 6.0, o.w, o.h + 12.0), Hit::Omni);
         let ink = if on || self.is_hover(&Hit::SiteInfo) || self.site_open { th.accent } else { th.text };
-        let at = self.gfx.frame(o, &title, ink, more, edge);
+        let joined = !lo.kind.top_toolbar() && self.sidebar().is_some_and(|sb| self.typed_side(s, sb, s.compact()).joined);
+        let at = if joined { self.gfx.lid(o, &title, ink, more, edge) } else { self.gfx.frame(o, &title, ink, more, edge) };
         if zoom.is_some() {
             self.hit(at, Hit::ZoomChip);
         }
@@ -384,6 +402,7 @@ impl Inner {
         let lo = self.look.clone();
         let th = lo.theme;
         let (cw, _) = self.cell();
+        let r = self.gfx.cols(r);
         let cy = r.y + r.h / 2.0;
         let on = t.id == s.active;
         let hov = live && [Hit::Tab(t.id), Hit::TabX(t.id), Hit::TabSnd(t.id), Hit::TabPip(t.id), Hit::TabSlim(t.id)].iter().any(|h| self.is_hover(h));
@@ -423,12 +442,16 @@ impl Inner {
         } else {
             mem.map_or(" ", weigh)
         };
-        self.gfx.put(sign, r.x + cw, cy, true, if t.loading || heavy { hot } else { quiet });
+        let lead = if r.w < 5.5 * cw { 0.0 } else { cw };
+        self.gfx.put(sign, r.x + lead, cy, true, if t.loading || heavy { hot } else { quiet });
         let name = Self::tab_name(t);
         if r.w < 9.0 * cw {
-            let letter = if t.status == "new" { "~".into() } else { name.chars().next().unwrap_or('.').to_uppercase().to_string() };
+            let letter = if t.status == "new" { ">".into() } else { name.chars().next().unwrap_or('.').to_uppercase().to_string() };
             let ink = if on { th.pill_ink } else if sleeps { th.dim } else { th.text };
-            self.gfx.text_own(&letter, self.row(r.x + 3.0 * cw, r.x + 5.0 * cw, cy), if sleeps { lo.body } else { lo.body_strong }, ink);
+            self.gfx.text_own(&letter, self.row(r.x + lead + 2.0 * cw, r.x + lead + 4.0 * cw, cy), if sleeps { lo.body } else { lo.body_strong }, ink);
+            if (t.audio || t.muted || t.call) && live {
+                self.sign(r.x + lead + 4.0 * cw, cy, if t.muted { "-" } else { "~" }, Hit::TabSnd(t.id), true, hot);
+            }
             return;
         }
         let mut end = r.right() - cw;
@@ -491,6 +514,8 @@ impl Inner {
             end = word(self, "sv", None, quiet, end);
         }
         let ink = if on { th.pill_ink } else if sleeps { th.dim } else { th.text };
+        let room = ((end - r.x) / cw).round() as usize;
+        let name: String = if room < 15 { name.chars().take(room.saturating_sub(3)).collect() } else { name };
         self.gfx.text_own(&name, self.row(r.x + 3.0 * cw, end, cy), if on { lo.body_strong } else { lo.body }, ink);
     }
 
@@ -525,20 +550,22 @@ impl Inner {
         if small {
             if lo.show_memory {
                 let t = s.mem.map_or_else(|| "-".into(), |(b, _)| mem_short(b));
-                let hov = self.is_hover(&Hit::Mem);
-                self.gfx.text_own(&t, self.row(g.x, g.right - cw, cy), lo.body.align(Align::Right), if hov { th.text } else { th.dim });
-                self.hit(self.row(g.x, g.right, cy), Hit::Mem);
+                let r = self.row(g.x, g.right, cy);
+                self.gfx.put_mid(&t, (g.x + g.right) / 2.0, cy, false, if self.is_hover(&Hit::Mem) { th.text } else { th.dim });
+                self.gfx.tell(|| access::Note::Text(r, t));
+                self.hit(r, Hit::Mem);
                 cy += ch;
             }
             if lo.footer_btns {
-                self.sign(g.x + cw, cy, "dl", Hit::DlFooter, true, th.text);
-                self.gfx.put(&count, g.x + 4.0 * cw, cy, true, th.accent);
-                self.sign(g.x + cw, cy + ch, "cfg", Hit::Gear, true, th.text);
+                let gap = if count.is_empty() { 0 } else { count.len() + 1 };
+                self.sign_mid(g, cy, &format!("dl{}", " ".repeat(gap)), Hit::DlFooter);
+                self.gfx.put_mid(&format!("   {count}"), (g.x + g.right) / 2.0, cy, true, th.accent);
+                self.sign_mid(g, cy + ch, "cfg", Hit::Gear);
             }
             return;
         }
         if lo.show_memory {
-            self.typed_memory(s, g, cy);
+            self.typed_memory(s, g, g.bottom);
             cy += MEM_ROWS * ch;
         }
         if !lo.footer_btns {
@@ -587,7 +614,7 @@ impl Inner {
         let own = over.as_ref().and_then(|t| tabs.iter().find(|(id, _)| *id == t.id)).copied();
         let unit = if g.right - g.x < 28.0 * cw { "" } else { "B" };
         let total = s.mem.map(|(b, _)| format!("{}{unit}", mem_short(b)));
-        let r = R::new(g.x, top, g.right - g.x, (MEM_ROWS - 1.0) * ch);
+        let r = R::new(g.x, top, g.right - g.x, MEM_ROWS * ch);
         let shown = own.map(|(_, b)| format!("{}{unit}", mem_short(b))).or(total);
         let name = if s.battery { format!("{}, bat", low("Memory")) } else { low("Memory") };
         self.gfx.frame(r, &name, th.text, shown.as_deref().map(|t| (t, if own.is_some() { th.text } else { th.dim })), th.line);
@@ -893,6 +920,17 @@ impl Inner {
         if under { ((n + 2.0) * ch, cy + n * ch) } else { ((n + 1.0) * ch, cy) }
     }
 
+    /// A button as wide as it leaves the same room left and right of its words.
+    pub(super) fn even_pill(&self, r: R, words: &str) -> R {
+        if !self.look.ascii() {
+            return r;
+        }
+        let cw = self.cell().0;
+        let r = self.gfx.cols(r);
+        let odd = ((r.w - self.gfx.measure(words, self.look.body)) / cw).round() as i32 % 2 != 0;
+        if odd { R::new(r.x + cw, r.y, r.w - cw, r.h) } else { r }
+    }
+
     pub(super) fn choice_w(&self, words: &str) -> f32 {
         self.gfx.measure(words, self.look.body) + 4.0 * self.cell().0
     }
@@ -927,7 +965,7 @@ impl Inner {
             }
             x = self.typed_choice(x, cy, words, *on, hit.clone()) + 2.0 * cw;
         }
-        cy + 1.5 * ch
+        cy + 1.25 * ch
     }
 
     /// `[=====#.....]`. Gives the part the mouse drags along.
@@ -946,10 +984,17 @@ impl Inner {
         R::new(x + cw * 1.5, cy - 2.0, (N - 1) as f32 * cw, 4.0)
     }
 
-    /// The head of a page: its name, what it says about itself, a double line. Gives where the page starts.
+    /// The head of a page: its name, what it says about itself, a double line under all of the page. Gives where the page starts.
     pub(super) fn typed_title(&mut self, col: R, y: f32, title: &str, sub: &str) -> f32 {
-        let room = 9.0 * self.cell().0;
-        self.typed_title_by(col, y, title, sub, room)
+        self.typed_title_by(col, y, title, sub, 0.0)
+    }
+
+    /// Where the head of a page starts and ends, with room for the ways out of it.
+    pub(super) fn typed_head(&self, col: R) -> (f32, f32) {
+        let cw = self.cell().0;
+        let (sx, _, sw, _) = self.state.as_ref().map_or((col.x, 0.0, col.w, 0.0), |s| s.stage);
+        let back = pages::back_words(self).map_or(0.0, |w| self.choice_w(&w) + 2.0 * cw);
+        (self.gfx.col(sx + 2.0 * cw + back), self.gfx.col(sx + sw - 11.0 * cw))
     }
 
     /// The same, with this much room kept free at its right for a button.
@@ -960,19 +1005,21 @@ impl Inner {
         let (cw, ch) = self.cell();
         let cy = y + ch / 2.0;
         let name = lang::t(title).to_uppercase();
-        let end = col.x + self.gfx.measure_own(&name, lo.body_strong);
-        self.gfx.tell(|| access::Note::Head(1, self.row(col.x, col.right(), cy), name.clone()));
+        let (x, right) = self.typed_head(col);
+        let end = x + self.gfx.measure_own(&name, lo.body_strong);
+        self.gfx.tell(|| access::Note::Head(1, self.row(x, right, cy), name.clone()));
         let (typed, going) = self.typed_so_far(title, &name);
         if going {
-            self.gfx.put("_", col.x + self.gfx.measure_own(&typed, lo.body_strong), cy, true, th.accent);
+            self.gfx.put("_", x + self.gfx.measure_own(&typed, lo.body_strong), cy, true, th.accent);
         }
-        self.gfx.unsaid(|| self.gfx.text_own(&typed, self.row(col.x, col.right(), cy), lo.body_strong, th.text));
-        self.gfx.rule(col.x, col.right(), cy + ch, true, lo.cells().map_or(th.line, |c| c.edge));
-        let sub = lang::t(sub).trim_end_matches('.').to_string();
-        let w = self.gfx.measure_own(&sub, lo.body);
-        let from = (col.x + (col.w - w) / 2.0).max(end + 3.0 * cw);
-        if from + w <= col.right() - room {
-            self.gfx.text_own(&sub, self.row(from, col.right(), cy), lo.body, th.dim);
+        self.gfx.unsaid(|| self.gfx.text_own(&typed, self.row(x, right, cy), lo.body_strong, th.text));
+        if let Some((sx, _, sw, _)) = self.state.as_ref().map(|s| s.stage) {
+            self.gfx.rule(sx + 2.0 * cw, sx + sw - 2.0 * cw, cy + ch, true, lo.cells().map_or(th.line, |c| c.edge));
+        }
+        let sub = gfx::ascii::plain(lang::t(sub).trim_end_matches('.')).into_owned();
+        let from = end + 3.0 * cw;
+        if from + self.gfx.measure_own(&sub, lo.body) <= right - room {
+            self.gfx.text_own(&sub, self.row(from, right, cy), lo.body, th.dim);
             return y + 3.0 * ch;
         }
         let lines = pages::wrap_lines(self, &sub, lo.body, col.w);

@@ -237,6 +237,7 @@ pub struct UiState {
     pub panel: &'static str,
     pub back: &'static str,
     pub peek: bool,
+    pub side_w: f32,
     pub full: bool,
     pub stage: (f32, f32, f32, f32),
     pub mem: Option<(u64, u32)>,
@@ -423,7 +424,7 @@ impl UiState {
         if self.compact() || (self.workspaces.len() < 2 && !self.glance) { 0.0 } else { 32.0 }
     }
     pub fn sidebar_w(&self) -> f32 {
-        if self.compact() { 56.0 } else { self.settings.sidebar_width as f32 }
+        self.side_w
     }
 }
 
@@ -2662,8 +2663,8 @@ impl Inner {
         let row = self.look.ascii().then(|| self.cell().1 + 2.0);
         let place = |e: HWND, r: R, show: bool| unsafe {
             if show {
-                let r = row.map_or(r, |h| R::new(r.x, r.y + (r.h - h) / 2.0, r.w, h));
-                let _ = MoveWindow(e, (r.x * k) as i32, (r.y * k) as i32, (r.w * k) as i32, (r.h * k) as i32, true);
+                let r = row.map_or(r, |h| self.gfx.cols(R::new(r.x, r.y + (r.h - h) / 2.0, r.w, h)));
+                let _ = MoveWindow(e, (r.x * k + 0.01) as i32, (r.y * k) as i32, (r.w * k) as i32, (r.h * k) as i32, true);
                 let _ = ShowWindow(e, SW_SHOWNA);
             } else {
                 let _ = ShowWindow(e, SW_HIDE);
@@ -3982,7 +3983,7 @@ impl Inner {
         let c = if hov { th.text } else { th.faint };
         if typed.is_some() {
             let cw = self.cell().0;
-            self.gfx.put("+", nr.x + if compact { 3.0 } else { 1.0 } * cw, nr.y + nr.h / 2.0, false, c);
+            self.gfx.put("+", nr.x + if compact { 2.0 } else { 1.0 } * cw, nr.y + nr.h / 2.0, false, c);
             if !compact {
                 self.gfx.text("New tab", R::new(nr.x + 3.0 * cw, nr.y, nr.w - 4.0 * cw, nr.h), lo.body, c);
             }
@@ -4045,9 +4046,10 @@ impl Inner {
         let ink = if hov || lit { th.text } else { th.dim }.alpha(alpha);
         if lo.ascii() {
             let cw = self.cell().0;
-            self.gfx.put(if head.shut { ">" } else { "v" }, r.x + cw, r.y + r.h / 2.0, true, ink);
+            let lead = if small { 0.0 } else { cw };
+            self.gfx.put(if head.shut { ">" } else { "v" }, r.x + lead, r.y + r.h / 2.0, true, ink);
             let name = if small { head.folder.chars().take(1).collect() } else if head.shut { format!("{} ({tabs})", head.folder) } else { head.folder.clone() };
-            self.gfx.text_own(&name, R::new(r.x + 3.0 * cw, r.y, r.w - 4.0 * cw, r.h), lo.body_strong, ink);
+            self.gfx.text_own(&name, R::new(r.x + lead + 2.0 * cw, r.y, r.w - lead - 3.0 * cw, r.h), lo.body_strong, ink);
             self.hit(r, hit);
             return;
         }
@@ -4672,7 +4674,8 @@ impl Inner {
         let rise = self.motion.enter(Id::Named("sugg"), Prop::Y, -6.0, 0.0, 150, Ease::OutCubic);
         let row_h = |sg: &Sugg| if sg.detail.is_empty() { 34.0 } else { 50.0 };
         let h = self.sugg.iter().map(row_h).sum::<f32>() + 12.0;
-        let box_ = R::new(o.x, o.bottom() + 6.0 - rise, o.w, h);
+        // In the ASCII look the card's own top line, 6 under its edge, is the line under the address.
+        let box_ = R::new(o.x, o.bottom() + if lo.ascii() { -6.0 } else { 6.0 - rise }, o.w, h);
         self.float_card(box_, a);
         let mut y = box_.y + 6.0;
         for i in 0..self.sugg.len() {
@@ -5583,6 +5586,7 @@ impl Inner {
     }
 
     fn pill_button(&mut self, r: R, label: &str, hit: Hit, primary: bool, a: f32) {
+        let r = self.even_pill(r, label);
         let lo = self.look.clone();
         let th = lo.theme;
         let hov = self.is_hover(&hit);

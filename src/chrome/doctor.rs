@@ -34,7 +34,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
         return;
     };
     if lo.ascii() {
-        let right = col.right().min(st.right() - 11.0 * i.cell().0);
+        let right = i.typed_head(col).1;
         i.typed_button(right, title_y + i.cell().1 / 2.0, "Check again", PageHit::DoctorRun, th.text);
     } else {
         outline_button(i, col.right() - again - 48.0, title_y + 4.0, "Check again", PageHit::DoctorRun, false);

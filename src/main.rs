@@ -124,7 +124,6 @@ const IDLE_TICK: Duration = Duration::from_secs(30);
 const MEM_TICK: Duration = Duration::from_secs(5);
 const MAX_CLOSED: usize = 25;
 const MAX_ESSENTIALS: usize = 12;
-const COMPACT_W: f64 = 56.0;
 const SAMPLE: Duration = Duration::from_millis(1000);
 const SAMPLE_FIRST: Duration = Duration::from_millis(400);
 const TAB_MEM_EVERY: Duration = Duration::from_secs(60);
@@ -1228,7 +1227,7 @@ fn main() {
 let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     let keep_seeding = settings.keep_seeding;
     let dl_limit = settings.download_limit_kbps;
-    let side_w = if settings.compact { COMPACT_W } else { settings.sidebar_width as f64 };
+    let side_w = chrome::Look::side_w(&settings, settings.compact, chrome::unit(HWND(ctx.window.hwnd() as _)) as f32) as f64;
     let bt_port = settings.ensure_bt_port();
     let upnp = upnp::Upnp::start(bt_port, settings.upnp);
     watch_low_memory(ctx.proxy.clone());
@@ -2380,8 +2379,12 @@ impl App {
         self.side_w
     }
 
+    fn pixels(&self) -> f32 {
+        chrome::unit(HWND(self.ctx.window.hwnd() as _)) as f32
+    }
+
     fn side_target(&self) -> f64 {
-        if self.settings.compact && !self.peek { COMPACT_W } else { self.settings.sidebar_width as f64 }
+        chrome::Look::side_w(&self.settings, self.settings.compact && !self.peek, self.pixels()) as f64
     }
 
     fn step_side(&mut self, now: Instant) -> bool {
@@ -2438,7 +2441,7 @@ impl App {
             self.settings.gap
         };
         let gap = if self.settings.look == "glass" { self.settings.gap.max(10) } else { gap } as f32;
-        let (gap, tall) = chrome::Look::page_gap(&self.settings, gap);
+        let (gap, tall) = chrome::Look::page_gap(&self.settings, gap, self.pixels());
         let (x, y, sw, sh) = chrome::layout::stage(
             self.layout_kind(),
             w as f32,
@@ -2448,6 +2451,7 @@ impl App {
             self.top_h() as f32,
             gap,
         );
+        let sw = chrome::Look::typed_cell(&self.settings, self.pixels()).map_or(sw, |(cw, _)| ((x + sw) / cw + 0.01).floor() * cw - x);
         (x as f64, (y + tall - gap) as f64, sw as f64, (sh - 2.0 * (tall - gap)).max(1.0) as f64)
     }
 
@@ -2750,6 +2754,7 @@ impl App {
                 panel: self.panel.name(),
                 back: self.panel_back.map_or("", Panel::name),
                 peek: self.peek,
+                side_w: self.side_target() as f32,
                 full: self.ui_full(),
                 stage: ((sx - off) as f32, sy as f32, sw as f32, sh as f32),
                 mem: self.mem,

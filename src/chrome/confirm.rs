@@ -101,7 +101,7 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let (x, foath) = super::float_col(area, i.cards_right());
     let labels = buttons_of(act);
     let f = i.look.font(12.5, 600);
-    let widths: Vec<f32> = labels.iter().map(|l| (i.gfx.measure(l, f) + 30.0).max(64.0)).collect();
+    let widths: Vec<f32> = labels.iter().map(|l| if i.look.ascii() { i.choice_w(l) } else { (i.gfx.measure(l, f) + 30.0).max(64.0) }).collect();
     let row = widths.iter().sum::<f32>() + GAP * (labels.len() as f32 - 1.0);
     let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. } | ConfirmKind::Picture);
     let w = if page { foath.max(380.0) } else { foath }.max(row + 2.0 * PAD);

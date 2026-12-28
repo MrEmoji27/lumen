@@ -18,6 +18,8 @@ a big batch of features bumps the middle one, everything else the last.
   sleeping tab too. A test holds it there.
 - **Pop-ups from download pages.** Some file hosts lay an ad over the button and press it with your first click. 20 of 20 such tricks
   are stopped now, 6 before. Honest links that open a window still do: 15 of 15.
+- **ASCII stands in one grid.** Letters, signs and frames used to start where they liked, half a character apart. Now the whole look
+  shares its columns: the narrow sidebar, the lists, the settings, the cards. It holds at every text size and sidebar width.
 - **The ASCII look moves, a little.** The clock's digits turn into the next ones. A card draws its own frame. The page's name is typed. A
   closed tab crumbles. The memory bar fills. A light runs through a download while bytes come in. Settings > Motion turns it off, and
   at rest it paints nothing.

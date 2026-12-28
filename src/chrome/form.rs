@@ -346,8 +346,9 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
         i.gfx.text_own(&shown, R::new(b.x + pad, b.y, b.w - 2.0 * pad, b.h), lo.font(13.0, 450), th.text);
     }
     let by = rect.bottom() - PAD - BTN_H;
-    let cancel = R::new(rect.right() - PAD - BTN_W, by, BTN_W, BTN_H);
-    let save = R::new(cancel.x - 8.0 - BTN_W, by, BTN_W, BTN_H);
+    let wide = if i.look.ascii() { i.choice_w("Cancel").max(i.choice_w(card.act.go())) } else { BTN_W };
+    let cancel = R::new(rect.right() - PAD - wide, by, wide, BTN_H);
+    let save = R::new(cancel.x - 8.0 - wide, by, wide, BTN_H);
     i.pill_button(save, card.act.go(), Hit::FormSave, true, 1.0);
     i.pill_button(cancel, "Cancel", Hit::FormCancel, false, 1.0);
     i.form = Some(card);

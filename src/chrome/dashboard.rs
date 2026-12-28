@@ -176,7 +176,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
             let msg = R::new(stop.x - 8.0 - msg_w, stop.y, msg_w, 30.0);
             i.gfx.text_own(&name, R::new(r.x + 36.0, r.y, 220.0, ROW), i.look.body_strong, th.text);
             let nw = i.gfx.measure_own(&name, i.look.body_strong) + 12.0;
-            i.gfx.text(&format!("· {note}"), R::new(r.x + 36.0 + nw, r.y, (msg.x - r.x - 48.0 - nw).max(0.0), ROW), i.look.small, th.faint);
+            i.gfx.text(&if i.look.ascii() { note } else { format!("· {note}") }, R::new(r.x + 36.0 + nw, r.y, (msg.x - r.x - 48.0 - nw).max(0.0), ROW), i.look.small, th.faint);
             for (b, label, icon, hit, live) in [
                 (msg, "Message", "send", Hit::AgentMessage(owner.clone(), name.clone()), false),
                 (stop, "Stop", "", Hit::AgentStopSession(owner.clone()), true),

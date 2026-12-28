@@ -37,6 +37,33 @@ pub struct Cells {
     pub(super) clock: RefCell<Option<super::lamp::Drawn>>,
 }
 
+/// How big a cell is, in units. `k` is the pixels in one unit: a cell is whole pixels.
+pub fn cell_of(scale: f32, k: f32) -> (f32, f32) {
+    ((CELL_W * scale * k).round().max(4.0) / k, (CELL_H * scale * k).round().max(8.0) / k)
+}
+
+/// The column nearest to `x`.
+fn column(x: f32, w: f32) -> f32 {
+    (x / w + 0.501).floor() * w
+}
+
+/// `s` cut at its spaces into rows of `room` signs.
+fn rows(s: &str, room: usize) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for word in s.split(' ') {
+        let last = out.last_mut().expect("one row");
+        if last.is_empty() {
+            last.push_str(word);
+        } else if last.chars().count() + 1 + word.chars().count() <= room {
+            last.push(' ');
+            last.push_str(word);
+        } else {
+            out.push(word.into());
+        }
+    }
+    out
+}
+
 /// The typed form of a sign that is not on a typewriter.
 pub fn plain(s: &str) -> Cow<'_, str> {
     if s.is_ascii() {
@@ -47,6 +74,7 @@ pub fn plain(s: &str) -> Cow<'_, str> {
         match c {
             '…' => out.push_str(".."),
             '·' | '•' if n == 0 => out.push('*'),
+            '·' if out.ends_with(' ') => {}
             '·' | '\u{a0}' | '\u{202f}' => out.push(' '),
             '•' => out.push('*'),
             '—' | '–' | '−' => out.push('-'),
@@ -159,7 +187,7 @@ impl Gfx {
 
     fn cells(&self, ask: Ask) -> Option<Cells> {
         let k = self.dpi / 96.0;
-        let (w, h) = ((CELL_W * ask.scale * k).round().max(4.0) / k, (CELL_H * ask.scale * k).round().max(8.0) / k);
+        let (w, h) = cell_of(ask.scale, k);
         let faces = [self.mono_face(DWRITE_FONT_WEIGHT_NORMAL)?, self.mono_face(DWRITE_FONT_WEIGHT_BOLD)?];
         unsafe {
             let mut m = DWRITE_FONT_METRICS::default();
@@ -238,6 +266,16 @@ impl Gfx {
         self.ids(c, s).map(|v| v.len() as f32 * c.w)
     }
 
+    /// The column of the window that `x` stands in. Everything typed stands in one, or two rows never line up.
+    pub fn col(&self, x: f32) -> f32 {
+        self.ascii.as_ref().map_or(x, |c| column(x, c.w))
+    }
+
+    pub fn cols(&self, r: R) -> R {
+        let x = self.col(r.x);
+        R::new(x, r.y, self.col(r.right()) - x, r.h)
+    }
+
     fn run(&self, ids: &[u16], x: f32, cy: f32, adv: f32, bold: bool, ink: Color) {
         self.glyphs(ids, &vec![adv; ids.len()], &[], x, cy, bold, ink);
     }
@@ -275,7 +313,16 @@ impl Gfx {
         if let Some(c) = &self.ascii
             && let Some(ids) = self.ids(c, s)
         {
-            self.run(&ids, x, cy, c.w, bold, ink);
+            self.run(&ids, column(x, c.w), cy, c.w, bold, ink);
+        }
+    }
+
+    /// Characters with their middle at `cx`, between two columns if it must be.
+    pub fn put_mid(&self, s: &str, cx: f32, cy: f32, bold: bool, ink: Color) {
+        if let Some(c) = &self.ascii
+            && let Some(ids) = self.ids(c, s)
+        {
+            self.run(&ids, cx - ids.len() as f32 * c.w / 2.0, cy, c.w, bold, ink);
         }
     }
 
@@ -283,7 +330,8 @@ impl Gfx {
     pub(super) fn type_text(&self, s: &str, r: R, f: Font, ink: Color) -> bool {
         let Some(c) = &self.ascii else { return false };
         let Some(mut ids) = self.ids(c, s) else { return false };
-        let room = ((r.w + 0.6) / c.w).floor().max(0.0) as usize;
+        let r = self.cols(r);
+        let room = (r.w / c.w).round().max(0.0) as usize;
         if ids.len() > room {
             let Some(dots) = self.ids(c, "..") else { return false };
             ids.truncate(if room > 3 { room - 2 } else { room });
@@ -294,21 +342,35 @@ impl Gfx {
         let w = ids.len() as f32 * c.w;
         let x = match f.align {
             Align::Left => r.x,
-            Align::Center => r.x + (r.w - w) / 2.0,
+            Align::Center => r.x + ((r.w - w) / c.w / 2.0).floor() * c.w,
             Align::Right => r.right() - w,
         };
         self.run(&ids, x, r.y + r.h / 2.0, c.w, f.weight >= 550, ink);
         true
     }
 
+    /// Words in as many rows as they need, a cell apart. True when they are drawn.
+    pub(super) fn type_rows(&self, s: &str, r: R, f: Font, ink: Color) -> bool {
+        let Some(c) = &self.ascii else { return false };
+        if self.ids(c, s).is_none() {
+            return false;
+        }
+        let r = self.cols(r);
+        for (n, l) in rows(s, (r.w / c.w).round() as usize).iter().enumerate() {
+            self.type_text(l, R::new(r.x, r.y + n as f32 * c.h, r.w, c.h), f, ink);
+        }
+        true
+    }
+
     fn row_of(&self, ch: char, x: f32, right: f32, cy: f32, bold: bool, ink: Color) {
         let Some(c) = &self.ascii else { return };
+        let (x, right) = (column(x, c.w), column(right, c.w));
         let n = ((right - x) / c.w).round() as usize;
         if n == 0 {
             return;
         }
         if let Some(id) = self.ids(c, ch.encode_utf8(&mut [0; 4])) {
-            self.run(&vec![id[0]; n], x, cy, (right - x) / n as f32, bold, ink);
+            self.run(&vec![id[0]; n], x, cy, c.w, bold, ink);
         }
     }
 
@@ -321,7 +383,7 @@ impl Gfx {
         let step = (bottom - top) / n as f32;
         if let Some(id) = self.ids(c, ch.encode_utf8(&mut [0; 4])) {
             let at: Vec<_> = (0..n).map(|i| DWRITE_GLYPH_OFFSET { advanceOffset: 0.0, ascenderOffset: -(i as f32) * step }).collect();
-            self.scatter(&vec![id[0]; n], &at, x, top + step / 2.0, false, ink);
+            self.scatter(&vec![id[0]; n], &at, column(x, c.w), top + step / 2.0, false, ink);
         }
     }
 
@@ -340,6 +402,7 @@ impl Gfx {
         if !c.ask.lines {
             return self.row_of(if double { '=' } else { '-' }, x, right, cy, false, ink);
         }
+        let (x, right) = (column(x, c.w), column(right, c.w));
         if double {
             self.thin(x, cy - 1.5, right, cy - 1.5, ink);
             self.thin(x, cy + 1.5, right, cy + 1.5, ink);
@@ -369,7 +432,21 @@ impl Gfx {
 
     /// A rule with a name in it, and maybe one more at its right end. Gives back where that one is.
     pub fn ruled(&self, x: f32, right: f32, cy: f32, title: &str, ink: Color, more: Option<(&str, Color)>, edge: Color) -> R {
+        self.ruled_in(x, right, cy, title, ink, more, edge, 0.0)
+    }
+
+    /// `inset`: a drawn line starts and ends in the middle of a corner, not at its edge.
+    #[allow(clippy::too_many_arguments)]
+    fn ruled_in(&self, x: f32, right: f32, cy: f32, title: &str, ink: Color, more: Option<(&str, Color)>, edge: Color, inset: f32) -> R {
         let Some(c) = &self.ascii else { return R::default() };
+        let line = |a: f32, b: f32| {
+            if inset > 0.0 {
+                self.thin(a.max(x + inset), cy, b.min(right - inset), cy, edge);
+            } else {
+                self.rule(a, b, cy, false, edge);
+            }
+        };
+        let (x, right) = (column(x, c.w), column(right, c.w));
         let mut from = x;
         let mut to = right;
         let mut at = R::default();
@@ -377,36 +454,49 @@ impl Gfx {
             let w = self.plate_w(s);
             at = R::new(right - c.w - w, cy - c.h / 2.0, w, c.h);
             self.plate(s, at.x, cy, m, edge);
-            self.rule(at.right(), right, cy, false, edge);
+            line(at.right(), right);
             to = at.x;
         }
         if !title.is_empty() {
             let room = ((to - x) / c.w).floor() as usize;
             let title: String = if title.chars().count() + 6 > room { title.chars().take(room.saturating_sub(6)).collect() } else { title.into() };
-            self.rule(x, x + c.w, cy, false, edge);
+            line(x, x + c.w);
             from = x + c.w + self.plate(&title, x + c.w, cy, ink, edge);
         }
-        self.rule(from, to, cy, false, edge);
+        line(from, to);
         at
     }
 
     /// A box. Its lines run through the middle of its outermost cells.
     pub fn frame(&self, r: R, title: &str, ink: Color, more: Option<(&str, Color)>, edge: Color) -> R {
+        let at = self.lid(r, title, ink, more, edge);
+        let r = self.cols(r);
+        let Some(c) = &self.ascii else { return at };
+        if c.ask.lines {
+            self.thin(r.x + c.w / 2.0, r.bottom(), r.right() - c.w / 2.0, r.bottom(), edge);
+        } else {
+            self.put("+", r.x, r.bottom(), false, edge);
+            self.put("+", r.right() - c.w, r.bottom(), false, edge);
+            self.rule(r.x + c.w, r.right() - c.w, r.bottom(), false, edge);
+        }
+        at
+    }
+
+    /// A box with no bottom: the box under it has a top, and one line is enough for both.
+    pub fn lid(&self, r: R, title: &str, ink: Color, more: Option<(&str, Color)>, edge: Color) -> R {
         let Some(c) = &self.ascii else { return R::default() };
+        let r = self.cols(r);
         let (l, rt) = (r.x, r.right() - c.w);
         if c.ask.lines {
             let h = c.w / 2.0;
-            let at = self.ruled(l + h, rt + h, r.y, title, ink, more, edge);
-            self.thin(l + h, r.bottom(), rt + h, r.bottom(), edge);
+            let at = self.ruled_in(l, rt + c.w, r.y, title, ink, more, edge, h);
             self.thin(l + h, r.y, l + h, r.bottom(), edge);
             self.thin(rt + h, r.y, rt + h, r.bottom(), edge);
             return at;
         }
         let at = self.ruled(l + c.w, rt, r.y, title, ink, more, edge);
-        for (x, y) in [(l, r.y), (rt, r.y), (l, r.bottom()), (rt, r.bottom())] {
-            self.put("+", x, y, false, edge);
-        }
-        self.rule(l + c.w, rt, r.bottom(), false, edge);
+        self.put("+", l, r.y, false, edge);
+        self.put("+", rt, r.y, false, edge);
         let gap = c.h / 2.0;
         self.column_of('|', l, r.y + gap, r.bottom() - gap, edge);
         self.column_of('|', rt, r.y + gap, r.bottom() - gap, edge);
@@ -432,6 +522,7 @@ impl Gfx {
     /// Plain ground under a text box: Windows paints the box in one colour, and a band would show round it.
     pub fn clear(&self, r: R) {
         if let Some(c) = &self.ascii {
+            let r = self.cols(r);
             self.fill(R::new(r.x + c.w / 2.0, r.y, r.w - c.w, r.h), c.ask.bg);
         }
     }
@@ -440,6 +531,7 @@ impl Gfx {
     pub fn wall(&self, x: f32, top: f32, bottom: f32, edge: Color) {
         let Some(c) = &self.ascii else { return };
         if c.ask.lines {
+            let x = column(x, c.w);
             self.thin(x + c.w / 2.0, top - c.h / 2.0, x + c.w / 2.0, bottom + c.h / 2.0, edge);
         } else {
             self.column_of('|', x, top, bottom, edge);
@@ -496,6 +588,7 @@ impl Gfx {
     /// A box that floats: double lines across, and a shadow of colons right and below.
     pub fn card(&self, r: R, edge: Color, shade: Color, part: f32) {
         let Some(c) = &self.ascii else { return };
+        let r = self.cols(r);
         if part < 1.0 {
             return self.card_part(r, edge, shade, part);
         }
@@ -547,18 +640,19 @@ impl Gfx {
         }
         let cy = r.y + r.h / 2.0;
         if r.h <= BAR_H && r.w > 12.0 {
-            let n = (r.w / c.w).round();
-            self.paper(R::new(r.x, cy - c.h / 2.0 + 1.0, n * c.w, c.h - 2.0));
+            let r = self.cols(r);
+            self.paper(R::new(r.x, cy - c.h / 2.0 + 1.0, r.w, c.h - 2.0));
             let empty = contrast(ink, c.ask.bg) < 2.6;
-            self.row_of(if empty { '.' } else { '#' }, r.x, r.x + n * c.w, cy, false, if empty { c.ask.edge } else { ink });
+            self.row_of(if empty { '.' } else { '#' }, r.x, r.right(), cy, false, if empty { c.ask.edge } else { ink });
         } else if r.w <= BAR_H && r.h >= 2.0 * c.h {
             self.column_of('|', r.x + (r.w - c.w) / 2.0, r.y, r.bottom(), ink);
         } else if r.w <= 12.0 && r.h <= 12.0 {
             self.put("#", r.x + (r.w - c.w) / 2.0, cy, true, ink);
         } else if r.h > c.h && r.h <= 2.5 * c.h {
+            let r = self.cols(r);
             self.fill(R::new(r.x, cy - c.h / 2.0, r.w, c.h), ink);
         } else {
-            self.fill(r, ink);
+            self.fill(self.cols(r), ink);
         }
         true
     }
@@ -574,6 +668,7 @@ impl Gfx {
         }
         let cy = r.y + r.h / 2.0;
         let edge = if contrast(ink, c.ask.bg) < 2.6 { Color(c.ask.edge.0, c.ask.edge.1, c.ask.edge.2, ink.3) } else { ink };
+        let r = self.cols(r);
         self.put("[", r.x, cy, false, edge);
         self.put("]", r.right() - c.w, cy, false, edge);
         true
@@ -609,7 +704,8 @@ impl Gfx {
     pub(super) fn type_icon(&self, name: &str, x: f32, y: f32, s: f32, ink: Color) -> bool {
         let Some(c) = &self.ascii else { return false };
         let sign = sign(name);
-        self.put(sign, x + (s - sign.len() as f32 * c.w) / 2.0, y + s / 2.0, true, ink);
+        // A hair to the left: a sign half a cell off goes to the column its neighbours start in.
+        self.put(sign, x + (s - sign.len() as f32 * c.w) / 2.0 - 0.06 * c.w, y + s / 2.0, true, ink);
         true
     }
 
@@ -627,10 +723,26 @@ mod tests {
 
     #[test]
     fn only_signs_of_a_typewriter() {
-        assert_eq!(plain("35% · 4 MB… – done"), "35%   4 MB.. - done");
+        assert_eq!(plain("35% · 4 MB… – done"), "35%  4 MB.. - done");
         assert_eq!(plain("· Work"), "* Work");
         assert_eq!(plain("Configurações"), "Configurações");
         assert!(matches!(plain("abc"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn what_is_as_wide_stays_as_wide_wherever_it_starts() {
+        for n in 0..80 {
+            let x = 100.0 + n as f32 / 10.0;
+            assert_eq!(((column(x + 24.0, 8.0) - column(x, 8.0)) / 8.0).round(), 3.0, "{x}");
+            assert!((column(x, 8.0) - x).abs() <= 4.01);
+        }
+    }
+
+    #[test]
+    fn rows_break_at_spaces() {
+        assert_eq!(rows("one two three", 7), ["one two", "three"]);
+        assert_eq!(rows("longerthanthat a", 4), ["longerthanthat", "a"]);
+        assert_eq!(rows("", 4), [""]);
     }
 
     #[test]
