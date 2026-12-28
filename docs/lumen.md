@@ -1,12 +1,12 @@
 # Lumen
 
-A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.9.0,
+A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.8.7,
 26 December 2026. Early, in daily use by one person, Windows only.
 
 ## Get it
 
-`lumen-0.9.0-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
-Or take `lumen-0.9.0-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
+`lumen-0.8.7-setup.exe` installs Lumen for your user, no admin needed, with a Start menu entry.
+Or take `lumen-0.8.7-win64.zip`, unpack it anywhere and run `lumen.exe`; nothing to install.
 Windows 10 or 11, 64-bit. Lumen is not signed yet, so the first time Windows may say it protected
 your PC: click **More info**, then **Run anyway**. Lumen needs Microsoft WebView2, which Windows
 nearly always has; the installer fetches it if not, and Lumen says so if it is missing. Your
@@ -302,7 +302,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   sidebar shows the memory number; past 1 GB it warms to red.
 - Tabs nobody opened for a while can close themselves into an archive, under History. Off at
   first (Settings > Performance), because a half-filled form is not noticed yet. Ten heavy sites
-  went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
+  went from 709 MB to 237 MB. Pins, Essentials, playing, private, locked and agent tabs are never archived.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
 - Passwords come in from the `.csv` file another browser or password manager exports (Settings >
