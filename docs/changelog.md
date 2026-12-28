@@ -7,9 +7,16 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
+## 0.8.8 — not out yet
+
+- **It brings what was built on 0.8.7.** The list is under 0.8.7, below "After it went out".
+
 ## 0.8.7 — 2026-12-28
 
 Three new things, two holes shut, three small fixes.
+
+More was built on 0.8.7 after it went out. That part is last in the list. The 0.8.7 you could download does not have it: it comes
+with 0.8.8.
 
 - **Hide this.** Right-click a part of a page, Hide this. A red box shows what goes. Bigger and Smaller change it. Hide it, and
   it is gone on that site for good. The site card brings it back.
@@ -24,6 +31,35 @@ Three new things, two holes shut, three small fixes.
 - **In the hybrid layout the sidebar button can be clicked.** It lay under the address bar.
 - **A note on the start page shows at the bottom,** like everywhere else. It lay under the tiles.
 - **Words in the small forms keep their tails.** The g and the y were cut off.
+
+### After it went out
+
+- **ASCII, a fourth look.** Every frame, button, switch and bar is typed. The clock is made of characters, and its colon lights the
+  digits. The mark before a tab says what it weighs, from a dot asleep to @ over 900 MB. Dark or light. Settings > Appearance >
+  Look. If you want real lines for the frames, there is a switch.
+- **A password manager.** Sign in somewhere and Lumen asks once: Save, Not now, Never. Click a login field and pick. Nothing goes
+  into a page before you pick it. Ctrl+Shift+P shows them all, with Windows Hello in front. One file on this PC, sealed by Windows.
+  No account, no server.
+- **Tab folders.** Right-click a tab, Put in a new folder. Drag tabs in and out. A click on the folder shuts it.
+- **A backup in one file.** Settings, bookmarks, tabs, speed dial. No passwords, no history, no cookies.
+- **Sync between your PCs.** Through a folder they all see. No server, no account, and what lies in the folder is encrypted.
+  Passwords only if you switch them on.
+- **A picture of the page.** Ctrl+Shift+S: what you see, a part, or all of it from top to bottom.
+- **Hand the page to an agent.** Ctrl+Shift+H, say what should happen, press Enter. A private or a locked tab never goes.
+- **What an agent brought back stays.** Its last words and the pages it read stay on the Drive page, as links.
+- **Downloads are checked.** The page shows a SHA-256 or SHA-512: Lumen compares it and says so. A wrong one is red and asks before
+  it opens.
+- **Embeds wait for a click.** A video, a post or a map from another site shows a button instead of loading. Settings >
+  Performance, off until you turn it on.
+- **A heavy tab starts fresh.** Over 500 MB the tab shows its figure. Click it: the page loads again and you are at the same place.
+- **Any size.** All of Lumen at 90 to 150 %. Settings > Appearance.
+- **Split view can be found.** It was there: Ctrl+\, or right-click a tab. Now it is in the command palette too, and it no longer
+  takes the start page for the other half.
+- **A program you download says done.** An .exe or .msi could stand at 100 % for good: under 1 MB, in a private tab, or with aria2
+  off. The file was whole all along.
+- **A changed setting is not lost.** When a virus scanner or a backup held the file for a moment, the change was gone without a word.
+- **Your font is in every text box.** The tab search, the palette and the message box had their own.
+- **A small window puts a control under its words,** not over them.
 
 ## 0.8.6 — 2026-12-28
 
