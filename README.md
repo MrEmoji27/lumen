@@ -50,12 +50,15 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 **quiet**
 - ads and trackers blocked with the full lists (easylist, easyprivacy, ublock), cookie banners hidden
 - pop-ups and sneaky redirects stopped, sponsors skipped on youtube
+- hide this: right-click any part of a page and it stays gone
+- nothing plays until you click, if you want that
 - a privacy report that only shows things it actually counted
 
 **private**
 - private tabs, and private tabs that close themselves after a time you pick
 - encrypted dns: cloudflare, quad9, google, adguard, opendns or your own server
 - lock a tab, or all of lumen, with windows hello
+- never remember a site: one switch, and it leaves nothing in your history
 
 **useful**
 - downloads through aria2: many connections, resume, torrents, in the folder you pick

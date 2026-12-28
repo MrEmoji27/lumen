@@ -7,7 +7,27 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
+## 0.8.7 — 2026-12-28
+
+Three new things, two holes shut, three small fixes.
+
+- **Hide this.** Right-click a part of a page, Hide this. A red box shows what goes. Bigger and Smaller change it. Hide it, and
+  it is gone on that site for good. The site card brings it back.
+- **Nothing plays until you click.** No sound, no video, not muted either. Settings > Performance, off until you turn it on. A site
+  you trust may start by itself: its card, Autoplay, Allow.
+- **Never remember this site.** A switch on the site card. Its history, the words of its pages, its icon and its counts go, and none
+  are written again. You stay signed in, so its cookies stay.
+- **A locked tab stays locked.** Four ways round it are shut: switch the workspace and back, close the tab and bring it back,
+  Duplicate, the archive. Each gave the page back without Windows Hello.
+- **A private tab stays private.** "Move to" another workspace wrote its address and title to disk. A private tab does not move now.
+  If you ever did that: the tab is an ordinary one in that workspace. Close it there.
+- **In the hybrid layout the sidebar button can be clicked.** It lay under the address bar.
+- **A note on the start page shows at the bottom,** like everywhere else. It lay under the tiles.
+- **Words in the small forms keep their tails.** The g and the y were cut off.
+
 ## 0.8.6 — 2026-12-28
+
+0.8.6 did not go out by itself. It came with 0.8.7.
 
 Three new things, then the three fixes 0.8.5 promised, and what turned up behind them.
 
@@ -37,10 +57,6 @@ Three new things, then the three fixes 0.8.5 promised, and what turned up behind
   with the agent's other tabs.
 - **Block means block.** Allow or Block for the camera and the rest, on a site's card or in Site settings, was forgotten at once, and the
   site could go on asking. Now the answer stays.
-- **A locked tab stays locked.** Four ways round it are shut: switch the workspace and back, close the tab and bring it back,
-  Duplicate, the archive. Each gave the page back without Windows Hello.
-- **A private tab stays private.** "Move to" another workspace wrote its address and title to disk. A private tab does not move now.
-  If you ever did that: the tab is an ordinary one in that workspace. Close it there.
 - **The narrow sidebar has a Reload button.** Every other layout had one. While a page loads it is a Stop button, like there.
 
 ## 0.8.5 — 2026-12-27
