@@ -1,7 +1,7 @@
 <h1 align="center">lumen</h1>
 
-<p align="center"><b>a windows browser that gets out of your RAM.</b><br>
-ten sites left open, 124 MB. written in rust. your ai agent can drive it too.</p>
+<p align="center"><b>a light browser for windows.</b><br>
+it blocks ads, and tabs you're not using go to sleep, so your RAM stays free.</p>
 
 <p align="center">
   <a href="../../releases/latest"><b>download for windows</b></a>
@@ -15,9 +15,9 @@ ten sites left open, 124 MB. written in rust. your ai agent can drive it too.</p
   <img src="docs/img/readme-signal-dark.png" width="860" alt="lumen's start page: tabs down the left, a big clock, a search bar, and 35 MB of memory in use">
 </p>
 
-**a light alternative to the big chromium browsers, for the basics:** browsing, video, downloads, reading. if that's most of your day, you don't need the rest of it in memory.
+**it does the basics:** browsing, video, downloads, reading.
 
-lumen is a small rust shell around webview2, the chromium engine windows already has. same engine, so pages work the way they do in edge. everything around the page (tabs, menus, settings, file pickers) is drawn by hand with direct2d: no html, one process.
+pages run on webview2, the chromium engine windows already has, so sites work the way they do in edge. everything around the page is lumen's own, written in rust. your ai agent can drive it too.
 
 <p align="center">
   <img src="docs/img/readme-demo.webp" width="860" alt="lumen in forty seconds: ten sites next to brave (1111 MB against 124 once you look away), tabs that fall asleep, a video that picks up where it stopped, two ai agents in their own tabs, the looks">
