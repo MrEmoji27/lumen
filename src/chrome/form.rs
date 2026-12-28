@@ -315,7 +315,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
     i.hit(rect, Hit::FormCard);
     for (n, (label, _, secret)) in card.fields.iter().enumerate() {
         let Some(b) = card.boxes.get(n) else { break };
-        i.gfx.text(label, R::new(b.x, b.y - LABEL_H - 4.0, b.w, LABEL_H), lo.small, th.dim);
+        i.gfx.text(label, R::new(b.x, b.y - LABEL_H - 6.0, b.w, LABEL_H + 4.0), lo.small, th.dim);
         i.gfx.round(*b, 6.0, th.bg);
         i.gfx.round_stroke(*b, 6.0, th.line, 1.0);
         let edit = if *secret { i.form_secret_edit } else { i.form_edits[n.min(i.form_edits.len() - 1)] };
