@@ -178,6 +178,7 @@ pub struct UiDl {
     pub peers: u64,
     pub seeds: u64,
     pub ratio: f64,
+    pub check: Option<crate::checksum::Check>,
 }
 
 #[derive(Clone, Debug)]

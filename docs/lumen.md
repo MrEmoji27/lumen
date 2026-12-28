@@ -280,6 +280,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   the tab). On YouTube and YouTube Music it saves the song that is playing, not the playlist in
   the address. A magnet you click starts at once; one a page starts on its own waits for you to
   press Resume.
+- A download is checked against its page. The page shows a SHA-256 or SHA-512, or links to a checksum file: Lumen compares it
+  when the file is here and says so on its row. A wrong one asks before it opens. It says the file is the one the page
+  means, not that the page is honest. Off in Settings > Performance.
 - The download folder is yours to choose, or Lumen asks for each file (Settings > Performance). It never
   writes over a file that is there.
 - A PiP button on a tab that has sound, and a switch (Settings > Performance) that takes a playing video along

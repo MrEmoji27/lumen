@@ -8,6 +8,7 @@ use super::{
     style::{self, COL_MARGIN, COL_W, ROW_H, Look},
     theme::Color,
 };
+use crate::checksum::Check;
 use crate::store::{CLOSE_BTNS, DATE_FORMATS, DENSITIES, LAYOUTS, MOTIONS, Settings};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -370,6 +371,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("userscripts", "Run my userscripts", "Your *.user.js files in the userscripts folder of Lumen's data, in your own tabs. Never private or agent tabs. A new tab picks up a change."),
             DownloadDir,
             Toggle("ask_download", "Ask where to save each file", "You pick a folder and a name before a page's file comes in. Torrents and videos go to the folder above."),
+            Toggle("check_downloads", "Check downloads against their page", "A page that shows a SHA-256 or SHA-512 for its file, or links to one: Lumen compares it when the file is here. It says the file is the one the page means, not that the page is honest."),
             Toggle("accelerate_downloads", "Accelerate downloads", "aria2 splits files into up to 16 connections, resumes, and queues. Falls back to the built-in downloader when a site refuses it."),
             Toggle("keep_seeding", "Share torrents back after they finish", "Until ratio 1.0 or one hour, whichever first. Applies on next start."),
             Range("download_limit_kbps", "Download speed limit", "Caps aria2, the download engine. 0 is no limit.", Scale::Steps(DL_SPEEDS), "kbps"),
@@ -1834,7 +1836,17 @@ fn status_line(d: &UiDl) -> String {
     let host = super::host(&d.url);
     let pct = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
     let mut s = match d.state {
-        "done" => format!("Done · {}", fmt_bytes(d.received)),
+        "done" => {
+            let mut s = format!("Done · {}", fmt_bytes(d.received));
+            if let Some(c) = d.check {
+                s.push_str(match c {
+                    Check::Busy => " · checking its checksum",
+                    Check::Same => " · checksum matches the page",
+                    Check::Other => " · checksum does not match the page",
+                });
+            }
+            s
+        }
         "failed" if !d.note.is_empty() => format!("Failed · {}", d.note),
         "failed" => "Failed".to_string(),
         "seeding" => {
@@ -2259,7 +2271,8 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
             let tx = tile.right() + i.look.s3;
             let tw = (right - i.look.s3 - tx).max(60.0);
             i.gfx.text_own(&d.name, R::new(tx, y + 13.0, tw, 22.0), i.look.body_strong, if failed { th.dim } else { th.text });
-            i.gfx.text(&status_line(d), R::new(tx, y + 35.0, tw, 18.0), i.look.small, th.faint);
+            let other = d.state == "done" && d.check == Some(Check::Other);
+            i.gfx.text(&status_line(d), R::new(tx, y + 35.0, tw, 18.0), i.look.small, if other { th.danger } else { th.faint });
             if d.state == "progress" || d.state == "paused" {
                 let raw = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
                 let pct = i.motion.tween(super::motion::Id::Dl(d.id), super::motion::Prop::Progress, raw, 600, super::motion::Ease::OutCubic);
@@ -3631,6 +3644,10 @@ pub fn click(i: &mut Inner, p: PageHit) {
             }
             i.invalidate();
         }
+        PageHit::Dl("open", id) if s.downloads.iter().any(|d| d.id == id && d.check == Some(Check::Other)) => {
+            let name = s.downloads.iter().find(|d| d.id == id).map(|d| d.name.clone()).unwrap_or_default();
+            super::confirm::open(i, super::confirm::ConfirmKind::OtherFile { id, name });
+        }
         PageHit::Dl(a, id) => send(&i.proxy, json!({"t": "dl", "a": a, "id": id})),
         PageHit::DlClear => send(&i.proxy, json!({"t": "dl", "a": "clear"})),
         PageHit::DlOpenFolder => send(&i.proxy, json!({"t": "dl", "a": "openFolder"})),
@@ -3959,6 +3976,7 @@ mod tests {
             peers: 0,
             seeds: 0,
             ratio: 0.0,
+            check: None,
         }
     }
 

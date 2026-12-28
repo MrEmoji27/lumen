@@ -399,6 +399,15 @@ Move back|Devolver|Mover de volta|Kembalikan
 Open|Abrir|Abrir|Buka
 Lock secret|Bloquear secreto|Bloquear secreto|Kunci rahasia
 Add link|Añadir enlace|Adicionar link|Tambah tautan
+checking its checksum|comprobando la suma|conferindo a soma|memeriksa checksum
+checksum matches the page|la suma coincide con la página|a soma bate com a página|checksum cocok dengan halaman
+checksum does not match the page|la suma no coincide con la página|a soma não bate com a página|checksum tidak cocok dengan halaman
+The file is not the one its page describes. See Downloads.|El archivo no es el que describe su página. Mira Descargas.|O arquivo não é o que a página descreve. Veja Downloads.|Berkas bukan yang dijelaskan halamannya. Lihat Unduhan.
+Open it anyway?|¿Abrirlo de todos modos?|Abrir mesmo assim?|Tetap buka?
+Open anyway|Abrir igual|Abrir assim mesmo|Tetap buka
+The checksum of {} is not the one its page shows. It can be broken, or not the file you wanted.|La suma de {} no es la que muestra su página. Puede estar dañado o no ser el archivo que querías.|A soma de {} não é a que a página mostra. Pode estar corrompido ou não ser o arquivo que você queria.|Checksum {} berbeda dari yang ditampilkan halamannya. Berkas bisa rusak, atau bukan yang kamu mau.
+Check downloads against their page|Comparar las descargas con su página|Comparar downloads com a página|Cocokkan unduhan dengan halamannya
+A page that shows a SHA-256 or SHA-512 for its file, or links to one: Lumen compares it when the file is here. It says the file is the one the page means, not that the page is honest.|Si la página muestra o enlaza un SHA-256 o SHA-512 de su archivo, Lumen lo compara al terminar. Dice que el archivo es el que la página indica, no que la página sea honesta.|Se a página mostra ou aponta um SHA-256 ou SHA-512 do arquivo, o Lumen compara quando ele chega. Diz que o arquivo é o que a página indica, não que a página seja honesta.|Jika halaman menampilkan atau menautkan SHA-256 atau SHA-512 berkasnya, Lumen mencocokkannya setelah selesai. Artinya berkas sama dengan yang dimaksud halaman, bukan bahwa halamannya jujur.
 Open torrent…|Abrir torrent…|Abrir torrent…|Buka torrent…
 Open folder|Abrir carpeta|Abrir pasta|Buka folder
 Speed limit: {}|Límite de velocidad: {}|Limite de velocidade: {}|Batas kecepatan: {}

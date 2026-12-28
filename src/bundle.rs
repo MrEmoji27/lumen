@@ -20,7 +20,7 @@ const TRAVELS: &[&str] = &[
     "sidebar_side", "compact", "hide_sidebar", "tab_row_h", "show_favicons", "close_btn", "footer_btns", "ws_row", "gap", "radius", "density", "page_border",
     "animations", "motion", "motion_speed", "motion_system", "search", "tracking", "adblock", "sponsorblock", "show_credit", "check_updates", "cosmetic",
     "privacy_stats", "block_popups", "block_redirects", "private_tabs", "page_chip", "show_memory", "speed_dial", "burn_after_min", "keep_place",
-    "float_video", "wait_click", "wait_embeds", "archive_after", "save_passwords", "fill_passwords", "remember_text", "dark_pages", "translate_to", "ui_font",
+    "float_video", "wait_click", "wait_embeds", "check_downloads", "archive_after", "save_passwords", "fill_passwords", "remember_text", "dark_pages", "translate_to", "ui_font",
     "display_font", "mono_font", "title_weight", "clock", "clock_24h", "clock_seconds", "date_format", "clock_font", "clock_size", "greeting", "dial_cols",
     "dial_tile", "ntp_search", "https_first", "gpc",
 ];

@@ -405,7 +405,8 @@ centred, in the taskbar, with sound. One Lumen per profile, always.
   blank) or `magnet:`. Otherwise an agent could read any file by opening it as a page.
 - Downloads and PDFs go to `Agent downloads` inside your download folder, each session in its own
   folder inside that. Only http(s) URLs. A torrent that an agent's download or page starts arrives
-  paused until you press Resume. `browser_downloads` lists only the agents' own.
+  paused until you press Resume. `browser_downloads` lists only the agents' own, and says for each if its checksum
+  matches the page it came from.
 - Saved states (`browser_state_save`) hold cookies and localStorage of an agent's own profile, in
   `Agent downloads\state`. They are readable by other agents of yours by name: that is the point of
   a state. They never hold your own profile's cookies, and a shared profile refuses them.

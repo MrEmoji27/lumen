@@ -150,6 +150,7 @@ pub struct Settings {
     pub accelerate_downloads: bool,
     pub download_dir: String,
     pub ask_download: bool,
+    pub check_downloads: bool,
     pub download_limit_kbps: u32,
     pub keep_seeding: bool,
     pub bt_port: u16,
@@ -272,6 +273,7 @@ impl Default for Settings {
             accelerate_downloads: true,
             download_dir: String::new(),
             ask_download: false,
+            check_downloads: true,
             download_limit_kbps: 0,
             keep_seeding: true,
             bt_port: 0,
@@ -658,6 +660,9 @@ pub struct SavedDl {
     pub size: i64,
     #[serde(default)]
     pub note: String,
+    /// Its checksum was the one the page showed, or was not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sum: Option<bool>,
 }
 
 pub fn load_downloads() -> Vec<SavedDl> {

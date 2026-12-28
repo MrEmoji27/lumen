@@ -520,6 +520,7 @@ pub fn fake(s: &mut UiState) {
             peers: 0,
             seeds: 0,
             ratio: 0.0,
+            check: None,
         };
         s.downloads.extend([
             d(9101, "ubuntu-24.04.1-desktop-amd64-with-a-really-long-file-name-that-will-not-fit.iso", "progress", "file", 2_100_000_000, 6_000_000_000),
@@ -527,7 +528,8 @@ pub fn fake(s: &mut UiState) {
             d(9103, "dataset.zip", "paused", "file", 300_000_000, 900_000_000),
             UiDl { up: 310_000, peers: 12, ratio: 0.42, ..d(9104, "archlinux-2024.10.01-x86_64.iso", "seeding", "torrent", 1_000_000_000, 1_000_000_000) },
             d(9105, "report-final-v2.pdf", "done", "file", 2_400_000, 2_400_000),
-            d(9106, "setup.exe", "done", "file", 85_000_000, 85_000_000),
+            UiDl { check: Some(crate::checksum::Check::Same), ..d(9106, "setup.exe", "done", "file", 85_000_000, 85_000_000) },
+            UiDl { check: Some(crate::checksum::Check::Other), ..d(9108, "tool-2.1-x64.zip", "done", "file", 12_000_000, 12_000_000) },
             UiDl { note: "Server said no".into(), ..d(9107, "broken-link.bin", "failed", "file", 0, 0) },
         ]);
     }

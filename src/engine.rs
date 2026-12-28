@@ -77,6 +77,10 @@ pub struct Held {
 #[derive(Debug)]
 pub enum Ev {
     Ui(String),
+    /// A page's file begins: tab, address, name, and whether that tab was opened for it alone.
+    DlBorn(u64, String, String, bool),
+    Sums(String, serde_json::Value),
+    Checked(u64, Option<crate::checksum::Check>),
     /// Look if this file is here: row, bytes at the last look, looks without a new byte.
     Landed(u64, i64, u8),
     Title(u64, String),
@@ -1632,6 +1636,7 @@ fn hook_downloads(ctx: &Rc<Ctx>, wv: &WebView, tab: u64, private: bool, agent: b
                 let mut dl = dl_state(&op, id, private);
                 let plain = ctx.bypass.borrow_mut().remove(&url);
                 let name = dl.path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+                let _ = ctx.proxy.send_event(Ev::DlBorn(tab, url.clone(), name.clone(), orphan));
                 let mut dir = std::path::Path::new(&dl.path).parent().map(PathBuf::from).filter(|_| !agent);
                 let ours = crate::store::download_dir();
                 if dir.as_ref().is_some_and(|d| !d.is_dir()) {

@@ -16,6 +16,7 @@ mod blocker;
 mod bookmarks;
 mod bugreport;
 mod changelog;
+mod checksum;
 mod crashlog;
 mod bundle;
 mod chrome;
@@ -875,6 +876,11 @@ struct App {
     dl_unseen: bool,
     dl_pace: HashMap<u64, Pace>,
     dl_meta: HashMap<u64, (String, Vec<String>, Option<String>)>,
+    /// What a page says its file's checksum is, by the file's address. None: still asking.
+    sums: HashMap<String, Option<Vec<checksum::Sum>>>,
+    /// Files that are here and not compared yet.
+    unchecked: Vec<(u64, String)>,
+    checks: HashMap<u64, checksum::Check>,
     landing: std::collections::HashSet<u64>,
     parked: Vec<(u64, WebView)>,
     cut_off: HashMap<u64, Instant>,
@@ -1369,6 +1375,9 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         dl_unseen: false,
         dl_pace: HashMap::new(),
         dl_meta: HashMap::new(),
+        sums: HashMap::new(),
+        unchecked: Vec::new(),
+        checks: HashMap::new(),
         landing: Default::default(),
         parked: Vec::new(),
         cut_off: HashMap::new(),
@@ -2143,7 +2152,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::Landed(..) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::Embeds(_) | Ev::EmbedGo(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
+    matches!(ev, Ev::Download(_) | Ev::DlBorn(..) | Ev::Landed(..) | Ev::Sums(..) | Ev::Checked(..) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::Embeds(_) | Ev::EmbedGo(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -2784,6 +2793,7 @@ impl App {
                         peers: d.peers,
                         seeds: d.seeds,
                         ratio: d.ratio,
+                        check: self.checks.get(&d.id).copied(),
                     })
                     .collect(),
                 dl_unseen: self.dl_unseen,
@@ -3761,6 +3771,9 @@ impl App {
             let id = self.next_dl(3);
             let state = if s.state == "done" { "done" } else { "failed" };
             let name = s.path.rsplit(['\\', '/']).next().unwrap_or(&s.path).to_string();
+            if let Some(same) = s.sum {
+                self.checks.insert(id, if same { checksum::Check::Same } else { checksum::Check::Other });
+            }
             self.downloads.push(engine::Dl {
                 id,
                 url: s.url,
@@ -3794,7 +3807,12 @@ impl App {
             .map(|d| {
                 let over = d.state == "done" || d.state == "failed";
                 let (state, note) = if over { (d.state, d.note.clone()) } else { ("failed", "Lumen closed before it was done".to_string()) };
-                store::SavedDl { url: d.url.clone(), path: d.path.clone(), state: state.to_string(), size: d.received, note }
+                let sum = match self.checks.get(&d.id) {
+                    Some(checksum::Check::Same) => Some(true),
+                    Some(checksum::Check::Other) => Some(false),
+                    _ => None,
+                };
+                store::SavedDl { url: d.url.clone(), path: d.path.clone(), state: state.to_string(), size: d.received, note, sum }
             })
             .collect();
         store::save_downloads(&keep);
@@ -3819,6 +3837,7 @@ impl App {
         self.ctx.downloads.borrow_mut().remove(&id);
         self.dl_pace.remove(&id);
         self.dl_meta.remove(&id);
+        self.checks.remove(&id);
         self.download_over(id);
         self.downloads.retain(|d| d.id != id);
         self.dl_dirty = true;
@@ -3980,6 +3999,61 @@ impl App {
         } else {
             self.landing.remove(&id);
         }
+    }
+
+    /// Asked while the page is still there.
+    fn ask_sums(&mut self, tab: u64, url: String, name: String, orphan: bool) {
+        if !self.settings.check_downloads || !url.starts_with("http") {
+            return;
+        }
+        let opener = || self.on_trial.get(&tab).copied().or_else(|| self.idx(tab).and_then(|i| self.tabs[i].opener));
+        let page = if orphan || self.on_trial.contains_key(&tab) { opener() } else { Some(tab) };
+        let Some(v) = page.and_then(|t| self.idx(t)).and_then(|i| self.tabs[i].view.as_ref()) else { return };
+        let (ask, proxy, u) = (checksum::ask(&url, &name), self.ctx.proxy.clone(), url.clone());
+        agentkit::cdp(v, "Runtime.evaluate", &json!({"expression": ask, "awaitPromise": true, "returnByValue": true}), move |r| {
+            let _ = proxy.send_event(Ev::Sums(u, r.map(|r| r["result"]["value"].clone()).unwrap_or_default()));
+        });
+        if self.sums.len() > 50 {
+            self.sums.clear();
+        }
+        self.sums.insert(url, None);
+    }
+
+    fn check_files(&mut self) {
+        for (id, url) in std::mem::take(&mut self.unchecked) {
+            let Some(d) = self.downloads.iter().find(|d| d.id == id) else { continue };
+            match self.sums.get(&url) {
+                None => continue,
+                Some(None) => {
+                    self.unchecked.push((id, url));
+                    continue;
+                }
+                Some(Some(_)) => {}
+            }
+            let (Some(Some(sums)), path, proxy) = (self.sums.remove(&url), std::path::PathBuf::from(&d.path), self.ctx.proxy.clone()) else { continue };
+            self.checks.insert(id, checksum::Check::Busy);
+            std::thread::spawn(move || {
+                let said = checksum::of_file(&path, &sums).and_then(|f| checksum::judge(&f, &sums));
+                let _ = proxy.send_event(Ev::Checked(id, said));
+            });
+        }
+    }
+
+    fn checked(&mut self, id: u64, said: Option<checksum::Check>) {
+        let Some(d) = self.downloads.iter().find(|d| d.id == id) else { return };
+        let Some(c) = said else {
+            self.checks.remove(&id);
+            return self.push();
+        };
+        let other = c == checksum::Check::Other;
+        journal::feature(if other { "checksum_other" } else { "checksum_same" }, d.private);
+        self.checks.insert(id, c);
+        self.dl_dirty = true;
+        if other {
+            self.dl_unseen |= self.panel != Panel::Downloads;
+            self.chrome.flash("The file is not the one its page describes. See Downloads.".into());
+        }
+        self.push();
     }
 
     fn download_over(&mut self, id: u64) {
@@ -5956,6 +6030,18 @@ impl App {
             Ev::CloseMe(id) if self.on_trial.remove(&id).is_some() => self.drop_popup(id),
             Ev::CloseMe(id) => self.close(id),
             Ev::Usage(procs) => self.on_usage(procs),
+            Ev::DlBorn(tab, url, name, orphan) => self.ask_sums(tab, url, name, orphan),
+            Ev::Sums(url, said) => {
+                let sums = checksum::read(&said);
+                if sums.is_empty() {
+                    self.sums.remove(&url);
+                } else {
+                    self.sums.insert(url, Some(sums));
+                }
+                self.check_files();
+                self.push();
+            }
+            Ev::Checked(id, said) => self.checked(id, said),
             Ev::Landed(id, had, still) => self.landed(id, had, still),
             Ev::Download(mut d) => {
                 if d.state == "progress" && self.ctx.downloads.borrow().contains_key(&d.id) && self.landing.insert(d.id) {
@@ -5976,6 +6062,9 @@ impl App {
                         self.dl_unseen = true;
                     }
                     let was = self.downloads.iter().find(|x| x.id == d.id).map(|x| x.state);
+                    if d.state == "done" && was != Some("done") {
+                        self.unchecked.push((d.id, d.url.clone()));
+                    }
                     if d.state == "failed" && was.is_none_or(|w| w != "failed") {
                         let what = if d.name.is_empty() { host_of(&d.url) } else { d.name.clone() };
                         let why = if d.note.is_empty() { format!("{what} did not finish") } else { d.note.clone() };
@@ -5991,6 +6080,7 @@ impl App {
                         self.downloads.truncate(100);
                     }
                 }
+                self.check_files();
                 self.push();
             }
             Ev::Agent(call) => self.on_agent(call),
@@ -6033,6 +6123,9 @@ impl App {
             }
             Ev::Handoff(offer) => {
                 let engine::Offer { tab, url, page, name, orphan, held, dir } = *offer;
+                if held.is_none() {
+                    self.ask_sums(tab, url.clone(), name.clone(), orphan);
+                }
                 let row = held.as_ref().map(|d| d.id);
                 let size = held.as_ref().map_or(0, |d| d.total as u64);
                 if let Some(mut d) = held {
@@ -6378,6 +6471,10 @@ impl App {
                     let private = self.downloads.iter().find(|x| x.id == id).is_some_and(|x| x.private);
                     if j.status == "complete" && j.files == 1 && was != Some("done") {
                         aria::mark_from_web(&j.path);
+                        if kind == "file" {
+                            let from = self.aria_meta.get(&j.gid).map_or_else(|| j.url.clone(), |m| m.0.clone());
+                            self.unchecked.push((id, from));
+                        }
                     }
                     journal::download(id, kind, state, j.done as i64, private);
                     if state == "failed" && was.is_some_and(|w| w != "failed") && !note.is_empty() {
@@ -6409,6 +6506,7 @@ impl App {
                         None => self.downloads.insert(0, d),
                     }
                 }
+                self.check_files();
                 if torrent_active {
                     self.upnp.torrent_active();
                 } else {
@@ -9515,7 +9613,12 @@ impl App {
         self.downloads
             .iter()
             .filter(|d| !d.private && agent_policy::is_agent_download(&dir, &d.path, &d.url, |u| self.agent_dl.get(u) == Some(&who.downloads)))
-            .map(|d| json!({"url": d.url, "path": d.path, "state": d.state, "size": d.received, "total": d.total, "note": d.note}))
+            .map(|d| json!({"url": d.url, "path": d.path, "state": d.state, "size": d.received, "total": d.total, "note": d.note, "checksum": match self.checks.get(&d.id) {
+                Some(checksum::Check::Same) => "matches the page",
+                Some(checksum::Check::Other) => "does not match the page",
+                Some(checksum::Check::Busy) => "checking",
+                None => "the page shows none",
+            }}))
             .collect()
     }
 

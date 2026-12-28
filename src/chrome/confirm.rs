@@ -15,6 +15,7 @@ pub enum ConfirmKind {
     Passwords { path: String, count: usize },
     PasswordFile { path: String, new: usize, had: usize },
     LoginDelete { id: u64, host: String, user: String },
+    OtherFile { id: u64, name: String },
     Picture,
     Phrase { phrase: crate::logins::Secret },
     Backup { made: String, marks: usize, spaces: usize },
@@ -55,6 +56,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
         ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
         ConfirmKind::LoginDelete { .. } => vec!["Delete".into(), "Cancel".into()],
+        ConfirmKind::OtherFile { .. } => vec!["Cancel".into(), "Open anyway".into()],
         ConfirmKind::Backup { .. } => vec!["Bring it in".into(), "Cancel".into()],
         ConfirmKind::Phrase { .. } => vec!["Copy".into(), "Close".into()],
         ConfirmKind::Picture => vec!["What you see".into(), "The whole page".into(), "Choose a part".into(), "Cancel".into()],
@@ -159,6 +161,10 @@ fn english(act: &ConfirmKind) -> (String, String) {
         ConfirmKind::Phrase { phrase } => ("The passphrase of your sync".into(), phrase.show().to_string()),
         ConfirmKind::Picture => ("Picture of the page".into(), "It goes into your downloads folder and onto the clipboard.".into()),
         ConfirmKind::LoginDelete { host, user, .. } => ("Delete this password?".into(), if user.is_empty() { host.clone() } else { format!("{user}, {host}") }),
+        ConfirmKind::OtherFile { name, .. } => (
+            "Open it anyway?".into(),
+            format!("The checksum of {name} is not the one its page shows. It can be broken, or not the file you wanted."),
+        ),
         ConfirmKind::Hide { site, here, .. } => (
             "Hide this?".into(),
             if *here { format!("The part in the red box stays hidden on this page of {site}.") } else { format!("The part in the red box stays hidden on every page of {site}.") },
@@ -241,6 +247,11 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::LoginDelete { id, .. } => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "login", "a": "delete", "id": id}));
+            }
+        }
+        ConfirmKind::OtherFile { id, .. } => {
+            if n == 1 {
+                send(&i.proxy, json!({"t": "dl", "a": "open", "id": id}));
             }
         }
         ConfirmKind::PasswordFile { path, .. } => {
