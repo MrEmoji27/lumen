@@ -873,21 +873,58 @@ fn fmt_secs(s: u64) -> String {
     if s < 60 { format!("{s} s") } else if s < 3600 { format!("{} min", s / 60) } else { format!("{} h {:02} min", s / 3600, s % 3600 / 60) }
 }
 
-fn row_label(i: &Inner, r: R, label: &str, hint: &str, control_w: f32) -> f32 {
+/// The words of a row. Gives its height, and where the middle of its control goes: beside the words, or under them when both do not fit.
+fn row_label(i: &Inner, r: R, label: &str, hint: &str, control_w: f32) -> (f32, f32) {
+    row_label_for(i, r, label, hint, (control_w, 30.0))
+}
+
+fn row_label_for(i: &Inner, r: R, label: &str, hint: &str, control: (f32, f32)) -> (f32, f32) {
     let th = i.theme;
-    let avail = (r.w - control_w - i.look.s5).max(r.w * 0.4);
-    if hint.is_empty() {
-        i.gfx.text(label, R::new(r.x, r.y, avail, 54.0), i.look.font(13.0, 500), th.text);
-        return 54.0;
-    }
-    i.gfx.text(label, R::new(r.x, r.y + 8.0, avail, 20.0), i.look.font(13.0, 500), th.text);
-    let lines = i.gfx.lines(hint, i.look.small, avail).min(3);
-    if lines == 1 {
-        i.gfx.text(hint, R::new(r.x, r.y + 27.0, avail, 18.0), i.look.small, th.faint);
+    let beside = r.w - control.0 - i.look.s5;
+    let cut = control.0 > 60.0 && i.gfx.measure(label, i.look.font(13.0, 500)) > beside;
+    let under = control.0 > 0.0 && (cut || beside < r.w * 0.4);
+    let avail = if under { r.w } else { beside };
+    let h = if hint.is_empty() {
+        i.gfx.text(label, R::new(r.x, r.y, avail, if under { 36.0 } else { 54.0 }), i.look.font(13.0, 500), th.text);
+        if under { 36.0 } else { 54.0 }
     } else {
-        i.gfx.text_wrap(hint, R::new(r.x, r.y + 28.0, avail, 16.0 * lines as f32 + 2.0), i.look.small, th.faint);
+        i.gfx.text(label, R::new(r.x, r.y + 8.0, avail, 20.0), i.look.font(13.0, 500), th.text);
+        let lines = i.gfx.lines(hint, i.look.small, avail).min(7);
+        if lines == 1 {
+            i.gfx.text(hint, R::new(r.x, r.y + 27.0, avail, 18.0), i.look.small, th.faint);
+        } else {
+            i.gfx.text_wrap(hint, R::new(r.x, r.y + 28.0, avail, 16.0 * lines as f32 + 2.0), i.look.small, th.faint);
+        }
+        28.0 + 16.0 * lines as f32 + 10.0
+    };
+    if under { (h + control.1 + 12.0, r.y + h + control.1 / 2.0) } else { (h, r.y + h / 2.0) }
+}
+
+/// Choices one after the other, in as many lines as they need. Gives where the row ends.
+fn draw_chips(i: &mut Inner, r: R, y: f32, chips: &[(&str, bool, PageHit)]) -> f32 {
+    let th = i.theme;
+    let f = i.look.font(12.5, 450).align(Align::Center);
+    let (mut x, mut y) = (r.x, y);
+    for (label, on, hit) in chips {
+        let w = i.gfx.measure(label, f) + 22.0;
+        if x > r.x && x + w > r.right() {
+            x = r.x;
+            y += 30.0;
+        }
+        let chip = R::new(x, y, w, 26.0);
+        let h = Hit::Page(hit.clone());
+        let cr = i.look.round(26.0);
+        if *on {
+            i.gfx.round(chip, cr, th.pill);
+        } else {
+            i.gfx.round(chip, cr, if i.is_hover(&h) { th.hover } else { th.bg });
+            i.gfx.round_stroke(chip, cr, th.line, 1.0);
+        }
+        i.gfx.text(label, chip, f, if *on { th.pill_ink } else { th.dim });
+        i.hit(chip, h);
+        x += w + 4.0;
     }
-    28.0 + 16.0 * lines as f32 + 10.0
+    y + 40.0
 }
 
 fn seg_width(i: &Inner, opts: &[(&str, &str)]) -> f32 {
@@ -981,17 +1018,16 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let th = i.theme;
     let right = r.right();
     let mut y = r.y;
-    let h = row_label(i, R::new(r.x, y, r.w, 70.0), "Look", "Three whole looks. Each sets colours, type, corners and motion together.", 3.0 * 100.0);
+    let (h, cy) = row_label_for(i, R::new(r.x, y, r.w, 70.0), "Look", "Three whole looks. Each sets colours, type, corners and motion together.", (3.0 * 100.0, 60.0));
     let mut x = right - 3.0 * 100.0 + 8.0;
     for (key, name) in crate::store::LOOKS {
-        let t = R::new(x, y + (h - 60.0) / 2.0, 92.0, 60.0);
+        let t = R::new(x, cy.max(y + 35.0) - 30.0, 92.0, 60.0);
         look_thumb(i, t, key, name, s.settings.look == key);
         i.hit(t, Hit::Page(PageHit::Seg("look", key)));
         x += 100.0;
     }
     y += h.max(70.0);
-    let h = row_label(i, R::new(r.x, y, r.w, 40.0), "Accent", "One colour, for what is live: a working agent, a running download, the clock's colon.", 110.0);
-    let cy = y + h / 2.0;
+    let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), "Accent", "One colour, for what is live: a working agent, a running download, the clock's colon.", 110.0);
     let sw = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
     i.gfx.round(sw, i.look.r_md, th.accent);
     i.gfx.round_stroke(sw, i.look.r_md, th.line, 1.0);
@@ -1013,8 +1049,7 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     for (k, label) in ROLES {
         let custom = val(i, k).as_str().unwrap_or("").to_string();
         let hint = if custom.is_empty() { "The palette's own".to_string() } else { custom.clone() };
-        let h = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, 120.0);
-        let cy = y + h / 2.0;
+        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, 120.0);
         let chip = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
         let c = role_color(i, k, &custom);
         let hh = self_hover(i, PageHit::Color(k));
@@ -1159,9 +1194,22 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let save_w = i.gfx.measure("Save this look…", i.look.body_strong.align(Align::Center)) + 2.0 * i.look.s4;
     let export_w = i.gfx.measure("Export…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
     let import_w = i.gfx.measure("Import…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-    let save = outline_button(i, right - save_w, y - 2.0, "Save this look…", PageHit::ThemeSave, true).x;
-    let export = outline_button(i, save - i.look.s2 - export_w, y - 2.0, "Export…", PageHit::ThemeExport, false).x;
-    outline_button(i, export - i.look.s2 - import_w, y - 2.0, "Import…", PageHit::ThemeImport, false);
+    let title_w = i.gfx.measure("Saved themes", i.look.body_strong) + i.look.s4;
+    if title_w + import_w + export_w + save_w + 2.0 * i.look.s2 > r.w {
+        y += 32.0;
+        let mut x = r.x;
+        for (w, label, hit, strong) in [(save_w, "Save this look…", PageHit::ThemeSave, true), (export_w, "Export…", PageHit::ThemeExport, false), (import_w, "Import…", PageHit::ThemeImport, false)] {
+            if x > r.x && x + w > right {
+                x = r.x;
+                y += 36.0;
+            }
+            x = outline_button(i, x, y - 2.0, label, hit, strong).right() + i.look.s2;
+        }
+    } else {
+        let save = outline_button(i, right - save_w, y - 2.0, "Save this look…", PageHit::ThemeSave, true).x;
+        let export = outline_button(i, save - i.look.s2 - export_w, y - 2.0, "Export…", PageHit::ThemeExport, false).x;
+        outline_button(i, export - i.look.s2 - import_w, y - 2.0, "Import…", PageHit::ThemeImport, false);
+    }
     y += 38.0;
     let list = i.page.themes.clone().unwrap_or_default();
     if list.is_empty() {
@@ -1204,9 +1252,9 @@ fn draw_layout(i: &mut Inner, r: R, s: &UiState) -> f32 {
     );
     y += 40.0;
     let cur = s.settings.layout.clone();
-    let card_w = 168.0;
-    let card_h = 108.0;
     let gap = 12.0;
+    let card_w = ((r.w - 2.0 * gap) / 3.0).min(168.0);
+    let card_h = 108.0;
     for (n, (key, label)) in LAYOUTS.iter().enumerate() {
         let cr = R::new(r.x + n as f32 * (card_w + gap), y, card_w, card_h);
         let hit = Hit::Page(PageHit::Seg("layout", key));
@@ -1340,8 +1388,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         Item::Fonts(k, label, hint) => {
             let cur = val(i, k).as_str().unwrap_or("").to_string();
             let bw = i.gfx.measure("Choose…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
             let shown = font_shown(&cur);
             let name_w = (i.gfx.measure(&shown, i.look.font(12.5, 500)) + 16.0).min(r.w * 0.5);
             i.gfx.text(&shown, R::new(right - bw - 8.0 - name_w, cy - 10.0, name_w, 20.0), i.look.font(12.5, 500).align(Align::Right), th.dim);
@@ -1351,8 +1398,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         Item::Text(k, label, hint) => {
             let cur = val(i, k).as_str().unwrap_or("").to_string();
             let bw = i.gfx.measure("Edit…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw + 150.0);
             let shown = if cur.is_empty() { "None".to_string() } else { cur };
             let name_w = (i.gfx.measure(&shown, i.look.font(12.5, 500)) + 16.0).min(r.w * 0.5);
             i.gfx.text(&shown, R::new(right - bw - 8.0 - name_w, cy - 10.0, name_w, 20.0), i.look.font(12.5, 500).align(Align::Right), th.dim);
@@ -1363,8 +1409,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let file = s.settings.wallpaper.clone();
             let name = if file.is_empty() { "No image chosen".to_string() } else { file.rsplit(['\\', '/']).next().unwrap_or(&file).to_string() };
             let bw = i.gfx.measure("Choose image…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Wallpaper image", "A file on this PC: PNG, JPEG, BMP or GIF.", bw + 150.0);
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Wallpaper image", "A file on this PC: PNG, JPEG, BMP or GIF.", bw + 150.0);
             let name_w = (i.gfx.measure(&name, i.look.font(12.5, 500)) + 16.0).min(r.w * 0.5);
             i.gfx.text(&name, R::new(right - bw - 8.0 - name_w, cy - 10.0, name_w, 20.0), i.look.font(12.5, 500).align(Align::Right), th.dim);
             draw_button(i, right, cy, "Choose image…", PageHit::Text("wallpaper"));
@@ -1374,8 +1419,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let own = s.settings.download_dir.clone();
             let bw = i.gfx.measure("Choose…", i.look.font(13.0, 450)) + 26.0;
             let back = if own.is_empty() { 0.0 } else { i.gfx.measure("Use Downloads", i.look.font(13.0, 450)) + 26.0 + 8.0 };
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Download folder", "Where files, torrents and videos go. If the folder is gone, they go to Downloads.", bw + back + 190.0);
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Download folder", "Where files, torrents and videos go. If the folder is gone, they go to Downloads.", bw + back + 190.0);
             let f = i.look.font(12.5, 500).align(Align::Right);
             let at = R::new(right - bw - back - 8.0 - 176.0, cy - 10.0, 176.0, 20.0);
             if own.is_empty() {
@@ -1394,56 +1438,39 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             54.0
         }
         Item::Seg(k, label, hint, opts) => {
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, seg_width(i, opts));
             let cur = val(i, k).as_str().unwrap_or("").to_string();
-            draw_seg(i, right, r.y + h / 2.0, k, opts, &cur);
+            if seg_width(i, opts) > r.w {
+                let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 0.0);
+                let chips: Vec<_> = opts.iter().map(|(v, l)| (*l, *v == cur, PageHit::Seg(k, v))).collect();
+                return draw_chips(i, r, r.y + h, &chips) - r.y;
+            }
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, seg_width(i, opts));
+            draw_seg(i, right, cy, k, opts, &cur);
             h
         }
         Item::Pick(k, label, hint, opts) => {
-            let f = i.look.font(12.5, 450).align(Align::Center);
             let cur = val(i, k).as_str().unwrap_or("").to_string();
             let mut y = r.y + 8.0;
             i.gfx.text(label, R::new(r.x, y, r.w, 20.0), i.look.font(13.0, 500), th.text);
             y += 20.0;
             if !hint.is_empty() {
-                let lines = i.gfx.lines(hint, i.look.small, r.w).min(3) as f32;
+                let lines = i.gfx.lines(hint, i.look.small, r.w).min(7) as f32;
                 i.gfx.text_wrap(hint, R::new(r.x, y, r.w, 16.0 * lines + 2.0), i.look.small, th.faint);
                 y += 16.0 * lines + 4.0;
             }
             y += 4.0;
-            let widths: Vec<f32> = opts.iter().map(|(_, l)| i.gfx.measure(l, f) + 22.0).collect();
-            let mut x = r.x;
-            for ((v, l), w) in opts.iter().zip(widths) {
-                if x > r.x && x + w > right {
-                    x = r.x;
-                    y += 30.0;
-                }
-                let chip = R::new(x, y, w, 26.0);
-                let h = Hit::Page(PageHit::Seg(k, v));
-                let on = *v == cur;
-                let cr = i.look.round(26.0);
-                if on {
-                    i.gfx.round(chip, cr, th.pill);
-                } else {
-                    i.gfx.round(chip, cr, if i.is_hover(&h) { th.hover } else { th.bg });
-                    i.gfx.round_stroke(chip, cr, th.line, 1.0);
-                }
-                i.gfx.text(l, chip, f, if on { th.pill_ink } else { th.dim });
-                i.hit(chip, h);
-                x += w + 4.0;
-            }
-            y + 26.0 - r.y + 14.0
+            let chips: Vec<_> = opts.iter().map(|(v, l)| (*l, *v == cur, PageHit::Seg(k, v))).collect();
+            draw_chips(i, r, y, &chips) - r.y
         }
         Item::Toggle(k, label, hint) => {
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 34.0);
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, 34.0);
             let on = val(i, k).as_bool().unwrap_or(false);
-            draw_toggle(i, right, r.y + h / 2.0, k, on, true);
+            draw_toggle(i, right, cy, k, on, true);
             h
         }
         Item::Range(k, label, hint, scale, unit) => {
             let limited = limit_toggle(k).is_some();
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, if limited { 290.0 } else { 240.0 });
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, if limited { 290.0 } else { 240.0 });
             let v = val(i, k).as_f64().unwrap_or(0.0) as f32;
             match limit_toggle(k) {
                 Some(t) => {
@@ -1460,8 +1487,13 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let f = i.look.font(13.0, 450).align(Align::Center);
             let widths: Vec<f32> = ENGINES.iter().map(|(l, _)| i.gfx.measure(l, f) + 22.0).collect();
             let total: f32 = widths.iter().sum::<f32>() + 4.0;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Search engine", "", total);
-            let pill = R::new(right - total, r.y + h / 2.0 - 15.0, total, 30.0);
+            if total > r.w {
+                let (h, _) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Search engine", "", 0.0);
+                let chips: Vec<_> = ENGINES.iter().enumerate().map(|(n, (l, url))| (*l, s.settings.search == *url, PageHit::Engine(n))).collect();
+                return draw_chips(i, r, r.y + h, &chips) - r.y;
+            }
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Search engine", "", total);
+            let pill = R::new(right - total, cy - 15.0, total, 30.0);
             let rad = i.look.round(30.0);
             i.gfx.round(pill, rad, th.bg);
             i.gfx.round_stroke(pill, rad, th.line, 1.0);
@@ -1481,8 +1513,8 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         }
         Item::Button(label, hint, action, hit) => {
             let bw = i.gfx.measure(action, i.look.font(13.0, 450).align(Align::Center)) + 26.0;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw);
-            draw_button(i, right, r.y + h / 2.0, action, hit.clone());
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, bw);
+            draw_button(i, right, cy, action, hit.clone());
             h
         }
         Item::KeePass => {
@@ -1493,25 +1525,25 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             };
             let action = if s.vault > 0 { "Lock now" } else { "Open KeePass file…" };
             let bw = i.gfx.measure(action, i.look.font(13.0, 450).align(Align::Center)) + 26.0;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "KeePass file", &hint, bw);
-            draw_button(i, right, r.y + h / 2.0, action, if s.vault > 0 { PageHit::KdbxLock } else { PageHit::KdbxOpen });
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "KeePass file", &hint, bw);
+            draw_button(i, right, cy, action, if s.vault > 0 { PageHit::KdbxLock } else { PageHit::KdbxOpen });
             h
         }
         Item::Sync => draw_sync(i, r, s),
         Item::AgentSetup => {
             let on = s.settings.agent;
             let hint = if on { "Claude Code, opencode, Codex, Cursor: run lumen-agent.exe mcp. Copy gives the Claude Code line." } else { "Turn the agent on first." };
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Connect an AI agent", hint, if on { 180.0 } else { 0.0 });
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), "Connect an AI agent", hint, if on { 180.0 } else { 0.0 });
             if on {
-                draw_copy_button(i, right, r.y + h / 2.0, "Copy setup command", PageHit::CopyAgent);
+                draw_copy_button(i, right, cy, "Copy setup command", PageHit::CopyAgent);
             }
             h
         }
         Item::Update => {
             let (label, hint, action, hit) = update_words(&s.update);
             let bw = i.gfx.measure(&action, i.look.font(13.0, 450).align(Align::Center)) + 26.0;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), &label, &hint, bw);
-            draw_button(i, right, r.y + h / 2.0, &action, hit);
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), &label, &hint, bw);
+            draw_button(i, right, cy, &action, hit);
             h
         }
         Item::DefaultBrowser => {
@@ -1526,8 +1558,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             let make = "Make Lumen your default browser";
             let (w_make, w_off) = (i.gfx.measure(make, f) + 26.0, i.gfx.measure("Unregister", f) + 26.0);
             let both = st != Status::Absent;
-            let h = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, w_make + if both { w_off + 8.0 } else { 0.0 });
-            let cy = r.y + h / 2.0;
+            let (h, cy) = row_label(i, R::new(r.x, r.y, r.w, 54.0), label, hint, w_make + if both { w_off + 8.0 } else { 0.0 });
             draw_button(i, right, cy, make, PageHit::DefaultMake);
             if both {
                 draw_button(i, right - w_make - 8.0, cy, "Unregister", PageHit::DefaultOff);
@@ -1615,7 +1646,8 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
         Item::Keys => {
             let mut y = r.y;
             for (what, keys) in KEYS {
-                i.gfx.text(what, R::new(r.x, y, r.w * 0.6, 36.0), i.look.font(13.0, 400), th.dim);
+                let keys_w = i.gfx.measure(keys, i.look.font(12.5, 450));
+                i.gfx.text(what, R::new(r.x, y, (r.w - keys_w - 12.0).max(40.0), 36.0), i.look.font(13.0, 400), th.dim);
                 i.gfx.text(keys, R::new(r.x + r.w * 0.4, y, r.w * 0.6, 36.0), i.look.font(12.5, 450).align(Align::Right), th.text);
                 i.gfx.line(r.x, y + 36.0, right, y + 36.0, th.line, 1.0);
                 y += 37.0;
@@ -1664,8 +1696,7 @@ fn draw_sync(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let mut y = r.y;
     // One line of the group: its words, then what stands at its right end. The hint is not Lumen's words only.
     let row = |i: &mut Inner, y: &mut f32, label: &str, hint: &str, room: f32| {
-        let h = row_label(i, R::new(r.x, *y, r.w, 54.0), label, hint, room);
-        let cy = *y + h / 2.0;
+        let (h, cy) = row_label(i, R::new(r.x, *y, r.w, 54.0), label, hint, room);
         *y += h;
         cy
     };
@@ -2141,12 +2172,18 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
     let cf = i.look.small_strong.align(Align::Center);
     let cw = i.gfx.measure(&chip, cf) + 2.0 * i.look.s3;
     let cr = R::new(col.right() - cw, y + 1.0, cw, 28.0);
+    let clear = s.downloads.iter().any(|d| d.state == "done" || d.state == "failed");
+    let clear_w = if clear { i.gfx.measure("Clear finished", cf) + 2.0 * i.look.s3 + i.look.s2 } else { 0.0 };
+    if x + clear_w > cr.x {
+        y += 36.0;
+    }
+    let cr = R::new(cr.x, y + 1.0, cw, 28.0);
     let ch = Hit::Page(PageHit::DlLimit);
     let chov = i.is_hover(&ch);
     i.gfx.round(cr, 14.0, if chov { th.press } else { th.hover });
     i.gfx.text(&chip, cr, cf, if chov { th.text } else { th.dim });
     i.hit(cr, ch);
-    if s.downloads.iter().any(|d| d.state == "done" || d.state == "failed") {
+    if clear {
         row_action(i, cr.x - i.look.s2, y + 1.0, "Clear finished", PageHit::DlClear);
     }
     y += 30.0 + i.look.s4;
@@ -3250,9 +3287,11 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         ("PROCESSES", t["procs"].as_u64().map(|p| p.to_string()), "Lumen and its pages"),
     ];
     let gap = i.look.s3;
-    let tw = (col.w - 3.0 * gap) / 4.0;
+    let narrow = col.w < 640.0;
+    let across = if narrow { 2 } else { 4 };
+    let tw = (col.w - (across - 1) as f32 * gap) / across as f32;
     for (n, (label, value, note)) in tiles.into_iter().enumerate() {
-        let r = R::new(col.x + n as f32 * (tw + gap), y, tw, 92.0);
+        let r = R::new(col.x + (n % across) as f32 * (tw + gap), y + (n / across) as f32 * (92.0 + gap), tw, 92.0);
         i.gfx.round(r, i.look.r_card, th.raise);
         i.gfx.round_stroke(r, i.look.r_card, th.line, 1.0);
         i.label(label, R::new(r.x + i.look.s4, r.y + i.look.s3, r.w - 2.0 * i.look.s4, 16.0), th.faint);
@@ -3263,13 +3302,13 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         i.gfx.text(&v, R::new(r.x + i.look.s4, r.y + 28.0, r.w - 2.0 * i.look.s4, 40.0), i.look.big_num, c);
         i.gfx.text(note, R::new(r.x + i.look.s4, r.y + 68.0, r.w - 2.0 * i.look.s4, 18.0), i.look.small, th.faint);
     }
-    y += 92.0 + i.look.s5;
+    y += if narrow { 2.0 * 92.0 + gap } else { 92.0 } + i.look.s5;
 
     let net_r = col.right() - 80.0;
     let cpu_r = net_r - 96.0;
     let mem_r = cpu_r - 72.0;
     let bar_x = mem_r - 80.0 - i.look.s4 - 96.0;
-    let name_w = (bar_x - i.look.s4 - col.x).max(80.0);
+    let name_w = (if narrow { mem_r - 80.0 } else { bar_x } - i.look.s4 - col.x).max(80.0);
     i.label("Tab", R::new(col.x, y, 200.0, 20.0), th.faint);
     for (label, right) in [("Memory", mem_r), ("CPU", cpu_r), ("Network", net_r)] {
         let lw = i.gfx.measure_tracked(&crate::lang::t(label).to_uppercase(), i.look.label, i.look.label_track);
@@ -3322,13 +3361,13 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         }
         let c_text = if row.live { th.text } else { th.faint };
         let known = row.live && row.mem > 0.0;
-        let nw = i.gfx.measure_own(&row.name, i.look.body).min(name_w - 90.0).max(40.0);
+        let nw = i.gfx.measure_own(&row.name, i.look.body).min(if row.state.is_empty() { name_w } else { name_w - 90.0 }).max(40.0);
         i.gfx.text_own(&row.name, R::new(col.x, y, nw + 2.0, ROW_H), i.look.body, c_text);
         if !row.state.is_empty() {
             let c = if row.state == "Active" { th.text } else { th.faint };
             i.gfx.text(row.state, R::new(col.x + nw + i.look.s3, y, 90.0, ROW_H), i.look.small, c);
         }
-        if known {
+        if known && !narrow {
             let bar = R::new(bar_x, y + ROW_H / 2.0 - 2.0, 96.0, 4.0);
             i.gfx.round(bar, 2.0, th.press);
             let w = (96.0 * (row.mem / total_mem).min(1.0) as f32).max(if row.mem > 0.0 { 3.0 } else { 0.0 });
