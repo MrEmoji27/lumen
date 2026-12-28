@@ -341,6 +341,7 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("adblock", "Block ads and trackers", "Stops them before they load. Saves memory and data."),
             Toggle("cosmetic", "Hide cookie banners and ad leftovers", "Filter-list hiding rules, applied as plain CSS."),
             Toggle("keep_place", "Remember where a video stopped", "Anything over five minutes picks up there next time, and waits on the new tab page. Kept on this PC only, never for a private tab."),
+            Toggle("wait_click", "Nothing plays until I click", "Video and sound wait for your first click on the page, muted video too. The sites that may start by themselves: the site's card, Autoplay, Allow."),
             Toggle("float_video", "Keep watching when I leave the tab", "A video that plays with sound moves to a small window on top. Go back to its tab and it goes home."),
             Toggle("sponsorblock", "Skip sponsors on YouTube", "Fetches hashed-prefix segments and the player skips them, with a toast."),
             Toggle("userscripts", "Run my userscripts", "Your *.user.js files in the userscripts folder of Lumen's data, in your own tabs. Never private or agent tabs. A new tab picks up a change."),
@@ -2797,12 +2798,14 @@ enum PermTarget<'a> {
 }
 
 fn perm_chips(i: &mut Inner, right: f32, cy: f32, target: PermTarget<'_>, cur: Option<bool>) -> f32 {
+    // Autoplay has nobody to ask: without an answer the site follows the setting.
+    let unset = |label: &'static str| if label == "Ask" && matches!(target, PermTarget::Site(_, crate::autoplay::KIND)) { "Default" } else { label };
     let th = i.theme;
     let lo = i.look.clone();
     let f = lo.font(12.5, 450).align(Align::Center);
     let opts: &[(&'static str, Option<bool>)] =
         if matches!(target, PermTarget::Site(..)) { &[("Allow", Some(true)), ("Block", Some(false)), ("Ask", None)] } else { &[("Block", Some(false)), ("Ask", None)] };
-    let widths: Vec<f32> = opts.iter().map(|(l, _)| i.gfx.measure(l, f) + 22.0).collect();
+    let widths: Vec<f32> = opts.iter().map(|(l, _)| i.gfx.measure(unset(l), f) + 22.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + 4.0;
     let pill = R::new(right - total, cy - 15.0, total, 30.0);
     i.gfx.round(pill, lo.round(30.0), th.bg);
@@ -2820,7 +2823,7 @@ fn perm_chips(i: &mut Inner, right: f32, cy: f32, target: PermTarget<'_>, cur: O
         } else if i.is_hover(&h) {
             i.gfx.round(r, lo.round(26.0), th.hover);
         }
-        i.gfx.text(label, r, f, if on { th.pill_ink } else { th.dim });
+        i.gfx.text(unset(label), r, f, if on { th.pill_ink } else { th.dim });
         i.hit(r, h);
         x += w;
     }
@@ -2885,8 +2888,9 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
     y += h + 10.0 + lo.s5;
 
     y = group_label(i, col, y, "When a site has no answer", 0);
-    let card = rows_card(i, col, y, crate::sites::KINDS.len(), ROW);
-    for (n, kind) in crate::sites::KINDS.iter().enumerate() {
+    let kinds = || crate::sites::KINDS.iter().filter(|k| k.key != crate::autoplay::KIND);
+    let card = rows_card(i, col, y, kinds().count(), ROW);
+    for (n, kind) in kinds().enumerate() {
         let r = R::new(card.x, y + n as f32 * ROW, card.w, ROW);
         if r.y > st.bottom() || r.bottom() < st.y {
             continue;

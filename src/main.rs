@@ -49,6 +49,7 @@ mod split;
 mod stage;
 mod watch;
 mod translate;
+mod autoplay;
 mod update;
 mod upnp;
 mod userscripts;
@@ -1045,6 +1046,7 @@ fn main() {
         dl_tab: RefCell::new(HashMap::new()),
         bypass: RefCell::new(Default::default()),
         dark_js: RefCell::new(None),
+        rules_js: RefCell::new(String::new()),
         rewrite: RefCell::new(None),
         dark_ids: Rc::new(RefCell::new(HashMap::new())),
         own_envs: RefCell::new(HashMap::new()),
@@ -1295,6 +1297,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         }
     }
     app.apply_limits(None);
+    app.ctx.rules_js.replace(app.rules_js());
     app.refresh_dark();
     app.load_downloads();
     startup_mark("ready_at");
@@ -4121,7 +4124,32 @@ impl App {
         self.ctx.dark_js.replace(js);
         for t in self.tabs.iter().filter(|t| !t.agent) {
             if let Some(v) = &t.view {
-                engine::set_dark(&self.ctx, v, t.id, true, None);
+                engine::set_page_js(&self.ctx, v, t.id, true, None);
+            }
+        }
+    }
+
+    fn rules_js(&self) -> String {
+        autoplay::script(self.settings.wait_click, &self.rules)
+    }
+
+    fn let_play(&self, origin: &str) {
+        let may = self.rules.get(origin).and_then(|r| r.get(autoplay::KIND)) == Some(&true);
+        if let Some(v) = self.plain_view() {
+            engine::let_play(v, origin, may);
+        }
+    }
+
+    /// A page that is open keeps what it started with: the next load follows the new rules.
+    fn refresh_rules_js(&mut self) {
+        let js = self.rules_js();
+        if *self.ctx.rules_js.borrow() == js {
+            return;
+        }
+        self.ctx.rules_js.replace(js);
+        for t in self.tabs.iter().filter(|t| !t.agent) {
+            if let Some(v) = &t.view {
+                engine::set_page_js(&self.ctx, v, t.id, false, None);
             }
         }
     }
@@ -4492,8 +4520,7 @@ impl App {
             block: self.settings.block_redirects,
             allowed: self.settings.redirect_sites.clone(),
         });
-        if old.perm_defaults != self.settings.perm_defaults {
-        }
+        self.refresh_rules_js();
         if old.default_zoom != self.settings.default_zoom {
             for i in 0..self.tabs.len() {
                 let want = self.wanted_zoom(i);
@@ -6814,6 +6841,8 @@ impl App {
                 let (origin, kind) = (m["origin"].as_str().unwrap_or(""), m["kind"].as_str().unwrap_or(""));
                 sites::set_rule(&mut self.rules, origin, kind, sites::Verdict::Ask);
                 store::save_rules(&self.rules);
+                self.refresh_rules_js();
+                self.let_play(origin);
                 self.push();
             }
             "permSet" => {
@@ -6828,12 +6857,20 @@ impl App {
                 if keep && known && origin.starts_with("http") {
                     sites::set_rule(&mut self.rules, origin, kind, v);
                     store::save_rules(&self.rules);
+                    if kind == autoplay::KIND {
+                        self.refresh_rules_js();
+                        self.let_play(origin);
+                        self.chrome.flash("The site starts with this the next time it loads.".into());
+                    }
                     self.push();
                 }
             }
             "permResetSite" => {
-                self.rules.remove(m["origin"].as_str().unwrap_or(""));
+                let origin = m["origin"].as_str().unwrap_or("");
+                self.rules.remove(origin);
                 store::save_rules(&self.rules);
+                self.refresh_rules_js();
+                self.let_play(origin);
                 self.push();
             }
             "zoomSet" => {

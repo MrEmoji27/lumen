@@ -21,7 +21,7 @@ pub const KINDS: &[Kind] = &[
     Kind { key: "files", label: "Editing files" },
     Kind { key: "fonts", label: "Local fonts" },
     Kind { key: "window placement", label: "Window placement" },
-    Kind { key: "autoplay", label: "Sound autoplay" },
+    Kind { key: crate::autoplay::KIND, label: "Autoplay" },
 ];
 
 pub const COMMON: usize = 5;

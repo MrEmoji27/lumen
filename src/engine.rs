@@ -12,7 +12,7 @@ use std::{
 use tao::{event_loop::EventLoopProxy, window::Window};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, AddScriptToExecuteOnDocumentCreatedCompletedHandler, BytesReceivedChangedEventHandler,
-    ClearBrowsingDataCompletedHandler, ContentLoadingEventHandler, FrameChildFrameCreatedEventHandler, FrameCreatedEventHandler,
+    ClearBrowsingDataCompletedHandler, SetPermissionStateCompletedHandler, ContentLoadingEventHandler, FrameChildFrameCreatedEventHandler, FrameCreatedEventHandler,
     FrameWebMessageReceivedEventHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
     FocusChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
     StateChangedEventHandler, ZoomFactorChangedEventHandler, CallDevToolsProtocolMethodCompletedHandler,
@@ -268,6 +268,8 @@ pub struct Ctx {
     pub dl_tab: RefCell<HashMap<u64, u64>>,
     pub bypass: RefCell<std::collections::HashSet<String>>,
     pub dark_js: RefCell<Option<Rc<str>>>,
+    /// The person's own rules for pages (what waits for a click), ahead of the dark one.
+    pub rules_js: RefCell<String>,
     pub rewrite: RefCell<Option<Rc<dyn Fn(&str, crate::privacy_stats::Who) -> Option<String>>>>,
     pub dark_ids: Rc<RefCell<HashMap<u64, String>>>,
     pub own_envs: RefCell<HashMap<String, ICoreWebView2Environment>>,
@@ -547,7 +549,7 @@ fn build_tab_in(
         b = b.with_initialization_script(js.as_str());
     }
     let agent_page = profile.agent();
-    let dark_first = !agent_page && ctx.dark_js.borrow().is_some();
+    let scripts_first = !agent_page && (ctx.dark_js.borrow().is_some() || !ctx.rules_js.borrow().is_empty());
     let wv = b.build_as_child(&*ctx.window)?;
     clip_siblings(&wv);
     drop(wc);
@@ -593,13 +595,13 @@ fn build_tab_in(
     }
     ctx.dark_ids.borrow_mut().remove(&id);
     if !agent_page {
-        set_dark(ctx, &wv, id, false, url.filter(|_| dark_first).map(str::to_string));
+        set_page_js(ctx, &wv, id, false, url.filter(|_| scripts_first).map(str::to_string));
     }
     if let Some(f) = ctx.on_built.borrow().as_ref() {
         f(&wv, who);
     }
     // Last: a page that loads while its view is built is on the wire before any hook above can stop it.
-    if let Some(u) = url.filter(|_| !dark_first) {
+    if let Some(u) = url.filter(|_| !scripts_first) {
         let _ = wv.load_url(u);
     }
     Ok(wv)
@@ -2374,21 +2376,26 @@ pub fn user_agent(wv: &WebView) -> String {
     }
 }
 
-pub fn set_dark(ctx: &Ctx, wv: &WebView, tab: u64, now: bool, then: Option<String>) {
+/// Swaps the scripts a tab starts every page with. `dark_now`: the page that is open turns dark, or light again.
+pub fn set_page_js(ctx: &Ctx, wv: &WebView, tab: u64, dark_now: bool, then: Option<String>) {
     let core = wv.webview();
     let old = ctx.dark_ids.borrow_mut().remove(&tab);
     unsafe {
         if let Some(old) = old.filter(|s| !s.is_empty()) {
             let _ = core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
         }
-        let js = ctx.dark_js.borrow().clone();
-        match js {
+        let dark = ctx.dark_js.borrow().clone();
+        if dark_now {
+            let _ = wv.evaluate_script(dark.as_deref().unwrap_or(crate::pagekit::DARK_OFF));
+        }
+        let js = format!("{}\n{}", ctx.rules_js.borrow(), dark.as_deref().unwrap_or(""));
+        match Some(js.trim()).filter(|js| !js.is_empty()) {
             Some(js) => {
                 ctx.dark_ids.borrow_mut().insert(tab, String::new());
                 let ids = ctx.dark_ids.clone();
                 let c = core.clone();
                 let _ = core.AddScriptToExecuteOnDocumentCreated(
-                    &HSTRING::from(&*js),
+                    &HSTRING::from(js),
                     &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |hr, sid| {
                         if let Some(u) = &then {
                             let _ = c.Navigate(&HSTRING::from(u.as_str()));
@@ -2405,18 +2412,26 @@ pub fn set_dark(ctx: &Ctx, wv: &WebView, tab: u64, now: bool, then: Option<Strin
                         Ok(())
                     })),
                 );
-                if now {
-                    let _ = wv.evaluate_script(&js);
-                }
             }
             None => {
-                if now {
-                    let _ = wv.evaluate_script(crate::pagekit::DARK_OFF);
-                }
                 if let Some(u) = then {
                     let _ = wv.load_url(&u);
                 }
             }
+        }
+    }
+}
+
+/// Chromium holds sound back by itself until a click; only its own permission lets a site off.
+pub fn let_play(wv: &WebView, origin: &str, may: bool) {
+    unsafe {
+        if let Ok(p4) = wv.webview().cast::<ICoreWebView2_13>().and_then(|c| c.Profile()).and_then(|p| p.cast::<ICoreWebView2Profile4>()) {
+            let _ = p4.SetPermissionState(
+                COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
+                &HSTRING::from(origin),
+                if may { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DEFAULT },
+                &SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(()))),
+            );
         }
     }
 }

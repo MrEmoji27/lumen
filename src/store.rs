@@ -139,6 +139,7 @@ pub struct Settings {
     #[serde(default = "yes")]
     pub keep_place: bool,
     pub float_video: bool,
+    pub wait_click: bool,
     #[serde(default = "yes")]
     pub trim_watched: bool,
     pub archive_after: String,
@@ -256,6 +257,7 @@ impl Default for Settings {
             burn_after_min: quarter(),
             keep_place: true,
             float_video: false,
+            wait_click: false,
             trim_watched: true,
             archive_after: crate::archive::DEFAULT.into(),
             save_passwords: true,
@@ -488,6 +490,7 @@ impl Settings {
         self.net_limit_kbps = self.net_limit_kbps.clamp(32, 1_000_000);
         self.download_limit_kbps = self.download_limit_kbps.min(1_000_000);
         self.default_zoom = crate::sites::clamp_pct(self.default_zoom);
+        self.wait_click |= self.perm_defaults.remove(crate::autoplay::KIND).is_some();
         self.perm_defaults.retain(|k, v| v == "block" && !k.is_empty());
         self.http_ok.iter_mut().for_each(|h| *h = h.trim().to_ascii_lowercase());
         self.http_ok.retain(|h| !h.is_empty() && !h.contains(['/', ' ', '*']));
