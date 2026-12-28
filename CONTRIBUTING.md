@@ -1,6 +1,6 @@
 # contributing
 
-lumen is one person's project. help is welcome. small things land fast, big things need a word first.
+lumen is one person's project. help is welcome. small things land fast, big things need a word first. be decent: [code of conduct](CODE_OF_CONDUCT.md).
 
 ## bugs and ideas
 
