@@ -2374,7 +2374,7 @@ impl Inner {
         let sb = self.sidebar().unwrap_or_default();
         let ws_h = self.ws_h(s);
         if s.compact() {
-            R::new(sb.x + (sb.w - 36.0) / 2.0, sb.y + 140.0 + ws_h, 36.0, 34.0)
+            R::new(sb.x + (sb.w - 36.0) / 2.0, sb.y + 170.0 + ws_h, 36.0, 34.0)
         } else {
             R::new(sb.x + 8.0, sb.y + 46.0 + ws_h, sb.w - 16.0, 34.0)
         }
@@ -3093,24 +3093,21 @@ impl Inner {
     }
 
     fn nav_buttons(&mut self, x: f32, y: f32, s: &UiState, compact: bool) -> f32 {
-        let act = s.active_tab().cloned();
-        let loading = act.as_ref().is_some_and(|t| t.loading);
+        let (back, fwd) = s.active_tab().map_or((false, false), |t| (t.back, t.fwd));
         let size = if compact { 28.0 } else { 30.0 };
         let step = size + 1.0;
-        let navs = [
-            ("back", Hit::Back, act.as_ref().is_some_and(|t| t.back)),
-            ("fwd", Hit::Fwd, act.as_ref().is_some_and(|t| t.fwd)),
-            (if loading { "stop" } else { "reload" }, Hit::Reload, true),
-        ];
-        for (n, (icon, h, en)) in navs.into_iter().enumerate() {
-            let r = R::new(x + n as f32 * step, y, size, size);
-            if h == Hit::Reload && loading {
-                self.spin_icon(r, s, icon, en);
-            } else {
-                self.button(r, icon, h, en);
-            }
-        }
+        self.button(R::new(x, y, size, size), "back", Hit::Back, back);
+        self.button(R::new(x + step, y, size, size), "fwd", Hit::Fwd, fwd);
+        self.reload_button(R::new(x + 2.0 * step, y, size, size), s);
         3.0 * step
+    }
+
+    fn reload_button(&mut self, r: R, s: &UiState) {
+        if s.active_tab().is_some_and(|t| t.loading) {
+            self.spin_icon(r, s, "stop", true);
+        } else {
+            self.button(r, "reload", Hit::Reload, true);
+        }
     }
 
     fn spin_icon(&mut self, r: R, s: &UiState, icon: &str, enabled: bool) {
@@ -3311,6 +3308,7 @@ impl Inner {
             self.button(R::new(x, y(38.0), 28.0, 28.0), if s.maximized { "restore" } else { "max" }, Hit::Max, true);
             self.button(R::new(x, y(68.0), 28.0, 28.0), "min", Hit::Min, true);
             self.button(R::new(x, y(104.0), 28.0, 28.0), "sidebar", Hit::Sidebar, true);
+            self.reload_button(R::new(x, y(134.0), 28.0, 28.0), s);
         } else {
             let nav_x = sb.x + 8.0;
             self.nav_buttons(nav_x, top + 9.0, s, false);
@@ -3506,7 +3504,7 @@ impl Inner {
         let base = if lo.kind.top_toolbar() {
             8.0 + if offer { 32.0 } else { 0.0 }
         } else if compact {
-            184.0
+            214.0
         } else if offer {
             122.0
         } else {
