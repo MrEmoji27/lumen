@@ -30,6 +30,12 @@ pub fn left_width(stage_w: f64, at: f64, gap: f64) -> f64 {
     (stage_w * at).clamp(min, max)
 }
 
+/// The tab beside this one in a split: the next that has a page. A start page would leave half the window empty.
+pub fn partner(i: usize, has_page: &[bool]) -> usize {
+    let n = has_page.len();
+    (1..n).map(|k| (i + k) % n).find(|&j| has_page[j]).unwrap_or((i + 1) % n)
+}
+
 pub fn panes(stage: (f64, f64, f64, f64), at: f64) -> ((f64, f64, f64, f64), (f64, f64, f64, f64), (f64, f64, f64, f64)) {
     let (x, y, w, h) = stage;
     let lw = left_width(w, at, GAP);
@@ -258,6 +264,13 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_split_takes_the_next_tab_with_a_page() {
+        assert_eq!(partner(0, &[true, true, true]), 1);
+        assert_eq!(partner(2, &[false, true, true]), 1, "round the end, past the start page");
+        assert_eq!(partner(1, &[false, true]), 0, "nothing else is open");
+    }
 
     #[test]
     fn panes_meet_without_a_seam() {

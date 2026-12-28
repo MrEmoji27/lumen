@@ -3185,18 +3185,7 @@ impl App {
     }
 
     fn toggle_split(&mut self) {
-        if self.split.is_some() {
-            self.unsplit();
-            return;
-        }
-        let n = self.tabs.len();
-        if n < 2 {
-            return;
-        }
-        let other = self.tabs[(self.active_idx() + 1) % n].id;
-        let left = self.active;
-        self.set_split(left, other);
-        journal::feature("split", false);
+        self.split_next(self.active);
     }
 
     fn split_next(&mut self, id: u64) {
@@ -3209,8 +3198,8 @@ impl App {
         if n < 2 {
             return;
         }
-        let other = self.tabs[(i + 1) % n].id;
-        self.set_split(id, other);
+        let has_page: Vec<bool> = self.tabs.iter().map(|t| t.status() != "new").collect();
+        self.set_split(id, self.tabs[split::partner(i, &has_page)].id);
         journal::feature("split", false);
     }
 
