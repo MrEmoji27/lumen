@@ -126,7 +126,7 @@ cargo build --release
 
 rust 1.98+, windows only. `cargo test` runs the unit tests; the live suites in `tests/` drive a headless lumen.
 
-if lumen is useful to you, a star helps other people find it. bugs and ideas go in [issues](../../issues).
+if lumen is useful to you, a star helps other people find it. bugs and ideas go in [issues](../../issues). want to help? [contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). using a screen reader or only the keyboard? read [accessibility](ACCESSIBILITY.md) first.
 
 ## license
 
