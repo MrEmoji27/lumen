@@ -6474,6 +6474,8 @@ impl App {
                     && to < self.workspaces.len()
                     && to != self.active_workspace
                     && let Some(i) = self.idx(id)
+                    && !self.tabs[i].private
+                    && !self.tabs[i].agent
                 {
                     let keep = if id == self.active { self.split.take() } else { None };
                     if self.split == Some(id) {

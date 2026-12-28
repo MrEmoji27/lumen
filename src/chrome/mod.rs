@@ -5705,14 +5705,14 @@ impl Inner {
                     items.push((2, "Duplicate".into()));
                     items.push((7, "Add to new tab page".into()));
                 }
-                if s.workspaces.len() > 1 {
+                if s.workspaces.len() < 2 {
+                    items.push((15, "New workspace".into()));
+                } else if !t.private && !t.agent {
                     for (wi, w) in s.workspaces.iter().enumerate() {
                         if wi != s.active_workspace {
                             items.push((20 + wi as u32, format!("Move to {}", w.name)));
                         }
                     }
-                } else {
-                    items.push((15, "New workspace".into()));
                 }
                 if t.split || s.tabs.len() > 1 {
                     items.push((12, if t.split { "Unsplit".into() } else { "Split with next tab".into() }));
