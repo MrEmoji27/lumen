@@ -46,6 +46,10 @@ pub enum PageHit {
     LoginsOut,
     LoginAskAgain(String),
     ImportPasswords,
+    BackupOut,
+    BackupIn,
+    SyncFolder,
+    Sync(&'static str),
     UsualDownloads,
     KdbxOpen,
     KdbxLock,
@@ -202,6 +206,7 @@ pub(super) enum Item {
     Keys,
     Button(&'static str, &'static str, &'static str, PageHit),
     KeePass,
+    Sync,
     AgentSetup,
     SitePerms,
     DefaultBrowser,
@@ -405,6 +410,11 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("journal", "Keep a usage journal", "Speed, memory, crashes and errors, kept on this PC only, with sites by name and never a full address. Nothing is sent anywhere unless you send a report yourself."),
             Range("burn_after_min", "Self-closing private tab", "Ctrl+Shift+E opens a private tab that closes itself after this long. Right-click it to keep it open.", Scale::Steps(BURN_STOPS), "min"),
             Toggle("private_tabs", "Open new tabs as private", "Every new tab you open leaves nothing behind: no history, no cookies that outlive it, no saved session. Agent tabs and tabs restored from your last session are not affected."),
+        ]),
+        ("Backup and sync", vec![
+            Sync,
+            Button("Save a backup", "One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.", "Save to…", PageHit::BackupOut),
+            Button("Bring a backup back", "Its bookmarks, workspaces and tabs are added to yours. Its settings replace yours, except those that belong to this PC: folders, the lock, permissions, agents.", "Choose file…", PageHit::BackupIn),
         ]),
         ("Keys", vec![Keys]),
         ("About", vec![
@@ -1388,6 +1398,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
             draw_button(i, right, r.y + h / 2.0, action, if s.vault > 0 { PageHit::KdbxLock } else { PageHit::KdbxOpen });
             h
         }
+        Item::Sync => draw_sync(i, r, s),
         Item::AgentSetup => {
             let on = s.settings.agent;
             let hint = if on { "Claude Code, opencode, Codex, Cursor: run lumen-agent.exe mcp. Copy gives the Claude Code line." } else { "Turn the agent on first." };
@@ -1547,6 +1558,63 @@ fn short_path(p: &str) -> String {
         [drive, .., last] if parts.len() > 2 => format!("{drive}\\…\\{last}"),
         _ => p.to_string(),
     }
+}
+
+fn draw_sync(i: &mut Inner, r: R, s: &UiState) -> f32 {
+    let right = r.right();
+    let mut y = r.y;
+    // One line of the group: its words, then what stands at its right end. The hint is not Lumen's words only.
+    let row = |i: &mut Inner, y: &mut f32, label: &str, hint: &str, room: f32| {
+        let h = row_label(i, R::new(r.x, *y, r.w, 54.0), label, hint, room);
+        let cy = *y + h / 2.0;
+        *y += h;
+        cy
+    };
+    let wide = |i: &Inner, words: &str| i.gfx.measure(words, i.look.font(13.0, 450)) + 26.0;
+    let Some(v) = &s.sync else {
+        let w = wide(i, "Choose folder…");
+        let hint = "Bookmarks, pinned tabs, what you hid, your look and settings, through a folder your PCs already share. Each PC keeps one sealed file in it. A passphrase opens it: no account, no server.";
+        let cy = row(i, &mut y, "Sync with your other PCs", hint, w);
+        draw_button(i, right, cy, "Choose folder…", PageHit::SyncFolder);
+        return y - r.y;
+    };
+    if let Some((what, gone, of)) = v.held {
+        let (a, b) = (wide(i, "Bring them back"), wide(i, "Delete them everywhere"));
+        let hint = format!("{}. The other PCs were not told: this looks like an accident.", crate::lang::t(what));
+        let cy = row(i, &mut y, &format!("Gone from this PC all at once: {gone} of {of}"), &hint, a + b + 8.0);
+        draw_button(i, right, cy, "Bring them back", PageHit::Sync("back"));
+        draw_button(i, right - a - 8.0, cy, "Delete them everywhere", PageHit::Sync("delete"));
+    }
+    let (a, b) = (wide(i, "Stop"), wide(i, "Sync now"));
+    let label = if !v.trouble.is_empty() { v.trouble } else if v.busy { "Looking into the folder…" } else { "Sync is on" };
+    let cy = row(i, &mut y, label, "", a + b + 188.0);
+    draw_button(i, right, cy, "Stop", PageHit::Sync("stop"));
+    draw_button(i, right - a - 8.0, cy, "Sync now", PageHit::Sync("now"));
+    let th = i.theme;
+    i.gfx.text_own(&short_path(&v.dir), R::new(right - a - b - 16.0 - 172.0, cy - 10.0, 172.0, 20.0), i.look.font(12.5, 500).align(Align::Right), th.dim);
+
+    if v.others.is_empty() {
+        row(i, &mut y, "No other PC yet", "On the next one: Settings, Backup and sync, the same folder, the same passphrase.", 0.0);
+    }
+    for (pc, day, time) in v.others.iter().take(6) {
+        i.gfx.text_own(pc, R::new(r.x, y, r.w - 200.0, 34.0), i.look.font(13.0, 500), th.text);
+        i.gfx.text_own(&format!("{} {time}", crate::lang::t(day)), R::new(right - 190.0, y, 190.0, 34.0), i.look.font(12.5, 450).align(Align::Right), th.faint);
+        y += 34.0;
+    }
+    if v.shut > 0 {
+        row(i, &mut y, &format!("Files with another passphrase: {}", v.shut), "They are in the folder and were left alone.", 0.0);
+    }
+    for (part, on, label, hint) in [
+        ("settings", v.settings, "Look and settings", "Off: every PC keeps its own. Folders, limits, the lock, permissions and agents never travel."),
+        ("passwords", v.passwords, "Passwords", "Sealed in the same file. Only the passphrase stands between it and whoever gets the file, so do not make it a short one."),
+    ] {
+        let cy = row(i, &mut y, label, hint, 34.0);
+        i.switch(R::new(right - 38.0, cy - 11.0, 38.0, 22.0), on, part, 1.0, Some(Hit::Page(PageHit::Sync(part))));
+    }
+    let w = wide(i, "Show…");
+    let cy = row(i, &mut y, "Passphrase", "For the next PC. Nobody can open the files without it, you included.", w);
+    draw_button(i, right, cy, "Show…", PageHit::Sync("phrase"));
+    y - r.y
 }
 
 fn draw_button(i: &mut Inner, right: f32, cy: f32, label: &str, hit: PageHit) {
@@ -2556,6 +2624,7 @@ pub(super) fn section_icon(name: &str) -> &'static str {
         "Site permissions" => "lock",
         "AI agent" => "bot",
         "Privacy" => "shield",
+        "Backup and sync" => "reload",
         "Keys" => "keyboard",
         "About" => "info",
         _ => "sliders",
@@ -2622,6 +2691,7 @@ fn item_words(it: &Item) -> String {
         Engine => format!("search engine {}", ENGINES.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(" ")),
         Keys => format!("keys keyboard shortcuts {}", KEYS.iter().map(|(n, k)| format!("{n} {k}")).collect::<Vec<_>>().join(" ")),
         KeePass => "keepass kdbx passwords vault".into(),
+        Sync => "sync synchronize other pc computer folder cloud passphrase devices".into(),
         AgentSetup => "agent mcp setup lumen-agent claude".into(),
         SitePerms => "site permissions camera microphone location notifications".into(),
         DefaultBrowser => "default browser windows".into(),
@@ -2659,6 +2729,7 @@ pub(super) fn pal_label(it: &Item) -> String {
         Engine => "Search engine".into(),
         Keys => "Keyboard shortcuts".into(),
         KeePass => "KeePass".into(),
+        Sync => "Sync with your other PCs".into(),
         AgentSetup => "Agent setup".into(),
         SitePerms => "Site permissions".into(),
         DefaultBrowser => "Default browser".into(),
@@ -3403,6 +3474,10 @@ pub fn click(i: &mut Inner, p: PageHit) {
             }
         }
         PageHit::ImportPasswords => super::files::open(i, super::files::FileWhat::Passwords),
+        PageHit::BackupOut => super::files::open(i, super::files::FileWhat::BackupOut),
+        PageHit::SyncFolder => super::files::open(i, super::files::FileWhat::SyncFolder),
+        PageHit::Sync(a) => send(&i.proxy, json!({"t": "sync", "a": a})),
+        PageHit::BackupIn => super::files::open(i, super::files::FileWhat::BackupIn),
         PageHit::KdbxOpen => {
             super::files::open(i, super::files::FileWhat::Kdbx);
         }

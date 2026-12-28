@@ -17,7 +17,9 @@ mod bookmarks;
 mod bugreport;
 mod changelog;
 mod crashlog;
+mod bundle;
 mod chrome;
+mod crypt;
 mod defaultapp;
 mod dns;
 mod doctor;
@@ -47,6 +49,8 @@ mod secret;
 mod recall;
 #[cfg(feature = "servo")]
 mod servo_engine;
+mod share;
+mod share_sync;
 mod split;
 mod stage;
 mod watch;
@@ -62,6 +66,7 @@ mod video;
 mod workspaces;
 mod store;
 mod sites;
+mod sync;
 mod tabsearch;
 mod sitefavs;
 mod speeddial;
@@ -820,6 +825,8 @@ struct App {
     fill_at: Instant,
     /// A password Lumen made, and the tab it went into. Nobody has seen it: it is kept the moment it is sent.
     strong: Option<(u64, logins::Secret)>,
+    backup: Option<bundle::Backup>,
+    sync: Option<share_sync::Sync>,
     shoot: Option<Shoot>,
     shoots: u64,
     login_ask: Option<LoginAsk>,
@@ -1306,6 +1313,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         fill_wait: None,
         fill_at: Instant::now(),
         strong: None,
+        backup: None,
+        sync: None,
         shoot: None,
         shoots: 0,
         login_ask: None,
@@ -1396,6 +1405,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     app.load_downloads();
     startup_mark("ready_at");
     app.restore(session);
+    app.sync_start();
     startup_mark("restored_at");
     app.shown = true;
     show_window(&app.ctx.window);
@@ -1618,6 +1628,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
             app.clear_on_exit();
             app.save_session();
             app.forget_copied();
+            app.sync_last();
             app.save_downloads();
             app.upnp.release();
             app.close_aria();
@@ -2074,7 +2085,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..))
+    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::SyncMade(_) | Ev::SyncForm(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -2676,6 +2687,7 @@ impl App {
                     }),
                 fill: self.fill_view(),
                 logins: self.login_page.as_ref().map(|p| p.view.clone()),
+                sync: self.sync_view(),
                 login_ask: self.login_ask.as_ref().map(|a| (logins::host(&a.login.site).to_string(), a.login.user.show().to_string(), a.old.is_some())),
                 popup_note: self.block_notes.get(&self.active).map(|n| chrome::UiPopup {
                     tab: self.active,
@@ -4442,8 +4454,7 @@ impl App {
             }
             LoginWant::Copy(id) => {
                 let Some(l) = store.get(id) else { return };
-                self.copied = chrome::copy_secret(HWND(self.ctx.window.hwnd() as _), &l.pass).map(|n| (n, Instant::now()));
-                self.chrome.flash(if self.copied.is_some() { "Copied. It leaves the clipboard in a minute." } else { "Not copied: another app holds the clipboard. Try again." }.into());
+                self.copy_for_a_minute(&l.pass);
             }
             LoginWant::Edit(id) => {
                 if let Some(l) = store.get(id) {
@@ -4452,6 +4463,11 @@ impl App {
             }
             LoginWant::Out => self.chrome.passwords_out(),
         }
+    }
+
+    fn copy_for_a_minute(&mut self, s: &logins::Secret) {
+        self.copied = chrome::copy_secret(HWND(self.ctx.window.hwnd() as _), s).map(|n| (n, Instant::now()));
+        self.chrome.flash(if self.copied.is_some() { "Copied. It leaves the clipboard in a minute." } else { "Not copied: another app holds the clipboard. Try again." }.into());
     }
 
     fn login_form(&mut self, id: Option<u64>, site: &str, user: &str, pass: logins::Secret) {
@@ -5515,6 +5531,9 @@ impl App {
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
             Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::Login(id, said) => self.on_login(id, said),
+            Ev::Synced(back) => self.on_synced(*back),
+            Ev::SyncMade(made) => self.sync_made(made),
+            Ev::SyncForm(dir, phrase) => self.sync_form(&dir, phrase),
             Ev::Picture(run, step) => self.on_picture(run, step),
             Ev::LoginForm(id, site, user, pass) => self.login_form(id, &site, &user, pass),
             Ev::FloatSaid(id, what) => {
@@ -7536,6 +7555,16 @@ impl App {
             }
             // A page can pull the card up under a click that was meant for something else.
             "fillLogin" | "fillStrong" if self.fill_at.elapsed() < FILL_CALM => {}
+            "backup" => {
+                let path = std::path::PathBuf::from(m["path"].as_str().unwrap_or(""));
+                match m["a"].as_str().unwrap_or("") {
+                    "out" => self.backup_out(&path),
+                    "look" => self.backup_look(&path),
+                    "in" => self.backup_in(),
+                    _ => self.backup = None,
+                }
+            }
+            "sync" => self.sync_ui(m["a"].as_str().unwrap_or(""), m["path"].as_str().unwrap_or("")),
             "pictureAsk" => self.picture_ask(),
             "picture" => {
                 if let Some(part) = m["part"].as_str().and_then(picture::Part::of) {
@@ -8006,7 +8035,7 @@ impl App {
         if now >= self.next_archive || self.next_burn.is_some_and(|t| t <= now) {
             return true;
         }
-        if !self.pending_own.is_empty() || self.next_login().is_some_and(|t| t <= now) {
+        if !self.pending_own.is_empty() || self.next_login().is_some_and(|t| t <= now) || self.sync_due().is_some_and(|t| t <= now) {
             return true;
         }
         if self.tabs.iter().any(|t| t.agent && t.view.is_some() && !t.stage_idle && !self.on_stage(t.id)) {
@@ -8028,7 +8057,7 @@ impl App {
         }
         let mem = self.mem_due();
         let lent = self.lent.as_ref().map(|l| l.at + LENT_SHOW);
-        for t in [self.next_sample, self.next_tab_mem, mem, lent, self.next_burn, self.next_login()].into_iter().flatten() {
+        for t in [self.next_sample, self.next_tab_mem, mem, lent, self.next_burn, self.next_login(), self.sync_due()].into_iter().flatten() {
             if t < at {
                 at = t;
             }
@@ -8266,6 +8295,7 @@ impl App {
         self.settle_clear();
         self.drop_old_passwords();
         self.login_tick(now);
+        self.sync_tick(now);
         self.ctx.aria_on.set(self.settings.accelerate_downloads);
         self.ctx.ask_download.set(self.settings.ask_download && !headless());
         self.library.flush();
@@ -8403,6 +8433,7 @@ impl App {
         }
         self.next_trim = None;
         self.away = Some(gone);
+        self.sync_soon();
         if gone == Away::Idle {
             target.set_device_event_filter(DeviceEventFilter::Never);
         }
@@ -8443,6 +8474,7 @@ impl App {
             self.set_watched_level(MemoryUsageLevel::Normal);
         }
         self.next_trim = Some(now + WATCH_TRIM_AWAY);
+        self.sync_soon();
         if self.watches_memory() && !self.minimized {
             self.read_memory(now);
         }
@@ -8574,6 +8606,7 @@ impl App {
             "secret" => "Open your secret downloads in Lumen",
             "fill" => "Fill in your password",
             "passwords" => "See your passwords in Lumen",
+            "sync" => "Let your passwords into the sync, or see its passphrase",
             _ => "Unlock this tab in Lumen",
         };
         let proxy = self.ctx.proxy.clone();
@@ -8591,6 +8624,11 @@ impl App {
                 "Windows Hello is not set up on this PC.".into()
             }
         };
+        if what == "sync" {
+            self.hello_note.clear();
+            self.sync_asked(verdict);
+            return;
+        }
         if matches!(what, "fill" | "passwords") {
             // No Hello on this PC: there is nothing to ask with.
             let may = verdict != hello::Verdict::No;

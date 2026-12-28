@@ -40,6 +40,7 @@ ureq = "3"
 webview2-com = "0.39"
 window-vibrancy = "0.8"
 zeroize = "1"
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 windows-numerics = "0.3"
 windows = { version = "0.62", features = [
     "Foundation",

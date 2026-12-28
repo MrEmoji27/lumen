@@ -205,6 +205,21 @@ pub struct UiPopup {
     pub site: String,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct UiSync {
+    pub dir: String,
+    pub settings: bool,
+    pub passwords: bool,
+    /// Before the first round came back.
+    pub busy: bool,
+    /// The other PCs: name, day and time of their last change.
+    pub others: Vec<(String, String, String)>,
+    pub shut: usize,
+    pub trouble: &'static str,
+    /// What went away here at once: what, how many, of how many.
+    pub held: Option<(&'static str, usize, usize)>,
+}
+
 #[derive(Clone, Debug)]
 pub struct UiState {
     pub tabs: Vec<UiTab>,
@@ -228,6 +243,7 @@ pub struct UiState {
     pub fill: Option<logins::UiFill>,
     pub login_ask: Option<(String, String, bool)>,
     pub logins: Option<Rc<logins::LoginView>>,
+    pub sync: Option<UiSync>,
     pub downloads: Vec<UiDl>,
     pub secret_open: bool,
     pub secret: Vec<UiSecret>,
@@ -1875,6 +1891,23 @@ impl Chrome {
     pub fn login_form(&self, id: u64, site: &str, user: &str) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         logins::open_form(&mut i, Some(id), site, user);
+    }
+
+    pub fn ask_backup(&self, made: String, marks: usize, spaces: usize) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::Backup { made, marks, spaces });
+    }
+
+    pub fn sync_form(&self, dir: std::path::PathBuf, join: bool) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        let strong = crate::logins::strong().map(|s| s.show().to_string()).unwrap_or_default();
+        let (title, field) = if join { ("This folder has a sync", ("Its passphrase", "", true)) } else { ("A passphrase for the sync", ("Write it down: every PC asks once", strong.as_str(), false)) };
+        form::open_fields(&mut i, title, &[field], form::FormAct::Sync { dir });
+    }
+
+    pub fn show_phrase(&self, phrase: crate::logins::Secret) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::Phrase { phrase });
     }
 
     pub fn ask_picture(&self) {
@@ -6307,6 +6340,11 @@ impl Now {
             style::DateFmt::Iso => format!("{:04}-{:02}-{:02}", self.year, self.month, self.day),
         }
     }
+}
+
+pub fn today() -> String {
+    let d = local_now();
+    format!("{}-{:02}-{:02}", d.year, d.month, d.day)
 }
 
 fn local_now() -> Now {

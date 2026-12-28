@@ -289,7 +289,7 @@ pub fn strong() -> Option<Secret> {
     let all = [LOWER, UPPER, DIGIT].concat();
     loop {
         let mut raw = [0u8; 64];
-        random(&mut raw)?;
+        crate::crypt::random(&mut raw)?;
         let top = 256 - 256 % all.len();
         let picked: Vec<u8> = raw.iter().filter(|b| (**b as usize) < top).map(|b| all[*b as usize % all.len()]).take(18).collect();
         let has = |set: &[u8]| picked.iter().any(|c| set.contains(c));
@@ -300,16 +300,11 @@ pub fn strong() -> Option<Secret> {
     }
 }
 
-fn random(into: &mut [u8]) -> Option<()> {
-    use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
-    unsafe { BCryptGenRandom(None, into, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok() }
-}
-
-fn seal(plain: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn seal(plain: &[u8]) -> Option<Vec<u8>> {
     dpapi(plain, true)
 }
 
-fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
     dpapi(sealed, false)
 }
 

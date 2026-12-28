@@ -16,6 +16,8 @@ pub enum ConfirmKind {
     PasswordFile { path: String, new: usize, had: usize },
     LoginDelete { id: u64, host: String, user: String },
     Picture,
+    Phrase { phrase: crate::logins::Secret },
+    Backup { made: String, marks: usize, spaces: usize },
     Hide { site: String, here: bool, up: bool, down: bool, high: bool },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
@@ -53,6 +55,8 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
         ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
         ConfirmKind::LoginDelete { .. } => vec!["Delete".into(), "Cancel".into()],
+        ConfirmKind::Backup { .. } => vec!["Bring it in".into(), "Cancel".into()],
+        ConfirmKind::Phrase { .. } => vec!["Copy".into(), "Close".into()],
         ConfirmKind::Picture => vec!["What you see".into(), "The whole page".into(), "Choose a part".into(), "Cancel".into()],
         ConfirmKind::Hide { up, down, .. } => {
             let steps = [(true, "Hide it"), (*up, "Bigger"), (*down, "Smaller"), (true, "Cancel")];
@@ -151,6 +155,8 @@ fn english(act: &ConfirmKind) -> (String, String) {
             format!("New passwords: {new}"),
             if *had > 0 { format!("Already here, left as they were: {had}. {PLAIN}") } else { PLAIN.into() },
         ),
+        ConfirmKind::Backup { made, marks, spaces } => (format!("The backup from {made}"), format!("Bookmarks: {marks}. Workspaces: {spaces}. They are added to yours. Its settings replace yours.")),
+        ConfirmKind::Phrase { phrase } => ("The passphrase of your sync".into(), phrase.show().to_string()),
         ConfirmKind::Picture => ("Picture of the page".into(), "It goes into your downloads folder and onto the clipboard.".into()),
         ConfirmKind::LoginDelete { host, user, .. } => ("Delete this password?".into(), if user.is_empty() { host.clone() } else { format!("{user}, {host}") }),
         ConfirmKind::Hide { site, here, .. } => (
@@ -219,6 +225,12 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::Passwords { path, .. } => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "passwordsIn", "path": path}));
+            }
+        }
+        ConfirmKind::Backup { .. } => send(&i.proxy, json!({"t": "backup", "a": if n == 0 { "in" } else { "no" }})),
+        ConfirmKind::Phrase { .. } => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "sync", "a": "copy"}));
             }
         }
         ConfirmKind::Picture => {

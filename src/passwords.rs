@@ -109,28 +109,9 @@ fn key(root: &Path) -> Option<Vec<u8>> {
 
 /// Chromium's AES-256-GCM: "v10", 12 bytes of nonce, the text, 16 bytes of tag.
 fn unlock(key: &[u8], sealed: &[u8]) -> Option<Secret> {
-    use windows::Win32::Security::Cryptography::*;
     let body = sealed.strip_prefix(b"v10")?;
-    let (nonce, rest) = body.split_at_checked(12)?;
-    let (text, tag) = rest.split_at_checked(rest.len().checked_sub(16)?)?;
-    let mut out = vec![0u8; text.len()];
-    unsafe {
-        let mut k = BCRYPT_KEY_HANDLE::default();
-        BCryptGenerateSymmetricKey(BCRYPT_AES_GCM_ALG_HANDLE, &mut k, None, key, 0).ok().ok()?;
-        let mode = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO {
-            cbSize: size_of::<BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO>() as u32,
-            dwInfoVersion: BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION,
-            pbNonce: nonce.as_ptr() as *mut u8,
-            cbNonce: nonce.len() as u32,
-            pbTag: tag.as_ptr() as *mut u8,
-            cbTag: tag.len() as u32,
-            ..Default::default()
-        };
-        let mut n = 0;
-        let done = BCryptDecrypt(k, Some(text), Some(&mode as *const _ as *const c_void), None, Some(&mut out), &mut n, BCRYPT_FLAGS(0));
-        let _ = BCryptDestroyKey(k);
-        done.ok().ok()?;
-    }
+    let (nonce, rest) = body.split_at_checked(crate::crypt::NONCE)?;
+    let out = crate::crypt::open(key.try_into().ok()?, nonce.try_into().ok()?, b"", rest)?;
     String::from_utf8(out).ok().map(Secret::new)
 }
 

@@ -33,6 +33,9 @@ pub enum FileWhat {
     Kdbx,
     Passwords,
     PasswordsOut,
+    BackupOut,
+    BackupIn,
+    SyncFolder,
     Image,
     ThemeSave { text: String, suggested: String },
     ThemeOpen,
@@ -48,18 +51,21 @@ impl FileWhat {
             FileWhat::Kdbx => "Open a KeePass file",
             FileWhat::Passwords => "Choose the password file (.csv)",
             FileWhat::PasswordsOut => "Export the passwords",
+            FileWhat::BackupOut => "Save a backup",
+            FileWhat::BackupIn => "Choose the backup file",
             FileWhat::Image => "Choose a wallpaper",
             FileWhat::ThemeSave { .. } => "Export this look",
             FileWhat::ThemeOpen => "Import a look",
             FileWhat::Download { .. } => "Save this file",
             FileWhat::Folder => "Choose the download folder",
+            FileWhat::SyncFolder => "Choose a folder all your PCs have",
         }
     }
     pub(super) fn save(&self) -> bool {
-        matches!(self, FileWhat::ThemeSave { .. } | FileWhat::Download { .. } | FileWhat::PasswordsOut)
+        matches!(self, FileWhat::ThemeSave { .. } | FileWhat::Download { .. } | FileWhat::PasswordsOut | FileWhat::BackupOut)
     }
     fn only_folders(&self) -> bool {
-        matches!(self, FileWhat::Download { .. } | FileWhat::Folder)
+        matches!(self, FileWhat::Download { .. } | FileWhat::Folder | FileWhat::SyncFolder)
     }
     fn takes(&self, name: &str) -> bool {
         let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -68,14 +74,15 @@ impl FileWhat {
             FileWhat::Kdbx => ext == "kdbx",
             FileWhat::Passwords | FileWhat::PasswordsOut => ext == "csv",
             FileWhat::Image => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "bmp" | "gif"),
-            FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => ext == "json",
-            FileWhat::Download { .. } | FileWhat::Folder => false,
+            FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen | FileWhat::BackupOut | FileWhat::BackupIn => ext == "json",
+            FileWhat::Download { .. } | FileWhat::Folder | FileWhat::SyncFolder => false,
         }
     }
     fn start(&self) -> PathBuf {
         let wanted = match self {
             FileWhat::Torrent | FileWhat::Passwords | FileWhat::Download { .. } | FileWhat::Folder => FOLDERID_Downloads,
-            FileWhat::Kdbx | FileWhat::PasswordsOut => FOLDERID_Documents,
+            FileWhat::SyncFolder => FOLDERID_Profile,
+            FileWhat::Kdbx | FileWhat::PasswordsOut | FileWhat::BackupOut | FileWhat::BackupIn => FOLDERID_Documents,
             FileWhat::Image => FOLDERID_Pictures,
             FileWhat::ThemeSave { .. } | FileWhat::ThemeOpen => FOLDERID_Documents,
         };
@@ -232,6 +239,7 @@ pub fn open_at(i: &mut Inner, what: FileWhat, dir: PathBuf) {
         FileWhat::ThemeSave { suggested, .. } => suggested.clone(),
         FileWhat::Download { name, .. } => name.clone(),
         FileWhat::PasswordsOut => "passwords.csv".into(),
+        FileWhat::BackupOut => format!("lumen-backup-{}.json", super::today()),
         _ => String::new(),
     };
     let save = what.save();
@@ -308,7 +316,7 @@ pub fn go(i: &mut Inner) {
             return;
         }
     }
-    if matches!(card.what, FileWhat::Folder) {
+    if matches!(card.what, FileWhat::Folder | FileWhat::SyncFolder) {
         pick(i, &typed);
         return;
     }
@@ -459,6 +467,18 @@ fn pick(i: &mut Inner, path: &Path) {
             send(&i.proxy, json!({"t": "login", "a": "write", "path": path.to_string_lossy()}));
             cancel(i);
         }
+        FileWhat::BackupOut => {
+            if path.exists() {
+                say(i, "That name is taken here. Choose another one.");
+                return;
+            }
+            send(&i.proxy, json!({"t": "backup", "a": "out", "path": path.to_string_lossy()}));
+            cancel(i);
+        }
+        FileWhat::BackupIn => {
+            cancel(i);
+            send(&i.proxy, json!({"t": "backup", "a": "look", "path": path.to_string_lossy()}));
+        }
         FileWhat::Image => {
             cancel(i);
             super::pages::set(i, "wallpaper", json!(path.to_string_lossy()));
@@ -498,6 +518,14 @@ fn pick(i: &mut Inner, path: &Path) {
             }
             cancel(i);
             super::pages::set(i, "download_dir", json!(path.to_string_lossy()));
+        }
+        FileWhat::SyncFolder => {
+            if !can_write(&path) {
+                say(i, "Lumen may not write in that folder");
+                return;
+            }
+            cancel(i);
+            send(&i.proxy, json!({"t": "sync", "a": "folder", "path": path.to_string_lossy()}));
         }
     }
 }
@@ -780,7 +808,7 @@ pub fn draw(i: &mut Inner, _s: &UiState) {
         i.hit(name_box, Hit::FileName);
     }
     let go_label = match card.what {
-        FileWhat::Folder => "Use this",
+        FileWhat::Folder | FileWhat::SyncFolder => "Use this",
         _ if card.what.save() => "Save",
         _ => "Open",
     };

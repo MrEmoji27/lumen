@@ -28,7 +28,7 @@ pub struct Visit {
     pub count: u32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(PartialEq, Clone, Debug, Serialize, Deserialize)]
 pub struct Bookmark {
     pub id: u64,
     pub url: String,
@@ -454,6 +454,50 @@ impl Library {
         if self.marks.len() != before {
             self.books_dirty = true;
         }
+    }
+
+    /// What a backup or another PC says about the bookmarks.
+    pub fn take(&mut self, changes: &crate::bundle::Changes) -> bool {
+        let before = (self.bookmarks(), self.folders.clone());
+        for (k, v) in changes {
+            let Some(url) = k.strip_prefix("mark/").filter(|u| !u.trim().is_empty()) else { continue };
+            let Some(v) = v else {
+                self.marks.retain(|m| m.b.url != url);
+                continue;
+            };
+            let text = |n: &str| v[n].as_str().unwrap_or_default().to_string();
+            let (title, folder, added) = (text("title"), text("folder"), v["added"].as_u64().unwrap_or(0));
+            self.ensure_folder(&folder);
+            match self.marks.iter_mut().find(|m| m.b.url == url) {
+                Some(m) => {
+                    (m.b.title, m.b.folder, m.b.added) = (title, folder, added);
+                    m.rebuild();
+                }
+                None => {
+                    let id = self.next_id;
+                    self.next_id += 1;
+                    self.marks.push(Mark::new(Bookmark { id, url: url.to_string(), title, added, folder }));
+                }
+            }
+        }
+        for (k, v) in changes {
+            let Some(name) = k.strip_prefix("fold/") else { continue };
+            let Some(order) = v else {
+                self.folders.retain(|f| f != name);
+                continue;
+            };
+            self.ensure_folder(name);
+            let places = crate::bundle::places(order);
+            let spots: Vec<usize> = (0..self.marks.len()).filter(|n| self.marks[*n].b.folder == name).collect();
+            let mut sorted: Vec<Bookmark> = spots.iter().map(|n| self.marks[*n].b.clone()).collect();
+            sorted.sort_by_key(|b| places.get(b.url.as_str()).copied().unwrap_or(usize::MAX));
+            for (n, b) in spots.into_iter().zip(sorted) {
+                self.marks[n] = Mark::new(b);
+            }
+        }
+        let changed = before != (self.bookmarks(), self.folders.clone());
+        self.books_dirty |= changed;
+        changed
     }
 
     pub fn import(&mut self, items: &[Incoming]) -> (usize, usize) {

@@ -697,6 +697,54 @@ Never remembered. You stay signed in.|Nunca se recuerda. La sesión sigue abiert
 Never remembered  {n}|Nunca recordados  {}|Nunca lembrados  {}|Tidak pernah diingat  {}
 Remember it again|Volver a recordarlo|Lembrar de novo|Ingat lagi
 Pages forgotten: {n}|Páginas olvidadas: {}|Páginas esquecidas: {}|Halaman dilupakan: {}
+Backup and sync|Copia y sincronización|Backup e sincronização|Cadangan dan sinkronisasi
+Sync with your other PCs|Sincronizar con tus otros PC|Sincronizar com seus outros PCs|Sinkronkan dengan PC lain milikmu
+Bookmarks, pinned tabs, what you hid, your look and settings, through a folder your PCs already share. Each PC keeps one sealed file in it. A passphrase opens it: no account, no server.|Marcadores, pestañas fijadas, lo que ocultaste, tu aspecto y tus ajustes, por una carpeta que tus PC ya comparten. Cada PC guarda en ella un archivo sellado. Una frase de paso lo abre: sin cuenta, sin servidor.|Favoritos, abas fixadas, o que você ocultou, seu visual e suas configurações, por uma pasta que seus PCs já compartilham. Cada PC guarda nela um arquivo lacrado. Uma frase secreta o abre: sem conta, sem servidor.|Markah, tab tersemat, yang kamu sembunyikan, tampilan, dan setelanmu, lewat folder yang sudah dibagi PC-mu. Tiap PC menyimpan satu file tersegel di sana. Frasa sandi membukanya: tanpa akun, tanpa server.
+Choose folder…|Elegir carpeta…|Escolher pasta…|Pilih folder…
+Choose a folder all your PCs have|Elige una carpeta que tengan todos tus PC|Escolha uma pasta que todos os seus PCs tenham|Pilih folder yang ada di semua PC-mu
+{n}. The other PCs were not told: this looks like an accident.|{}. No se avisó a los otros PC: parece un accidente.|{}. Os outros PCs não foram avisados: parece um acidente.|{}. PC lain belum diberi tahu: ini tampak seperti kecelakaan.
+Gone from this PC all at once: {n} of {n}|Desaparecieron de este PC de golpe: {} de {}|Sumiram deste PC de uma vez: {} de {}|Hilang sekaligus dari PC ini: {} dari {}
+Bring them back|Recuperarlos|Trazer de volta|Kembalikan
+Delete them everywhere|Borrarlos en todos|Apagar em todos|Hapus di semua PC
+Sync now|Sincronizar ahora|Sincronizar agora|Sinkronkan sekarang
+Sync is on|La sincronización está activa|A sincronização está ligada|Sinkronisasi aktif
+Looking into the folder…|Mirando la carpeta…|Olhando a pasta…|Memeriksa folder…
+Opening the folder…|Abriendo la carpeta…|Abrindo a pasta…|Membuka folder…
+No other PC yet|Aún no hay otro PC|Nenhum outro PC ainda|Belum ada PC lain
+On the next one: Settings, Backup and sync, the same folder, the same passphrase.|En el siguiente: Ajustes, Copia y sincronización, la misma carpeta, la misma frase de paso.|No próximo: Configurações, Backup e sincronização, a mesma pasta, a mesma frase secreta.|Di PC berikutnya: Setelan, Cadangan dan sinkronisasi, folder yang sama, frasa sandi yang sama.
+Files with another passphrase: {n}|Archivos con otra frase de paso: {}|Arquivos com outra frase secreta: {}|File dengan frasa sandi lain: {}
+They are in the folder and were left alone.|Están en la carpeta y no se tocaron.|Estão na pasta e não foram tocados.|Ada di folder dan tidak disentuh.
+Look and settings|Aspecto y ajustes|Visual e configurações|Tampilan dan setelan
+Off: every PC keeps its own. Folders, limits, the lock, permissions and agents never travel.|Desactivado: cada PC conserva los suyos. Las carpetas, los límites, el bloqueo, los permisos y los agentes nunca viajan.|Desligado: cada PC fica com os seus. Pastas, limites, o bloqueio, permissões e agentes nunca viajam.|Mati: tiap PC punya sendiri. Folder, batas, kunci, izin, dan agen tidak pernah ikut.
+Sealed in the same file. Only the passphrase stands between it and whoever gets the file, so do not make it a short one.|Selladas en el mismo archivo. Solo la frase de paso lo protege de quien consiga el archivo: que no sea corta.|Lacradas no mesmo arquivo. Só a frase secreta o protege de quem conseguir o arquivo: não use uma curta.|Tersegel di file yang sama. Hanya frasa sandi yang melindunginya dari siapa pun yang mendapat file itu, jadi jangan pendek.
+Passphrase|Frase de paso|Frase secreta|Frasa sandi
+For the next PC. Nobody can open the files without it, you included.|Para el siguiente PC. Sin ella nadie puede abrir los archivos, tú tampoco.|Para o próximo PC. Sem ela ninguém abre os arquivos, nem você.|Untuk PC berikutnya. Tanpanya tak ada yang bisa membuka file, termasuk kamu.
+Show…|Mostrar…|Mostrar…|Tampilkan…
+The passphrase of your sync|La frase de paso de tu sincronización|A frase secreta da sua sincronização|Frasa sandi sinkronisasimu
+This folder has a sync|Esta carpeta ya tiene una sincronización|Esta pasta já tem uma sincronização|Folder ini sudah punya sinkronisasi
+Its passphrase|Su frase de paso|A frase secreta dela|Frasa sandinya
+A passphrase for the sync|Una frase de paso para la sincronización|Uma frase secreta para a sincronização|Frasa sandi untuk sinkronisasi
+Write it down: every PC asks once|Apúntala: cada PC la pide una vez|Anote: cada PC pede uma vez|Catat: tiap PC memintanya sekali
+Too short. Letters it needs at least: {n}|Demasiado corta. Letras que necesita como mínimo: {}|Curta demais. Letras de que precisa no mínimo: {}|Terlalu pendek. Huruf yang dibutuhkan paling sedikit: {}
+Sync is off. Everything stays on this PC.|Sincronización desactivada. Todo se queda en este PC.|Sincronização desligada. Tudo fica neste PC.|Sinkronisasi mati. Semuanya tetap di PC ini.
+The folder is not there|La carpeta no está|A pasta não está lá|Foldernya tidak ada
+That is not the passphrase of this folder|Esa no es la frase de paso de esta carpeta|Essa não é a frase secreta desta pasta|Itu bukan frasa sandi folder ini
+Windows gave no random numbers. Try again.|Windows no dio números aleatorios. Inténtalo de nuevo.|O Windows não deu números aleatórios. Tente de novo.|Windows tidak memberi angka acak. Coba lagi.
+Hidden things|Cosas ocultas|Coisas ocultas|Hal tersembunyi
+Pinned tabs|Pestañas fijadas|Abas fixadas|Tab tersemat
+Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
+One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
+Save to…|Guardar en…|Salvar em…|Simpan ke…
+Bring a backup back|Recuperar una copia de seguridad|Trazer um backup de volta|Kembalikan cadangan
+Its bookmarks, workspaces and tabs are added to yours. Its settings replace yours, except those that belong to this PC: folders, the lock, permissions, agents.|Sus marcadores, espacios de trabajo y pestañas se añaden a los tuyos. Sus ajustes reemplazan los tuyos, salvo los que son de este PC: carpetas, el bloqueo, permisos, agentes.|Os favoritos, espaços de trabalho e abas dele são somados aos seus. As configurações dele substituem as suas, exceto as que são deste PC: pastas, o bloqueio, permissões, agentes.|Markah, ruang kerja, dan tabnya ditambahkan ke milikmu. Setelannya menggantikan milikmu, kecuali yang khusus PC ini: folder, kunci, izin, agen.
+Choose the backup file|Elige el archivo de la copia|Escolha o arquivo do backup|Pilih file cadangan
+Backup written: {}|Copia guardada: {}|Backup salvo: {}|Cadangan tersimpan: {}
+That file is not a Lumen backup|Ese archivo no es una copia de Lumen|Esse arquivo não é um backup do Lumen|File itu bukan cadangan Lumen
+Bring it in|Traerla|Trazer|Masukkan
+The backup from {}|La copia del {}|O backup de {}|Cadangan dari {}
+Bookmarks: {n}. Workspaces: {n}. They are added to yours. Its settings replace yours.|Marcadores: {}. Espacios de trabajo: {}. Se añaden a los tuyos. Sus ajustes reemplazan los tuyos.|Favoritos: {}. Espaços de trabalho: {}. São somados aos seus. As configurações dele substituem as suas.|Markah: {}. Ruang kerja: {}. Ditambahkan ke milikmu. Setelannya menggantikan milikmu.
+The backup is in. Your old settings are kept beside the new ones.|La copia ya está. Tus ajustes anteriores quedan guardados junto a los nuevos.|O backup entrou. Suas configurações antigas ficam guardadas ao lado das novas.|Cadangan sudah masuk. Setelan lamamu tetap disimpan di samping yang baru.
+The backup is in. Workspaces that did not fit: {n}|La copia ya está. Espacios de trabajo que no cupieron: {}|O backup entrou. Espaços de trabalho que não couberam: {}|Cadangan sudah masuk. Ruang kerja yang tidak muat: {}
 Take a picture…|Hacer una captura…|Fazer uma captura…|Ambil gambar…
 Picture of the page|Captura de la página|Captura da página|Gambar halaman
 It goes into your downloads folder and onto the clipboard.|Va a tu carpeta de descargas y al portapapeles.|Vai para sua pasta de downloads e para a área de transferência.|Masuk ke folder unduhanmu dan ke papan klip.

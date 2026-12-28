@@ -95,6 +95,9 @@ pub enum Ev {
     HideSaid(u64, String),
     Login(u64, crate::autofill::Said),
     Picture(u64, crate::picture::Step),
+    Synced(Box<crate::sync::Back>),
+    SyncMade(Result<Box<crate::sync::State>, crate::sync::Trouble>),
+    SyncForm(std::path::PathBuf, crate::logins::Secret),
     /// The form on the Passwords page: which login (none: a new one), site, name, password.
     LoginForm(Option<u64>, String, String, crate::logins::Secret),
     /// A long video or recording on the page: what it did, the page's address, position and length in seconds.

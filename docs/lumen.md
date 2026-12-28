@@ -323,6 +323,25 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - What WebView2 had saved moves over at the first start, and WebView2's own copy is wiped (a sealed
   spare stays in the data folder for 30 days). Others come in from the `.csv` file another browser or password manager exports. Private tabs fill in but
   never save. AI agents' tabs get neither.
+- A backup (Settings > Backup and sync): one readable file with your settings, bookmarks, workspaces
+  and their tabs, speed dial, zooms and hidden things. No passwords, no history, no cookies. Bringing
+  it back adds the bookmarks and tabs to yours and replaces the settings; the old ones stay beside
+  them in `settings-before-backup.json`. What starts programs, opens doors or names a folder on this
+  PC never comes in from a file: the agent switches, the Drive command, permissions, DNS, the lock.
+- Sync between your PCs, with no server and no account. Pick a folder they all see: a cloud drive, a
+  network share, a stick you carry. Lumen makes a passphrase, you write it down, and the next PC asks
+  for it once. It takes along bookmarks, pinned tabs, hidden things, look and settings. Passwords
+  only if you switch them on. Open tabs stay on the PC they are open on.
+  - Every PC writes one file of its own and reads the others, so no two ever write the same one. Of
+    two changes to the same thing the newer one wins. Joining deletes nothing.
+  - The files are AES-256-GCM. The key comes from the passphrase through Argon2id (64 MB, three
+    passes), so guessing is slow. Who holds the folder sees how big the files are and when they
+    change, and nothing else. A changed file does not open.
+  - It looks once a minute while you are there, when you come back, when you leave, and when Lumen
+    closes. When nothing changed, nothing is written.
+  - If more than half of your bookmarks vanish from one PC at once, it asks you before it tells the
+    others. Things you delete are remembered as gone for 180 days.
+  - A site you told one PC never to remember is forgotten on all of them.
 - Lumen's own words in English, Spanish, Portuguese and Indonesian (Settings > General). It starts
   in the language Windows is in.
 - KeePass logins filled from a `.kdbx` file, kept in memory only, locked after 10 minutes.

@@ -30,6 +30,7 @@ pub enum FormAct {
     PopupSite,
     RedirectSite,
     Login { id: Option<u64> },
+    Sync { dir: std::path::PathBuf },
 }
 
 impl FormAct {
@@ -284,6 +285,11 @@ fn submit(i: &mut Inner, act: &FormAct, a: &[String]) {
             }
             list.push(host);
             super::pages::set(i, "popup_sites", json!(list));
+        }
+        FormAct::Sync { dir } => {
+            if let Some(phrase) = a.first() {
+                let _ = i.proxy.send_event(crate::engine::Ev::SyncForm(dir.clone(), crate::logins::Secret::new(phrase)));
+            }
         }
         FormAct::Login { id } => {
             if let [site, user, pass] = a {
