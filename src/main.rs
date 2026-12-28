@@ -558,6 +558,20 @@ impl Tab {
         }
     }
 
+    fn from_saved(id: u64, s: SavedTab, workspace: usize) -> Self {
+        let mut t = Tab::new(id, s.url);
+        t.title = s.title;
+        t.favicon = s.favicon;
+        t.pinned = s.pinned;
+        t.pin_url = pins::restored_pin_url(s.pinned || s.essential, &s.pin_url, &t.url);
+        t.essential = s.essential;
+        t.idle_ms = s.idle_ms;
+        t.idle_at = Some(Instant::now());
+        t.locked = s.locked;
+        t.workspace = workspace;
+        t
+    }
+
     fn saved(&self) -> SavedTab {
         SavedTab {
             url: self.url.clone(),
@@ -2729,16 +2743,7 @@ impl App {
         let ws_active = ws.active;
         let mut active = None;
         for (i, saved) in saved.into_iter().enumerate() {
-            let mut t = Tab::new(self.ctx.alloc_id(), saved.url);
-            t.title = saved.title;
-            t.favicon = saved.favicon;
-            t.pinned = saved.pinned;
-            t.pin_url = pins::restored_pin_url(saved.pinned || saved.essential, &saved.pin_url, &t.url);
-            t.essential = saved.essential;
-            t.idle_ms = saved.idle_ms;
-            t.idle_at = Some(Instant::now());
-            t.locked = saved.locked;
-            t.workspace = self.active_workspace;
+            let t = Tab::from_saved(self.ctx.alloc_id(), saved, self.active_workspace);
             if i == ws_active {
                 active = Some(t.id);
             }
@@ -3188,7 +3193,7 @@ impl App {
             monitor::unwatch(None, w, true);
         }
         if !t.url.is_empty() && !t.private {
-            self.closed.push(SavedTab { url: t.url, title: t.title, favicon: t.favicon, pinned: t.pinned, pin_url: t.pin_url, essential: t.essential, idle_ms: 0, locked: t.locked });
+            self.closed.push(SavedTab { idle_ms: 0, ..t.saved() });
             if self.closed.len() > MAX_CLOSED {
                 self.closed.remove(0);
             }
@@ -3353,13 +3358,8 @@ impl App {
             .cloned()
             .unwrap_or_else(|| workspaces::WorkspaceData::new(workspaces::DEFAULT_NAME));
         let mut active = None;
-        for (i, saved) in ws.saved.iter().enumerate() {
-            let mut t = Tab::new(self.ctx.alloc_id(), saved.url.clone());
-            t.title = saved.title.clone();
-            t.favicon = saved.favicon.clone();
-            t.pinned = saved.pinned;
-            t.pin_url = pins::restored_pin_url(saved.pinned, &saved.pin_url, &t.url);
-            t.workspace = to;
+        for (i, saved) in ws.saved.into_iter().enumerate() {
+            let t = Tab::from_saved(self.ctx.alloc_id(), saved, to);
             if i == ws.active {
                 active = Some(t.id);
             }
@@ -5811,7 +5811,11 @@ impl App {
             Action::CloseTab => self.close(self.active),
             Action::Reopen => {
                 if let Some(t) = self.closed.pop() {
-                    self.new_tab(Some(t.url), Some(i));
+                    // Pins and essentials were not closed for good: what comes back is a plain tab.
+                    let t = Tab::from_saved(self.ctx.alloc_id(), SavedTab { pinned: false, essential: false, pin_url: String::new(), ..t }, self.active_workspace);
+                    let (id, at) = (t.id, (i + 1).clamp(self.pinned_count(), self.tabs.len()));
+                    self.tabs.insert(at, t);
+                    self.activate(id);
                 }
             }
             Action::NextTab => self.cycle(1),
@@ -9303,8 +9307,7 @@ mod tests {
         assert!(!t.veiled());
         let saved = t.saved();
         assert!(saved.locked);
-        let mut back = Tab::new(2, saved.url);
-        back.locked = saved.locked;
+        let back = Tab::from_saved(2, saved, 0);
         assert!(back.veiled());
     }
 
