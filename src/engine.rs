@@ -94,6 +94,7 @@ pub enum Ev {
     FloatSaid(u64, String),
     HideSaid(u64, String),
     Login(u64, crate::autofill::Said),
+    Picture(u64, crate::picture::Step),
     /// The form on the Passwords page: which login (none: a new one), site, name, password.
     LoginForm(Option<u64>, String, String, crate::logins::Secret),
     /// A long video or recording on the page: what it did, the page's address, position and length in seconds.
@@ -237,6 +238,7 @@ pub enum Action {
     Palette,
     FillLogin,
     Passwords,
+    Picture,
 }
 
 /// What a new window asked for, as WebView2 tells it before wry does.
@@ -1475,6 +1477,7 @@ pub fn map_key(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Action> {
         (true, false, false, v) if v == k('K') => Palette,
         (true, true, false, v) if v == k('L') => FillLogin,
         (true, true, false, v) if v == k('P') => Passwords,
+        (true, true, false, v) if v == k('S') => Picture,
         (false, false, false, F6) => Omnibox,
         (true, false, false, TAB) => NextTab,
         (true, true, false, TAB) => PrevTab,

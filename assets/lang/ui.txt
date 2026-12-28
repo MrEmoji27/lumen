@@ -697,6 +697,18 @@ Never remembered. You stay signed in.|Nunca se recuerda. La sesión sigue abiert
 Never remembered  {n}|Nunca recordados  {}|Nunca lembrados  {}|Tidak pernah diingat  {}
 Remember it again|Volver a recordarlo|Lembrar de novo|Ingat lagi
 Pages forgotten: {n}|Páginas olvidadas: {}|Páginas esquecidas: {}|Halaman dilupakan: {}
+Take a picture…|Hacer una captura…|Fazer uma captura…|Ambil gambar…
+Picture of the page|Captura de la página|Captura da página|Gambar halaman
+It goes into your downloads folder and onto the clipboard.|Va a tu carpeta de descargas y al portapapeles.|Vai para sua pasta de downloads e para a área de transferência.|Masuk ke folder unduhanmu dan ke papan klip.
+What you see|Lo que ves|O que você vê|Yang terlihat
+The whole page|Toda la página|A página toda|Seluruh halaman
+Choose a part|Elegir una parte|Escolher uma parte|Pilih bagian
+There is no page here to take a picture of.|Aquí no hay ninguna página para capturar.|Não há página aqui para capturar.|Tidak ada halaman di sini untuk digambar.
+Drag over the part you want. Esc to stop.|Arrastra sobre la parte que quieres. Esc para salir.|Arraste sobre a parte que você quer. Esc para sair.|Seret di atas bagian yang kamu mau. Esc untuk berhenti.
+Taking the picture…|Haciendo la captura…|Fazendo a captura…|Mengambil gambar…
+The picture did not work out. Nothing was saved.|La captura no salió. No se guardó nada.|A captura não deu certo. Nada foi salvo.|Gambarnya gagal. Tidak ada yang disimpan.
+Saved and copied: {}|Guardada y copiada: {}|Salva e copiada: {}|Disimpan dan disalin: {}
+Saved: {}|Guardada: {}|Salva: {}|Disimpan: {}
 Hide this…|Ocultar esto…|Ocultar isto…|Sembunyikan ini…
 Hide this?|¿Ocultar esto?|Ocultar isto?|Sembunyikan ini?
 Hide it|Ocultar|Ocultar|Sembunyikan

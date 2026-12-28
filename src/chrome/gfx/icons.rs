@@ -98,6 +98,7 @@ pub static TABLE: &[Entry] = &[
     lucide!("https", "shield-check"),
     lucide!("check", "check"),
     lucide!("alert", "triangle-alert"),
+    lucide!("image", "image"),
 ];
 
 #[cfg(test)]

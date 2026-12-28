@@ -305,6 +305,11 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
+- A picture of the page (Ctrl+Shift+S, or right-click > Take a picture): what you see, a part you
+  drag out, or the whole page from top to bottom. It lands in your downloads folder as a PNG and on
+  the clipboard. Chromium draws pages up to 16,384 pixels tall, so Lumen takes a longer one in
+  slices and joins them: a page of 30,000 pixels came out with every row in its place. Those are
+  too big for the clipboard and are only saved. It stops at 120,000.
 - A password manager of its own (Ctrl+Shift+P). Sign in somewhere and Lumen asks once, after the
   page let you in: Save, Not now, or Never for this site. Click a login field and a list opens under
   it with what you have for that site. Nothing goes into a page before you pick it. Ctrl+Shift+L

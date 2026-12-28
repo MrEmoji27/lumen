@@ -15,6 +15,7 @@ pub enum ConfirmKind {
     Passwords { path: String, count: usize },
     PasswordFile { path: String, new: usize, had: usize },
     LoginDelete { id: u64, host: String, user: String },
+    Picture,
     Hide { site: String, here: bool, up: bool, down: bool, high: bool },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
@@ -52,6 +53,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
         ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
         ConfirmKind::LoginDelete { .. } => vec!["Delete".into(), "Cancel".into()],
+        ConfirmKind::Picture => vec!["What you see".into(), "The whole page".into(), "Choose a part".into(), "Cancel".into()],
         ConfirmKind::Hide { up, down, .. } => {
             let steps = [(true, "Hide it"), (*up, "Bigger"), (*down, "Smaller"), (true, "Cancel")];
             steps.iter().filter(|(on, _)| *on).map(|(_, l)| l.to_string()).collect()
@@ -95,7 +97,7 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let f = i.look.font(12.5, 600);
     let widths: Vec<f32> = labels.iter().map(|l| (i.gfx.measure(l, f) + 30.0).max(64.0)).collect();
     let row = widths.iter().sum::<f32>() + GAP * (labels.len() as f32 - 1.0);
-    let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. });
+    let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. } | ConfirmKind::Picture);
     let w = if page { foath.max(380.0) } else { foath }.max(row + 2.0 * PAD);
     let lines = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
     let roomy = matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::External { .. })
@@ -149,6 +151,7 @@ fn english(act: &ConfirmKind) -> (String, String) {
             format!("New passwords: {new}"),
             if *had > 0 { format!("Already here, left as they were: {had}. {PLAIN}") } else { PLAIN.into() },
         ),
+        ConfirmKind::Picture => ("Picture of the page".into(), "It goes into your downloads folder and onto the clipboard.".into()),
         ConfirmKind::LoginDelete { host, user, .. } => ("Delete this password?".into(), if user.is_empty() { host.clone() } else { format!("{user}, {host}") }),
         ConfirmKind::Hide { site, here, .. } => (
             "Hide this?".into(),
@@ -216,6 +219,11 @@ pub fn pick(i: &mut Inner, n: usize) {
         ConfirmKind::Passwords { path, .. } => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "passwordsIn", "path": path}));
+            }
+        }
+        ConfirmKind::Picture => {
+            if let Some(part) = ["seen", "whole", "cut"].get(n) {
+                send(&i.proxy, json!({"t": "picture", "part": part}));
             }
         }
         ConfirmKind::LoginDelete { id, .. } => {

@@ -171,6 +171,7 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
                             "tabsearch" => Action::TabSearch,
                             "palette" => Action::Palette,
                             "filllogin" => Action::FillLogin,
+                            "picture" => Action::Picture,
                             "passwords" => Action::Passwords,
                             _ => continue,
                         };

@@ -993,6 +993,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
         ("clock", "New private tab that closes itself", PalRun::Msg(json!({"t": "newBurn"}))),
         ("close", "Close tab", PalRun::Msg(json!({"t": "close", "id": active}))),
         ("reload", "Reload", PalRun::Msg(json!({"t": "reload"}))),
+        ("image", "Picture of the page", PalRun::Msg(json!({"t": "pictureAsk"}))),
         ("sliders", "Settings", PalRun::Msg(json!({"t": "panel", "open": true}))),
         ("palette", "Settings: Look", PalRun::Set("look".into())),
         ("sidebar", "Toggle compact", PalRun::Msg(json!({"t": "settings", "v": next}))),
@@ -1636,15 +1637,13 @@ impl Chrome {
                 rows.push((2, format!("Search for \u{201c}{short}\u{201d}"), true));
             }
         }
+        if link.is_empty() && quote.is_empty() && !rows.is_empty() {
+            rows.push((0, String::new(), true));
+        }
         if can_hide {
-            if link.is_empty() && quote.is_empty() && !rows.is_empty() {
-                rows.push((0, String::new(), true));
-            }
             rows.push((3, "Hide this…".into(), true));
         }
-        if rows.is_empty() {
-            return false;
-        }
+        rows.push((4, "Take a picture…".into(), true));
         let cmds: Vec<i32> = items.iter().map(|c| c.0).collect();
         menu::open_rows_or(
             &mut i,
@@ -1663,6 +1662,10 @@ impl Chrome {
                     }
                     3 => {
                         send(&i.proxy, json!({"t": "hideStep", "to": "start"}));
+                        None
+                    }
+                    4 => {
+                        send(&i.proxy, json!({"t": "pictureAsk"}));
                         None
                     }
                     n => cmds.get((n as usize).wrapping_sub(1000)).copied(),
@@ -1872,6 +1875,11 @@ impl Chrome {
     pub fn login_form(&self, id: u64, site: &str, user: &str) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         logins::open_form(&mut i, Some(id), site, user);
+    }
+
+    pub fn ask_picture(&self) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::Picture);
     }
 
     pub fn passwords_out(&self) {
@@ -6177,17 +6185,47 @@ pub(crate) fn copy_text(hwnd: HWND, text: &str) -> bool {
     put_text(hwnd, text, false)
 }
 
-fn put_text(hwnd: HWND, text: &str, secret: bool) -> bool {
+/// A picture for every program: the file as it is, and plain pixels for those that read no PNG.
+pub(crate) fn copy_picture(hwnd: HWND, png: &[u8], plain: &[u8]) -> bool {
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW};
+    const CF_DIB: u32 = 8;
+    if png.is_empty() || unsafe { OpenClipboard(Some(hwnd)) }.is_err() {
+        return false;
+    }
+    unsafe {
+        let _ = EmptyClipboard();
+        let done = put_bytes(RegisterClipboardFormatW(w!("PNG")), png);
+        let done = (!plain.is_empty() && put_bytes(CF_DIB, plain)) || done;
+        let _ = CloseClipboard();
+        done
+    }
+}
+
+/// The clipboard is open. It owns the memory after this.
+unsafe fn put_bytes(format: u32, b: &[u8]) -> bool {
     use windows::Win32::{
         Foundation::HANDLE,
         System::{
-            DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
+            DataExchange::SetClipboardData,
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
         },
     };
+    unsafe {
+        let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, b.len()) else { return false };
+        let p = GlobalLock(h) as *mut u8;
+        if p.is_null() {
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
+        let _ = GlobalUnlock(h);
+        SetClipboardData(format, Some(HANDLE(h.0))).is_ok()
+    }
+}
+
+fn put_text(hwnd: HWND, text: &str, secret: bool) -> bool {
+    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW};
     const CF_UNICODETEXT: u32 = 13;
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut done = false;
+    let wide: Vec<u8> = text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_ne_bytes).collect();
     unsafe {
         if OpenClipboard(Some(hwnd)).is_err() {
             return false;
@@ -6195,29 +6233,14 @@ fn put_text(hwnd: HWND, text: &str, secret: bool) -> bool {
         let _ = EmptyClipboard();
         // Same turn as the text: what watches the clipboard reads it the moment it closes.
         for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
-            if secret
-                && let f @ 1.. = RegisterClipboardFormatW(name)
-                && let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, 4)
-            {
-                let p = GlobalLock(h) as *mut u32;
-                if !p.is_null() {
-                    *p = 0;
-                    let _ = GlobalUnlock(h);
-                    let _ = SetClipboardData(f, Some(HANDLE(h.0)));
-                }
+            if secret {
+                put_bytes(RegisterClipboardFormatW(name), &0u32.to_ne_bytes());
             }
         }
-        if let Ok(h) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
-            let p = GlobalLock(h) as *mut u16;
-            if !p.is_null() {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
-                let _ = GlobalUnlock(h);
-                done = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(h.0))).is_ok();
-            }
-        }
+        let done = put_bytes(CF_UNICODETEXT, &wide);
         let _ = CloseClipboard();
+        done
     }
-    done
 }
 
 pub(crate) fn read_clipboard(hwnd: HWND) -> String {

@@ -41,6 +41,7 @@ mod passwords;
 mod privacy_stats;
 mod popup;
 mod progress;
+mod picture;
 mod pins;
 mod secret;
 mod recall;
@@ -245,6 +246,16 @@ struct Fill {
     /// Which login, its name, and its site when it is not this one.
     rows: Vec<(u64, String, String)>,
     strong: bool,
+}
+
+/// A picture being taken.
+struct Shoot {
+    run: u64,
+    tab: u64,
+    part: picture::Part,
+    back: Option<[f64; 2]>,
+    parts: std::collections::VecDeque<Value>,
+    to: Option<std::sync::mpsc::Sender<String>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -809,6 +820,8 @@ struct App {
     fill_at: Instant,
     /// A password Lumen made, and the tab it went into. Nobody has seen it: it is kept the moment it is sent.
     strong: Option<(u64, logins::Secret)>,
+    shoot: Option<Shoot>,
+    shoots: u64,
     login_ask: Option<LoginAsk>,
     login_page: Option<LoginPage>,
     /// A copied password: the clipboard's number when it went in, and when.
@@ -1293,6 +1306,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         fill_wait: None,
         fill_at: Instant::now(),
         strong: None,
+        shoot: None,
+        shoots: 0,
         login_ask: None,
         login_page: None,
         copied: None,
@@ -2059,7 +2074,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_))
+    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -4551,6 +4566,136 @@ impl App {
         self.fill_picked(login);
     }
 
+    fn picture_ask(&self) {
+        if self.panel == Panel::None && self.active_tab().is_some_and(|t| t.view.is_some() && !t.url.is_empty()) {
+            self.chrome.ask_picture();
+        } else {
+            self.chrome.flash("There is no page here to take a picture of.".into());
+        }
+    }
+
+    fn picture(&mut self, part: picture::Part) {
+        use picture::{Part, Step};
+        if let Some(old) = self.shoot.take()
+            && let Some(v) = self.idx(old.tab).and_then(|i| self.tabs[i].view.as_ref())
+        {
+            let _ = v.evaluate_script(picture::GIVE_UP);
+        }
+        let Some(t) = self.active_tab().filter(|t| t.view.is_some()) else { return };
+        let (tab, private) = (t.id, t.private);
+        self.shoots += 1;
+        let run = self.shoots;
+        self.shoot = Some(Shoot { run, tab, part, back: None, parts: Default::default(), to: None });
+        journal::feature("picture", private);
+        let js = |s: String| json!({"expression": s, "awaitPromise": true, "returnByValue": true});
+        match part {
+            Part::Seen => self.on_picture(run, Step::Size(None, Value::Null)),
+            Part::Cut => {
+                self.focus_page();
+                let hint = lang::t("Drag over the part you want. Esc to stop.");
+                self.shoot_ask("Runtime.evaluate", js(picture::drag(&hint)), |r| Step::Dragged(r.ok().and_then(|r| serde_json::from_value(r["result"]["value"].clone()).ok())));
+            }
+            Part::Whole => {
+                self.chrome.flash("Taking the picture…".into());
+                self.shoot_ask("Runtime.evaluate", js(picture::READY.into()), |r| Step::Top(r.ok().and_then(|r| serde_json::from_value(r["result"]["value"].clone()).ok()).unwrap_or_default()));
+            }
+        }
+    }
+
+    fn shoot_ask(&self, method: &str, params: Value, then: impl FnOnce(Result<Value, String>) -> picture::Step + 'static) {
+        let Some(s) = &self.shoot else { return };
+        let (run, proxy) = (s.run, self.ctx.proxy.clone());
+        if let Some(v) = self.idx(s.tab).and_then(|i| self.tabs[i].view.as_ref()) {
+            agentkit::cdp(v, method, &params, move |r| {
+                let _ = proxy.send_event(Ev::Picture(run, then(r)));
+            });
+        }
+    }
+
+    fn on_picture(&mut self, run: u64, step: picture::Step) {
+        use picture::{Part, Step};
+        let Some(s) = self.shoot.as_mut().filter(|s| s.run == run) else { return };
+        match step {
+            Step::Dragged(None) => self.shoot = None,
+            Step::Dragged(part) => self.shoot_ask("Page.getLayoutMetrics", json!({}), move |r| Step::Size(part, r.unwrap_or_default())),
+            Step::Top(at) => {
+                s.back = Some(at);
+                self.shoot_ask("Page.getLayoutMetrics", json!({}), |r| Step::Size(None, r.unwrap_or_default()));
+            }
+            Step::Size(part, m) => {
+                let plan = if s.part == Part::Seen { Some((vec![json!({"format": "png"})], 0)) } else { picture::plan(&m, part) };
+                let Some((parts, rows)) = plan else { return self.picture_failed("no size") };
+                let (to, from) = std::sync::mpsc::channel();
+                (s.parts, s.to) = (parts.into(), Some(to));
+                let tab = s.tab;
+                let title = self.idx(tab).map(|i| &self.tabs[i]).map(|t| if t.title.is_empty() { host_of(&t.url) } else { t.title.clone() }).unwrap_or_default();
+                let proxy = self.ctx.proxy.clone();
+                let started = std::thread::Builder::new().name("lumen-picture".into()).spawn(move || {
+                    let kept = picture::keep(from, rows, &store::download_dir(), &picture::name(&title));
+                    let _ = proxy.send_event(Ev::Picture(run, Step::Kept(kept)));
+                });
+                if started.is_ok() { self.shoot_next() } else { self.picture_failed("no thread") }
+            }
+            Step::Shot(Ok(b64)) => {
+                if let Some(to) = &s.to {
+                    let _ = to.send(b64);
+                }
+                if s.parts.is_empty() {
+                    s.to = None;
+                    self.shoot_back();
+                } else {
+                    self.shoot_next();
+                }
+            }
+            Step::Shot(Err(e)) => {
+                self.shoot_back();
+                self.picture_failed(&e);
+            }
+            Step::Kept(Err(e)) => self.picture_failed(&e),
+            Step::Kept(Ok(k)) => {
+                let tab = s.tab;
+                self.shoot = None;
+                self.picture_done(tab, k);
+            }
+        }
+    }
+
+    fn shoot_next(&mut self) {
+        if let Some(p) = self.shoot.as_mut().and_then(|s| s.parts.pop_front()) {
+            self.shoot_ask("Page.captureScreenshot", p, |r| picture::Step::Shot(r.and_then(|r| r["data"].as_str().map(str::to_string).ok_or_else(|| "no picture".into()))));
+        }
+    }
+
+    fn shoot_back(&self) {
+        if let Some((tab, at)) = self.shoot.as_ref().and_then(|s| Some((s.tab, s.back?)))
+            && let Some(v) = self.idx(tab).and_then(|i| self.tabs[i].view.as_ref())
+        {
+            let _ = v.evaluate_script(&picture::back_to(at));
+        }
+    }
+
+    fn picture_failed(&mut self, why: &str) {
+        self.shoot = None;
+        journal::error("picture", why);
+        self.chrome.flash("The picture did not work out. Nothing was saved.".into());
+    }
+
+    fn picture_done(&mut self, tab: u64, k: picture::Kept) {
+        let copied = chrome::copy_picture(HWND(self.ctx.window.hwnd() as _), &k.png, &k.plain);
+        let name = k.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        self.chrome.flash(if copied { format!("Saved and copied: {name}") } else { format!("Saved: {name}") });
+        let private = self.idx(tab).is_none_or(|i| self.tabs[i].private);
+        if !private {
+            let url = self.idx(tab).map(|i| self.tabs[i].url.clone()).unwrap_or_default();
+            let id = self.next_dl(2);
+            let size = k.size as i64;
+            let path = k.path.to_string_lossy().to_string();
+            self.downloads.insert(0, engine::Dl { id, url, path, received: size, total: size, state: "done", speed: 0, note: String::new(), private, name, kind: "file", up: 0, peers: 0, seeds: 0, ratio: 0.0, files: 1 });
+            self.dl_dirty = true;
+            self.push();
+        }
+    }
+
     fn may_hide(&self, i: usize) -> bool {
         let t = &self.tabs[i];
         !t.agent && !self.off_record(t) && t.reader.is_none() && hide::site(&t.url).is_some()
@@ -5370,6 +5515,7 @@ impl App {
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
             Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::Login(id, said) => self.on_login(id, said),
+            Ev::Picture(run, step) => self.on_picture(run, step),
             Ev::LoginForm(id, site, user, pass) => self.login_form(id, &site, &user, pass),
             Ev::FloatSaid(id, what) => {
                 let Some(i) = self.idx(id) else { return };
@@ -6454,6 +6600,7 @@ impl App {
             Action::TabSearch => self.chrome.open_tab_search(),
             Action::Palette => self.chrome.open_palette(),
             Action::FillLogin => self.fill_best(),
+            Action::Picture => self.picture_ask(),
             Action::Passwords => self.set_panel(if self.panel == Panel::Passwords { Panel::None } else { Panel::Passwords }),
         }
     }
@@ -7389,6 +7536,12 @@ impl App {
             }
             // A page can pull the card up under a click that was meant for something else.
             "fillLogin" | "fillStrong" if self.fill_at.elapsed() < FILL_CALM => {}
+            "pictureAsk" => self.picture_ask(),
+            "picture" => {
+                if let Some(part) = m["part"].as_str().and_then(picture::Part::of) {
+                    self.picture(part);
+                }
+            }
             "fillLogin" => self.fill_picked(id),
             "fillStrong" => self.fill_strong(),
             "fillClose" => {
