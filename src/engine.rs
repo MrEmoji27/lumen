@@ -92,6 +92,7 @@ pub enum Ev {
     FloatOut(u64),
     /// What the page answered `App::float`.
     FloatSaid(u64, String),
+    HideSaid(u64, String),
     /// A long video or recording on the page: what it did, the page's address, position and length in seconds.
     Spot(u64, crate::progress::Said, String, f64, f64),
     PageAsk { aid: u64, tab: u64, origin: String, ask: Ask },
@@ -478,6 +479,7 @@ fn build_tab_in(
         .with_hotkeys_zoom(true)
         .with_initialization_script(if init_on("COSMETIC") { crate::blocker::COSMETIC_JS } else { "" })
         .with_initialization_script(if init_on("GLANCE") { crate::glance::GLANCE_JS } else { "" })
+        .with_initialization_script(if !agent_tab && !private && init_on("HIDE") { crate::hide::PICK_JS } else { "" })
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
         .with_initialization_script(if init_on("WEBRTC") { WEBRTC_JS } else { "" })
         .with_initialization_script(if init_on("CALL") { CALL_JS } else { "" })

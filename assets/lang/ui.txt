@@ -647,6 +647,18 @@ Editing files|Edición de archivos|Edição de arquivos|Mengubah berkas
 Local fonts|Fuentes locales|Fontes locais|Fon lokal
 Window placement|Posición de ventanas|Posição de janelas|Penempatan jendela
 Autoplay|Reproducción automática|Reprodução automática|Putar otomatis
+Hide this…|Ocultar esto…|Ocultar isto…|Sembunyikan ini…
+Hide this?|¿Ocultar esto?|Ocultar isto?|Sembunyikan ini?
+Hide it|Ocultar|Ocultar|Sembunyikan
+Bigger|Más grande|Maior|Lebih besar
+Smaller|Más pequeño|Menor|Lebih kecil
+The part in the red box stays hidden on this page of {}.|La parte del recuadro rojo queda oculta en esta página de {}.|A parte no quadro vermelho fica oculta nesta página de {}.|Bagian di kotak merah tetap tersembunyi di halaman {} ini.
+The part in the red box stays hidden on every page of {}.|La parte del recuadro rojo queda oculta en todas las páginas de {}.|A parte no quadro vermelho fica oculta em todas as páginas de {}.|Bagian di kotak merah tetap tersembunyi di semua halaman {}.
+Lumen cannot tell this apart from the rest of the page.|Lumen no puede distinguir esto del resto de la página.|O Lumen não consegue distinguir isto do resto da página.|Lumen tidak dapat membedakan ini dari bagian lain halaman.
+Gone. To get it back, open the site's card in the address bar.|Listo. Para recuperarlo, abre la tarjeta del sitio en la barra de direcciones.|Pronto. Para trazer de volta, abra o cartão do site na barra de endereço.|Hilang. Untuk mengembalikannya, buka kartu situs di bilah alamat.
+Show what you hid here: {n}|Mostrar lo que ocultaste aquí: {}|Mostrar o que você ocultou aqui: {}|Tampilkan yang Anda sembunyikan di sini: {}
+Things you hid  {n}|Lo que ocultaste  {}|O que você ocultou  {}|Yang Anda sembunyikan  {}
+Show again|Mostrar de nuevo|Mostrar de novo|Tampilkan lagi
 Nothing plays until I click|Nada se reproduce hasta que haga clic|Nada toca até eu clicar|Tidak ada yang diputar sampai saya klik
 Video and sound wait for your first click on the page, muted video too. The sites that may start by themselves: the site's card, Autoplay, Allow.|El vídeo y el sonido esperan tu primer clic en la página, también el vídeo sin sonido. Los sitios que pueden empezar solos: la tarjeta del sitio, Reproducción automática, Permitir.|Vídeo e som esperam seu primeiro clique na página, também o vídeo sem som. Os sites que podem começar sozinhos: o cartão do site, Reprodução automática, Permitir.|Video dan suara menunggu klik pertama Anda di halaman, juga video tanpa suara. Situs yang boleh mulai sendiri: kartu situs, Putar otomatis, Izinkan.
 The site starts with this the next time it loads.|El sitio empieza así la próxima vez que se cargue.|O site começa assim na próxima vez que carregar.|Situs memakai ini saat dimuat berikutnya.

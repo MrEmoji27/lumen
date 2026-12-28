@@ -72,6 +72,7 @@ pub enum PageHit {
     SiteReset(String),
     SiteClear(String),
     SiteZoom(String),
+    SiteShow(String),
     SiteHttp(String),
     SiteAdblock(String),
     PermDefault(&'static str, &'static str),
@@ -2572,7 +2573,7 @@ fn keep_hits_in(i: &mut Inner, from: usize, view: R) {
     }
 }
 
-fn draw_flash(i: &mut Inner, body: R) {
+pub(super) fn draw_flash(i: &mut Inner, body: R) {
     let Some((msg, at)) = i.page.flash.clone() else { return };
     let Some(left) = FLASH_MS.checked_sub(at.elapsed().as_millis()).filter(|ms| *ms > 0) else {
         i.page.flash = None;
@@ -2586,6 +2587,7 @@ fn draw_flash(i: &mut Inner, body: R) {
     let (w, h) = (text_w + 36.0, 18.0 * lines + 18.0);
     let r = R::new(body.x + (body.w - w) / 2.0, body.bottom() - h - 20.0, w, h);
     let rad = i.look.round(36.0);
+    i.floats.push((r, rad));
     i.gfx.round(r, rad, th.pill);
     i.gfx.text_wrap(&msg, R::new(r.x + 18.0, r.y + 9.0, text_w + 1.0, h - 18.0), f, th.pill_ink);
     unsafe {
@@ -2947,6 +2949,22 @@ fn draw_sites(i: &mut Inner, st: R, s: &UiState) {
         i.gfx.text(&format!("{pct}%"), R::new(left - 80.0, r.y, 72.0, ROW), lo.mono_at(12.0, 500).align(Align::Right), th.dim);
     }
     y = card.bottom() + lo.s5;
+
+    if !s.hidden.is_empty() {
+        y = group_label(i, col, y, "Things you hid", s.hidden.iter().map(|(_, n)| n).sum());
+        let card = rows_card(i, col, y, s.hidden.len(), ROW);
+        for (n, (site, count)) in s.hidden.iter().enumerate() {
+            let r = R::new(card.x, y + n as f32 * ROW, card.w, ROW);
+            if r.y > st.bottom() || r.bottom() < st.y {
+                continue;
+            }
+            site_icon(i, R::new(r.x + 18.0, r.y + (ROW - 18.0) / 2.0, 18.0, 18.0), site);
+            i.gfx.text_own(site, R::new(r.x + 48.0, r.y, r.w * 0.6, ROW), lo.body, th.text);
+            let left = row_action(i, r.right() - 12.0, r.y + (ROW - 28.0) / 2.0, "Show again", PageHit::SiteShow(site.clone()));
+            i.gfx.text(&count.to_string(), R::new(left - 80.0, r.y, 72.0, ROW), lo.mono_at(12.0, 500).align(Align::Right), th.dim);
+        }
+        y = card.bottom() + lo.s5;
+    }
 
     if !s.settings.http_ok.is_empty() {
         y = group_label(i, col, y, "May stay on plain http", s.settings.http_ok.len());
@@ -3486,6 +3504,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::SiteReset(origin) => send(&i.proxy, json!({"t": "permResetSite", "origin": origin})),
         PageHit::SiteClear(origin) => send(&i.proxy, json!({"t": "siteClear", "origin": origin})),
         PageHit::SiteZoom(host) => send(&i.proxy, json!({"t": "zoomForget", "host": host})),
+        PageHit::SiteShow(site) => send(&i.proxy, json!({"t": "hiddenShow", "site": site})),
         PageHit::SiteHttp(host) => send(&i.proxy, json!({"t": "httpForget", "host": host})),
         PageHit::SiteAdblock(host) => {
             let mut list = s.settings.adblock_off_sites.clone();

@@ -14,6 +14,7 @@ pub enum ConfirmKind {
     Update { version: String },
     Passwords { path: String, count: usize },
     PasswordFile { path: String, new: usize, had: usize },
+    Hide { site: String, here: bool, up: bool, down: bool, high: bool },
     Page { aid: u64, host: String, ask: crate::engine::Ask, many: bool },
 }
 
@@ -49,6 +50,10 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
         ConfirmKind::Update { .. } => vec!["Update".into(), "Not now".into()],
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
         ConfirmKind::PasswordFile { .. } => vec!["Delete the file".into(), "Keep it".into()],
+        ConfirmKind::Hide { up, down, .. } => {
+            let steps = [(true, "Hide it"), (*up, "Bigger"), (*down, "Smaller"), (true, "Cancel")];
+            steps.iter().filter(|(on, _)| *on).map(|(_, l)| l.to_string()).collect()
+        }
         ConfirmKind::Page { ask, many, .. } => {
             use crate::engine::Ask;
             let mut b: Vec<String> = match ask {
@@ -88,7 +93,7 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let f = i.look.font(12.5, 600);
     let widths: Vec<f32> = labels.iter().map(|l| (i.gfx.measure(l, f) + 30.0).max(64.0)).collect();
     let row = widths.iter().sum::<f32>() + GAP * (labels.len() as f32 - 1.0);
-    let page = matches!(act, ConfirmKind::Page { .. });
+    let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. });
     let w = if page { foath.max(380.0) } else { foath }.max(row + 2.0 * PAD);
     let lines = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
     let roomy = matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::External { .. })
@@ -96,8 +101,9 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let text_h = (lines as f32 * LINE_H).max(if roomy { 36.0 } else { 0.0 });
     let h = PAD + 14.0 + 8.0 + text_h + 16.0 + BTN_H + PAD;
     let over_page = page.then(|| i.state.as_ref().map(|s| s.stage)).flatten();
-    let rect = if let Some((sx, sy, sw, _)) = over_page {
-        R::new(sx + ((sw - w) / 2.0).max(8.0), sy + 16.0, w, h)
+    let rect = if let Some((sx, sy, sw, sh)) = over_page {
+        let low = matches!(act, ConfirmKind::Hide { high: true, .. });
+        R::new(sx + ((sw - w) / 2.0).max(8.0), if low { sy + (sh - h - 24.0).max(16.0) } else { sy + 16.0 }, w, h)
     } else {
         match i.files.as_ref().map(|f| f.rect).filter(|r| r.w > 0.0 && matches!(act, ConfirmKind::Replace { .. })) {
         Some(on) => R::new(on.x + (on.w - w) / 2.0, on.y + (on.h - h) / 2.0, w, h),
@@ -141,6 +147,10 @@ fn english(act: &ConfirmKind) -> (String, String) {
             format!("New passwords: {new}"),
             if *had > 0 { format!("Already here, left as they were: {had}. {PLAIN}") } else { PLAIN.into() },
         ),
+        ConfirmKind::Hide { site, here, .. } => (
+            "Hide this?".into(),
+            if *here { format!("The part in the red box stays hidden on this page of {site}.") } else { format!("The part in the red box stays hidden on every page of {site}.") },
+        ),
         ConfirmKind::Page { host, ask, .. } => match ask {
             crate::engine::Ask::Leave => ("Leave this site?".into(), "Changes you made may not be saved.".into()),
             crate::engine::Ask::Alert(t) | crate::engine::Ask::Confirm(t) => (format!("{host} says"), page_words(t)),
@@ -168,6 +178,8 @@ pub fn cancel(i: &mut Inner) {
     let Some(card) = i.confirm.take() else { return };
     if let ConfirmKind::Page { aid, .. } = card.act {
         send(&i.proxy, json!({"t": "pageAnswer", "aid": aid, "ok": false, "stop": false}));
+    } else if let ConfirmKind::Hide { .. } = card.act {
+        send(&i.proxy, json!({"t": "hideStep", "to": "stop"}));
     }
     i.invalidate();
 }
@@ -208,6 +220,12 @@ pub fn pick(i: &mut Inner, n: usize) {
                 send(&i.proxy, json!({"t": "passwordFileGone", "path": path}));
             }
         }
+        act @ ConfirmKind::Hide { .. } => match buttons_of(&act).get(n).map(String::as_str) {
+            Some("Hide it") => send(&i.proxy, json!({"t": "hideDo"})),
+            Some("Bigger") => send(&i.proxy, json!({"t": "hideStep", "to": "up"})),
+            Some("Smaller") => send(&i.proxy, json!({"t": "hideStep", "to": "down"})),
+            _ => send(&i.proxy, json!({"t": "hideStep", "to": "stop"})),
+        },
         ConfirmKind::Page { aid, ask, many, .. } => {
             let labels = buttons_of(&ConfirmKind::Page { aid, host: String::new(), ask: ask.clone(), many });
             let stop = labels.get(n).is_some_and(|l| l == STOP);

@@ -50,6 +50,7 @@ mod stage;
 mod watch;
 mod translate;
 mod autoplay;
+mod hide;
 mod update;
 mod upnp;
 mod userscripts;
@@ -717,6 +718,9 @@ struct App {
     mods: ModifiersState,
     rules: store::Rules,
     zooms: sites::Zooms,
+    hidden: hide::Hidden,
+    /// The tab, its site, and what has the line round it.
+    hiding: Option<(u64, String, hide::Found)>,
     probed: HashSet<String>,
     site_cookies: Option<(u64, usize)>,
     prompts: Vec<(u64, u64, String, &'static str)>,
@@ -1186,6 +1190,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         mods: ModifiersState::empty(),
         rules: store::load_rules(),
         zooms: store::load_zooms(),
+        hidden: hide::load(),
+        hiding: None,
         probed: HashSet::new(),
         site_cookies: None,
         prompts: Vec::new(),
@@ -2683,6 +2689,7 @@ impl App {
                 agent_cmd: self.agent.setup_command(self.settings.agent_port),
                 zoom: self.active_tab().map_or(100, |t| t.zoom),
                 zooms: self.zooms.iter().map(|(h, p)| (h.clone(), *p)).collect(),
+                hidden: self.hidden.iter().map(|(h, l)| (h.clone(), l.len())).collect(),
                 site_cookies: self.site_cookies.filter(|(id, _)| *id == self.active).map(|(_, n)| n),
                 other_tabs: self
                     .workspaces
@@ -4130,7 +4137,71 @@ impl App {
     }
 
     fn rules_js(&self) -> String {
-        autoplay::script(self.settings.wait_click, &self.rules)
+        autoplay::script(self.settings.wait_click, &self.rules) + &hide::script(&self.hidden)
+    }
+
+    fn may_hide(&self, i: usize) -> bool {
+        let t = &self.tabs[i];
+        !t.agent && !self.off_record(t) && t.reader.is_none() && hide::site(&t.url).is_some()
+    }
+
+    fn hide_step(&mut self, to: &str) {
+        let Some(i) = self.idx(self.active).filter(|i| self.may_hide(*i)) else { return };
+        let (id, proxy) = (self.active, self.ctx.proxy.clone());
+        if to == "stop" {
+            self.hiding = None;
+        }
+        if let Some(v) = &self.tabs[i].view {
+            let quiet = to == "stop";
+            let _ = v.evaluate_script_with_callback(&hide::ask(to), move |out| {
+                if !quiet {
+                    let _ = proxy.send_event(Ev::HideSaid(id, out));
+                }
+            });
+        }
+    }
+
+    fn on_hide(&mut self, id: u64, out: &str) {
+        let Some(i) = self.idx(id).filter(|_| id == self.active) else { return };
+        let found = serde_json::from_str::<String>(out).ok().and_then(|s| serde_json::from_str::<Option<hide::Found>>(&s).ok()).flatten();
+        let (Some(found), Some(site)) = (found, hide::site(&self.tabs[i].url)) else {
+            self.hide_step("stop");
+            self.chrome.flash("Lumen cannot tell this apart from the rest of the page.".into());
+            return;
+        };
+        self.chrome.ask_hide(site.clone(), found.path.is_some(), found.up, found.down, found.high);
+        self.hiding = Some((id, site, found));
+    }
+
+    fn hide_it(&mut self) {
+        let Some((id, site, found)) = self.hiding.take() else { return };
+        self.hide_step("stop");
+        let Some(i) = self.idx(id).filter(|i| hide::site(&self.tabs[*i].url).as_deref() == Some(&site)) else { return };
+        if !hide::add(&mut self.hidden, &site, hide::Rule { css: found.css, path: found.path }) {
+            return;
+        }
+        hide::save(&self.hidden);
+        self.refresh_rules_js();
+        if let Some(v) = &self.tabs[i].view {
+            let _ = v.evaluate_script(&hide::script(&self.hidden));
+        }
+        self.chrome.flash("Gone. To get it back, open the site's card in the address bar.".into());
+        journal::feature("hide_this", false);
+        self.push();
+    }
+
+    fn show_hidden(&mut self, site: &str) {
+        if self.hidden.remove(site).is_none() {
+            return;
+        }
+        hide::save(&self.hidden);
+        self.refresh_rules_js();
+        for t in self.tabs.iter().filter(|t| !t.agent && hide::site(&t.url).as_deref() == Some(site)) {
+            if let Some(v) = &t.view {
+                let _ = v.reload();
+            }
+        }
+        self.push();
     }
 
     fn let_play(&self, origin: &str) {
@@ -4861,11 +4932,13 @@ impl App {
                     engine::answer_menu(&self.ctx, aid, None);
                     return;
                 }
-                if !self.chrome.page_menu(aid, x, y, items, link, selection) {
+                let can_hide = self.idx(tab).is_some_and(|i| self.may_hide(i));
+                if !self.chrome.page_menu(aid, x, y, items, link, selection, can_hide) {
                     engine::answer_menu(&self.ctx, aid, None);
                 }
             }
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
+            Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::FloatSaid(id, what) => {
                 let Some(i) = self.idx(id) else { return };
                 if what == "left" {
@@ -6880,6 +6953,9 @@ impl App {
                 self.remember_zoom(i, pct);
                 self.push();
             }
+            "hideStep" => self.hide_step(m["to"].as_str().unwrap_or("stop")),
+            "hideDo" => self.hide_it(),
+            "hiddenShow" => self.show_hidden(m["site"].as_str().unwrap_or("")),
             "zoomForget" => {
                 let host = m["host"].as_str().unwrap_or("").to_string();
                 if self.zooms.remove(&host).is_some() {
