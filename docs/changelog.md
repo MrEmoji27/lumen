@@ -7,7 +7,7 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
-## 0.8.6 — 2026-12-27
+## 0.8.6 — 2026-12-28
 
 Three new things, then the three fixes 0.8.5 promised, and what turned up behind them.
 
