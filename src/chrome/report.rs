@@ -57,6 +57,7 @@ fn shades(th: &Theme, style: Style) -> [Color; 4] {
         Style::Signal => [th.text, th.text.alpha(0.55), th.text.alpha(0.32), th.text.alpha(0.16)],
         Style::Glass => [th.accent, Color(1.0, 1.0, 1.0, 0.72), Color(1.0, 1.0, 1.0, 0.42), Color(1.0, 1.0, 1.0, 0.2)],
         Style::Precise => [th.accent, th.accent.alpha(0.5), th.dim, th.faint],
+        Style::Ascii => [th.accent, th.text, th.faint, th.line],
     }
 }
 
@@ -72,6 +73,7 @@ pub(super) fn panel(i: &mut Inner, r: R) {
             i.gfx.round(r, 10.0, th.raise);
             i.gfx.round_stroke(r, 10.0, th.line, 1.0);
         }
+        Style::Ascii => {}
     }
 }
 
@@ -80,6 +82,7 @@ fn numeral(i: &Inner, size: f32) -> super::gfx::Font {
         Style::Signal => i.look.mono_at(size, 700),
         Style::Glass => i.look.font(size, 300),
         Style::Precise => i.look.mono_at(size * 0.8, 600),
+        Style::Ascii => i.look.body_strong,
     }
 }
 
@@ -102,7 +105,8 @@ fn blocked_panel(i: &mut Inner, col: R, y: f32, c: &Counts, prev: &Counts, range
     if style == Style::Glass && total > 0 {
         i.gfx.bloom(inner.x + w / 2.0, inner.y + 26.0, (w * 0.9).max(70.0), th.accent.alpha(0.28));
     }
-    i.gfx.text(&num, R::new(inner.x - 1.0, inner.y, w + 4.0, 52.0), big, th.text);
+    let nr = if style == Style::Ascii { R::new(inner.x, inner.y + 22.0, w + 4.0, 20.0) } else { R::new(inner.x - 1.0, inner.y, w + 4.0, 52.0) };
+    i.gfx.text(&num, nr, big, th.text);
     let what = if one_site { "total on this site" } else { "total" };
     i.gfx.text(what, R::new(inner.x + w + 10.0, inner.y + 22.0, 160.0, 20.0), i.look.body, th.dim);
     if !one_site && let Some(t) = trend(total, stopped(prev), range) {
@@ -124,6 +128,7 @@ fn blocked_panel(i: &mut Inner, col: R, y: f32, c: &Counts, prev: &Counts, range
         Style::Signal => (14.0, 7.0, 3.0),
         Style::Glass => (12.0, 6.0, 3.0),
         Style::Precise => (8.0, 0.0, 1.0),
+        Style::Ascii => (8.0, 0.0, 0.0),
     };
     let bar = R::new(inner.x, inner.y + 66.0, inner.w, bh);
     let grow = i.motion.enter(Id::Named("report-blocked"), Prop::Progress, 0.0, 1.0, 520, Ease::OutQuint);
@@ -170,7 +175,7 @@ fn rows_panel(i: &mut Inner, col: R, y: f32, title: &str, rows: &[(&str, &str, S
     panel(i, r);
     for (k, (icon, label, value, note)) in rows.iter().enumerate() {
         let ry = y + k as f32 * row_h;
-        if k > 0 {
+        if k > 0 && i.look.style != Style::Ascii {
             i.gfx.line(r.x + 62.0, ry, r.right() - 18.0, ry, th.line, 1.0);
         }
         let ic = R::new(r.x + 18.0, ry + 14.0, 30.0, 30.0);
@@ -181,13 +186,23 @@ fn rows_panel(i: &mut Inner, col: R, y: f32, title: &str, rows: &[(&str, &str, S
                 i.gfx.round_stroke(ic, 9.0, Color(1.0, 1.0, 1.0, 0.14), 1.0);
             }
             Style::Precise => i.gfx.round_stroke(ic, 6.0, th.line, 1.0),
+            Style::Ascii => {}
         }
         let ink = if i.look.style == Style::Glass { th.text } else { th.dim };
-        i.gfx.icon(icon, ic.x + 7.0, ic.y + 7.0, 16.0, ink);
-        let tx = ic.right() + 14.0;
+        let tx = if i.look.style == Style::Ascii {
+            r.x + 24.0
+        } else {
+            i.gfx.icon(icon, ic.x + 7.0, ic.y + 7.0, 16.0, ink);
+            ic.right() + 14.0
+        };
         i.gfx.text(label, R::new(tx, ry + 12.0, r.w * 0.55, 20.0), i.look.body_strong, th.text);
         i.gfx.text(note, R::new(tx, ry + 33.0, r.w - (tx - r.x) - 150.0, 16.0), i.look.small, th.faint);
-        i.gfx.text(value, R::new(r.right() - 168.0, ry, 150.0, row_h), numeral(i, 20.0).align(Align::Right), th.text);
+        if i.look.style == Style::Ascii {
+            let (from, to) = (i.gfx.measure(label, i.look.body_strong), i.gfx.measure_own(value, i.look.body_strong));
+            i.leader(tx + from + 8.0, r.right() - 26.0 - to, ry + 22.0);
+        }
+        let vr = if i.look.style == Style::Ascii { R::new(r.right() - 168.0, ry + 12.0, 150.0, 20.0) } else { R::new(r.right() - 168.0, ry, 150.0, row_h) };
+        i.gfx.text(value, vr, numeral(i, 20.0).align(Align::Right), th.text);
     }
     r.bottom() + i.look.s4
 }
@@ -348,6 +363,11 @@ fn draw_bars(i: &mut Inner, col: R, y: f32, snap: &Snapshot) -> f32 {
                 }
                 let c = if today { th.accent } else { Color(1.0, 1.0, 1.0, if b.blocked > 0 { 0.38 } else { 0.1 }) };
                 i.gfx.round(R::new(cx - w / 2.0, inner.bottom() - bh.max(2.0), w, bh.max(2.0)), w / 2.0, c);
+            }
+            Style::Ascii => {
+                let (cw, _) = i.cell();
+                let n = ((step / cw).floor() - 1.0).max(1.0);
+                i.gfx.tower(cx - n * cw / 2.0, n as usize, inner.bottom(), bh, if today { th.accent } else { th.text });
             }
             Style::Precise => {
                 let w = if step > 14.0 { 2.0 } else { 1.0 };

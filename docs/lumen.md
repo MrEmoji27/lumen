@@ -31,7 +31,7 @@ its own.
 ## How it looks
 
 Lumen draws its own window, so it can look like anything. Until 0.6.0 it looked like a settings
-dialog. Now it has three looks, and each is a whole set: colours, type, corners and motion. Pick
+dialog. Now it has four looks, and each is a whole set: colours, type, corners and motion. Pick
 one at first run, change it in Settings > Appearance.
 
 <img class="shot" alt="Signal, light: the start page with the big clock, two number cards, the ink search bar and site cards" src="img/look-signal-light.png">
@@ -48,12 +48,20 @@ monospace. **Precise** is near-black, hairlines, square-ish corners, one violet 
 
 <img class="shot" alt="Precise: near-black, thin lines, violet accent" src="img/look-precise.png">
 
-The rules all three keep:
+**ASCII** is typed. Every frame, button, switch and bar is made of characters on a grid. The clock is made of characters picked by their shape, and its colon lights the digits.
+The mark before a tab is its memory, from `.` asleep to `@` over 900 MB. Dark, or light like the
+striped paper of an old printer. Settings > Appearance has three switches for it: frames typed or
+drawn as lines, the light of the clock, the marks. Only the mark of a loading tab
+moves, and the look costs no more than Signal: 20.4 MB idle against 20.7.
+
+<img class="shot" alt="ASCII: the tabs, the clock, the search box and the sites, all made of typed characters on a dark ground" src="img/look-ascii.png">
+
+The rules all four keep:
 
 - **One accent, one meaning.** The accent colour marks something live: a working agent, a
   running Drive, a download, the clock's colon. Nothing else gets it. Buttons, chosen options and
   the current tab are ink.
-- **Cards.** Every page is cards on the ground: Settings, History, Downloads, Bookmarks, Site
+- **Cards.** Every page is cards on the ground (in ASCII, lists under a ruled name): Settings, History, Downloads, Bookmarks, Site
   settings, Control, the Dashboard, the Privacy report, Drive. Every card that floats (tab search,
   the site card under the lock, address suggestions, an agent asking for you, a site asking for
   the camera, a message to an agent) is the same card.
@@ -238,7 +246,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Every piece of the interface is Lumen's own drawing, no stock Windows boxes: menus, forms,
   questions, the colour picker, file pickers, and a page's alerts, sign-ins, right-click menu and
   error page.
-- Three looks (Signal, Glass, Precise), in vertical, horizontal or hybrid layouts. Colours,
+- Four looks (Signal, Glass, Precise, ASCII), in vertical, horizontal or hybrid layouts. Colours,
   fonts, shapes, motion, clock and wallpaper can all be changed, and Settings has a search box.
 - Content blocking for ads, trackers and cookie banners, on by default. The lock in the top bar
   opens the site card, with one switch that turns blocking off for that site alone; Settings >

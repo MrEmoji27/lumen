@@ -65,6 +65,16 @@ impl Metrics {
         Metrics { strip_h: strip, tool_h: tool, bm_h: bm }
     }
 
+    /// The ASCII look: a row of tabs, three rows for the address, a row of bookmarks.
+    pub fn typed(kind: Kind, bm_bar: bool, row: f32) -> Metrics {
+        let on = |yes: bool, h: f32| if yes { h } else { 0.0 };
+        Metrics {
+            strip_h: on(kind.tab_strip(), row + 8.0),
+            tool_h: on(kind.top_toolbar(), 3.0 * row),
+            bm_h: on(kind.tab_strip() && bm_bar, row + 4.0),
+        }
+    }
+
     pub fn top(&self) -> f32 {
         self.strip_h + self.tool_h + self.bm_h
     }

@@ -19,7 +19,9 @@ use windows_numerics::Vector2;
 
 use super::theme::Color;
 
+pub mod ascii;
 mod icons;
+pub mod lamp;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct R {
@@ -93,6 +95,7 @@ pub struct Gfx {
     ui_family: String,
     serif_family: String,
     mono_family: String,
+    even: RefCell<(String, String)>,
     families: Vec<String>,
     target: Option<ID2D1RenderTarget>,
     hwnd_rt: Option<ID2D1HwndRenderTarget>,
@@ -107,6 +110,7 @@ pub struct Gfx {
     raster: RefCell<Option<icons::Rasterizer>>,
     raster_failed: std::cell::Cell<bool>,
     pub dpi: f32,
+    pub ascii: Option<ascii::Cells>,
     #[cfg(debug_assertions)]
     parked: Option<Parked>,
 }
@@ -171,6 +175,7 @@ impl Gfx {
                 ui_family: SYSTEM_UI.into(),
                 serif_family: "Instrument Serif".into(),
                 mono_family: MONO_FALLBACK.into(),
+                even: RefCell::default(),
                 target: None,
                 hwnd_rt: None,
                 brush: None,
@@ -184,6 +189,7 @@ impl Gfx {
                 raster: RefCell::new(None),
                 raster_failed: std::cell::Cell::new(false),
                 dpi,
+                ascii: None,
                 #[cfg(debug_assertions)]
                 parked: None,
             })
@@ -227,6 +233,7 @@ impl Gfx {
                 t.SetDpi(dpi, dpi);
             }
         }
+        self.refit();
     }
 
     pub fn begin(&mut self, w: u32, h: u32, clear: Color) -> bool {
@@ -277,12 +284,18 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        if self.type_round(r, c) {
+            return;
+        }
         let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius };
         unsafe { self.t().FillRoundedRectangle(&rr, self.b(c)) };
     }
 
     pub fn round_stroke(&self, r: R, radius: f32, c: Color, width: f32) {
         if self.quiet.get() {
+            return;
+        }
+        if self.type_stroke(r, c) {
             return;
         }
         let half = width / 2.0;
@@ -312,6 +325,9 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        if self.type_line(x1, y1, x2, y2, c) {
+            return;
+        }
         unsafe {
             self.t().DrawLine(Vector2 { X: x1, Y: y1 }, Vector2 { X: x2, Y: y2 }, self.b(c), w, self.round.as_ref())
         };
@@ -321,12 +337,15 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        if self.type_dot(cx, cy, r, c) {
+            return;
+        }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
         unsafe { self.t().FillEllipse(&e, self.b(c)) };
     }
 
     pub fn bloom(&self, cx: f32, cy: f32, r: f32, c: Color) {
-        if self.quiet.get() {
+        if self.quiet.get() || self.ascii.is_some() {
             return;
         }
         unsafe {
@@ -350,7 +369,7 @@ impl Gfx {
     }
 
     pub fn ring(&self, cx: f32, cy: f32, rx: f32, ry: f32, c: Color, w: f32) {
-        if self.quiet.get() {
+        if self.quiet.get() || self.ascii.is_some() {
             return;
         }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: rx, radiusY: ry };
@@ -387,6 +406,9 @@ impl Gfx {
     }
 
     pub fn arc(&self, cx: f32, cy: f32, r: f32, a0: f32, sweep: f32, c: Color, w: f32) {
+        if self.ascii.is_some() {
+            return;
+        }
         let pt = |a: f32| {
             let a = a.to_radians();
             Vector2 { X: cx + r * a.cos(), Y: cy + r * a.sin() }
@@ -446,10 +468,11 @@ impl Gfx {
         }
     }
 
-    pub fn set_families(&mut self, ui: &str, display: &str, mono: &str) {
+    pub fn set_families(&mut self, ui: &str, display: &str, mono: &str, even: bool) {
         let ui = self.resolve(ui, Face::Ui);
         let serif = self.resolve(display, Face::Serif);
         let mono = self.resolve(mono, Face::Mono);
+        let mono = if even { self.even_family(&mono) } else { mono };
         let (ui, serif, mono) = (ui.as_str(), serif.as_str(), mono.as_str());
         if ui != self.ui_family || serif != self.serif_family || mono != self.mono_family {
             self.ui_family = ui.into();
@@ -504,11 +527,12 @@ impl Gfx {
         &self.installed
     }
 
-    pub fn ui_family(&self) -> &str {
-        &self.ui_family
+    pub fn edit_family(&self) -> String {
+        if self.ascii.is_some() { &self.mono_family } else { &self.ui_family }.clone()
     }
 
     fn format(&self, f: Font) -> Option<IDWriteTextFormat> {
+        let f = self.typed(f);
         if let Some(x) = self.formats.borrow().get(&f) {
             return Some(x.clone());
         }
@@ -529,7 +553,7 @@ impl Gfx {
                     DWRITE_FONT_WEIGHT(f.weight as i32),
                     if f.italic { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL },
                     DWRITE_FONT_STRETCH_NORMAL,
-                    f.size10 as f32 / 10.0,
+                    self.typed_size().unwrap_or(f.size10 as f32 / 10.0),
                     w!("en-us"),
                 )
                 .ok()?;
@@ -559,6 +583,10 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
+        let s = &*self.said(s);
+        if self.type_text(s, r, f, c) {
+            return;
+        }
         let Some(fmt) = self.format(f) else { return };
         let w = wide(s);
         unsafe {
@@ -582,7 +610,7 @@ impl Gfx {
             return;
         }
         let Some(fmt) = self.format(f) else { return };
-        let w = wide(s);
+        let w = wide(&self.said(s));
         unsafe {
             let Ok(layout) = self.dw.CreateTextLayout(&w, &fmt, r.w, r.h) else { return };
             let _ = layout.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
@@ -597,6 +625,9 @@ impl Gfx {
     }
 
     pub fn text_tracked(&self, s: &str, r: R, f: Font, c: Color, track: f32) {
+        if self.ascii.is_some() {
+            return self.text_own(s, r, f, c);
+        }
         if self.quiet.get() {
             return;
         }
@@ -613,7 +644,7 @@ impl Gfx {
     }
 
     pub fn measure_tracked(&self, s: &str, f: Font, track: f32) -> f32 {
-        self.measure_own(s, f) + track * s.chars().count() as f32
+        self.measure_own(s, f) + if self.ascii.is_some() { 0.0 } else { track * s.chars().count() as f32 }
     }
 
     pub fn measure_only(&self, on: bool) {
@@ -637,7 +668,15 @@ impl Gfx {
         self.measure_own(&crate::lang::t(s), f)
     }
 
+    fn said<'a>(&self, s: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.ascii.is_some() { ascii::plain(s) } else { s.into() }
+    }
+
     pub fn measure_own(&self, s: &str, f: Font) -> f32 {
+        let s = &*self.said(s);
+        if let Some(w) = self.typed_w(s) {
+            return w;
+        }
         self.sized(s, f, 0, || {
             let fmt = self.format(f)?;
             unsafe {
@@ -650,7 +689,8 @@ impl Gfx {
     }
 
     pub fn lines(&self, s: &str, f: Font, w: f32) -> usize {
-        let s = &*crate::lang::t(s);
+        let s = crate::lang::t(s);
+        let s = &*self.said(&s);
         let w = w.max(1.0) as u32;
         let n = self.sized(s, f, w, || {
             let fmt = self.format(f)?;
@@ -728,6 +768,9 @@ impl Gfx {
 
     pub fn icon(&self, name: &str, x: f32, y: f32, s: f32, c: Color) {
         if self.quiet.get() {
+            return;
+        }
+        if self.type_icon(name, x, y, s, c) {
             return;
         }
         if self.lucide(name, x, y, s, c) {
@@ -919,6 +962,9 @@ impl Gfx {
     }
 
     pub fn spinner(&self, cx: f32, cy: f32, r: f32, phase: f32, track: Color, c: Color) {
+        if self.type_spinner(cx, cy, phase, c) {
+            return;
+        }
         self.ring(cx, cy, r, r, track, 1.5);
         self.arc(cx, cy, r, phase * 360.0, 90.0, c, 1.5);
     }

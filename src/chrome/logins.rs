@@ -231,6 +231,7 @@ pub fn draw_page(i: &mut Inner, st: R, s: &UiState) {
     };
     title_block(i, col, st.y + lo.s5 + 2.0, "Passwords", sub);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.bm_edit;
+    i.gfx.clear(sr);
     i.gfx.round(sr, lo.round(sr.h), th.raise);
     i.gfx.round_stroke(sr, lo.round(sr.h), if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     i.gfx.icon("search", sr.x + 12.0, sr.y + 10.0, 14.0, th.faint);

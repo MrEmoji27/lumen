@@ -47,7 +47,7 @@ Fonts|Fuentes|Fontes|Fon
 Interface font|Fuente de la interfaz|Fonte da interface|Fon antarmuka
 Everything you act on: the sidebar, the pages, the settings.|Todo lo que usas: la barra lateral, las páginas, los ajustes.|Tudo o que você usa: a barra lateral, as páginas, as configurações.|Semua yang kamu pakai: bilah sisi, halaman, pengaturan.
 Monospace font|Fuente monoespaciada|Fonte monoespaçada|Fon monospasi
-The labels, the figures and the clock, in Signal and Precise.|Las etiquetas, las cifras y el reloj, en Signal y Precise.|Os rótulos, os números e o relógio, no Signal e no Precise.|Label, angka, dan jam, di Signal dan Precise.
+The labels, the figures and the clock, in Signal and Precise. In ASCII, everything.|Las etiquetas, las cifras y el reloj, en Signal y Precise. En ASCII, todo.|Os rótulos, os números e o relógio, no Signal e no Precise. Em ASCII, tudo.|Label, angka, dan jam, di Signal dan Precise. Di ASCII, semuanya.
 Display font|Fuente de títulos|Fonte de títulos|Fon judul
 Type size|Tamaño del texto|Tamanho do texto|Ukuran teks
 Every size on every screen, together.|Todos los tamaños en todas las pantallas, a la vez.|Todos os tamanhos em todas as telas, juntos.|Semua ukuran di semua layar, sekaligus.
@@ -316,7 +316,7 @@ Share…|Compartir…|Compartilhar…|Bagikan…
 Show who made Lumen|Mostrar quién hizo Lumen|Mostrar quem fez o Lumen|Tampilkan pembuat Lumen
 The two lines at the foot of this menu.|Las dos líneas al pie de este menú.|As duas linhas no pé deste menu.|Dua baris di bawah menu ini.
 Look|Estilo|Visual|Gaya
-Three whole looks. Each sets colours, type, corners and motion together.|Tres estilos completos. Cada uno cambia colores, letra, esquinas y movimiento.|Três visuais completos. Cada um define cores, letras, cantos e movimento.|Tiga gaya utuh. Masing-masing mengatur warna, huruf, sudut, dan gerak sekaligus.
+Four whole looks. Each sets colours, type, corners and motion together.|Cuatro estilos completos. Cada uno cambia colores, letra, esquinas y movimiento.|Quatro visuais completos. Cada um define cores, letras, cantos e movimento.|Empat gaya utuh. Masing-masing mengatur warna, huruf, sudut, dan gerak sekaligus.
 Pick a look|Elige un estilo|Escolha um visual|Pilih gaya
 Each one is a whole Lumen: colours, type, corners and motion. Change it any time in Settings.|Cada uno es un Lumen entero: colores, letra, esquinas y movimiento. Cámbialo cuando quieras en Ajustes.|Cada um é um Lumen inteiro: cores, letras, cantos e movimento. Mude quando quiser em Configurações.|Masing-masing Lumen yang utuh: warna, huruf, sudut, dan gerak. Ganti kapan saja di Pengaturan.
 Paper and ink, one red signal. Light and dark.|Papel y tinta, una señal roja. Claro y oscuro.|Papel e tinta, um sinal vermelho. Claro e escuro.|Kertas dan tinta, satu tanda merah. Terang dan gelap.
@@ -964,3 +964,22 @@ Ads allowed on  {n}|Anuncios permitidos en  {}|Anúncios permitidos em  {}|Iklan
 Archived  {n}|Archivadas  {}|Arquivadas  {}|Diarsipkan  {}
 1 bookmark. Ctrl+Shift+O opens this page.|1 marcador. Ctrl+Shift+O abre esta página.|1 favorito. Ctrl+Shift+O abre esta página.|1 markah. Ctrl+Shift+O membuka halaman ini.
 {n} bookmarks. Ctrl+Shift+O opens this page.|{} marcadores. Ctrl+Shift+O abre esta página.|{} favoritos. Ctrl+Shift+O abre esta página.|{} markah. Ctrl+Shift+O membuka halaman ini.
+asleep|dormida|dormindo|tidur
+play|suena|toca|putar
+call|llamada|chamada|panggilan
+mute|muda|muda|bisu
+priv|priv|priv|priv
+ai|ia|ia|ai
+split|doble|dupla|belah
+Agent|Agente|Agente|Agen
+Narrow sidebar|Barra estrecha|Barra estreita|Bilah sempit
+Lines|Líneas|Linhas|Garis
+Frames|Marcos|Molduras|Bingkai
+Light the clock|Iluminar el reloj|Iluminar o relógio|Terangi jam
+The colon lights the digits. Drawn once a minute, never in between.|Los dos puntos iluminan los números. Se dibuja una vez por minuto.|Os dois pontos iluminam os números. Desenhado uma vez por minuto.|Titik dua menerangi angka. Digambar sekali semenit.
+Marks for memory|Marcas de memoria|Marcas de memória|Tanda memori
+One mark before each tab, from . asleep to @ over 900 MB.|Una marca por pestaña, de . dormida a @ más de 900 MB.|Uma marca por aba, de . dormindo a @ acima de 900 MB.|Satu tanda per tab, dari . tidur sampai @ di atas 900 MB.
+ASCII types them with + and -. Lines draws them through.|ASCII los escribe con + y -. Líneas los dibuja enteros.|ASCII escreve com + e -. Linhas desenha inteiras.|ASCII mengetiknya dengan + dan -. Garis menyambungnya.
+Typed, characters only. Light and dark.|Escrito, solo caracteres. Claro y oscuro.|Digitado, só caracteres. Claro e escuro.|Diketik, hanya karakter. Terang dan gelap.
+Agent working|Agente trabajando|Agente trabalhando|Agen bekerja
+Forward|Adelante|Avançar|Maju

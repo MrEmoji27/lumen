@@ -84,6 +84,10 @@ pub struct Look {
     pub dial_cols: u32,
     pub ntp_search: bool,
 
+    pub lines: bool,
+    pub clock_light: bool,
+    pub tab_marks: bool,
+
     pub motion: motion::Config,
 }
 
@@ -99,6 +103,7 @@ impl Look {
         let style = style_of(s);
         let theme = Theme::styled(style, dark, &s.accent, &custom);
         let d = match s.density.as_str() {
+            _ if style == Style::Ascii => 1.0,
             "compact" => 0.8,
             "roomy" => 1.25,
             _ => 1.0,
@@ -113,12 +118,14 @@ impl Look {
             Style::Signal => (8.0, 12.0, 16.0, 18.0, true),
             Style::Glass => (8.0, 11.0, 14.0, 16.0, true),
             Style::Precise => (5.0, 7.0, 8.0, 10.0, false),
+            Style::Ascii => (0.0, 0.0, 0.0, 0.0, false),
         };
         let label = if style == Style::Glass { f(10.5, 600) } else { mono(10.5, 500) };
         let clock_font = match style {
             Style::Signal => mono(104.0, 700),
             Style::Glass => f(104.0, 300),
             Style::Precise => mono(56.0, 600),
+            Style::Ascii => mono(16.0, 700),
         };
         let m = motion::Config::of(&s.motion, s.motion_speed, s.motion_system, system_allows);
         Look {
@@ -128,13 +135,13 @@ impl Look {
             compact: s.compact,
             s1: sp(4.0),
             s2: sp(8.0),
-            s3: sp(12.0),
+            s3: if style == Style::Ascii { 16.0 } else { sp(12.0) },
             s4: sp(16.0),
             s5: sp(24.0),
             r_sm,
             r_md,
             r_lg,
-            page_radius: s.radius as f32,
+            page_radius: if style == Style::Ascii { 0.0 } else { s.radius as f32 },
             page_border: s.page_border,
             style,
             r_card,
@@ -152,8 +159,8 @@ impl Look {
             small_strong: f(12.0, 500),
             caption: f(11.0, 600),
             mono_strong: Font { face: Face::Mono, ..f(13.0, 550) },
-            tab_row_h: s.tab_row_h as f32,
-            show_favicons: s.show_favicons,
+            tab_row_h: if style == Style::Ascii { 18.0 * scale } else { s.tab_row_h as f32 },
+            show_favicons: s.show_favicons && style != Style::Ascii,
             close_btn: match s.close_btn.as_str() {
                 "always" => CloseBtn::Always,
                 "off" => CloseBtn::Off,
@@ -179,8 +186,20 @@ impl Look {
             wallpaper_dim: s.wallpaper_dim,
             dial_cols: s.dial_cols,
             ntp_search: s.ntp_search,
+            lines: s.frames == "lines",
+            clock_light: s.clock_light,
+            tab_marks: s.tab_marks,
             motion: m,
         }
+    }
+
+    pub fn ascii(&self) -> bool {
+        self.style == Style::Ascii
+    }
+
+    pub fn cells(&self) -> Option<super::gfx::ascii::Ask> {
+        let edge = Color::from_hex(if self.theme.dark { "#6d7c75" } else { "#6f8276" })?;
+        self.ascii().then_some(super::gfx::ascii::Ask { scale: self.scale, lines: self.lines, bg: self.theme.bg, edge, band: (!self.theme.dark && Some(self.theme.bg) == Color::from_hex("#f6f8f0")).then(|| self.theme.bg.mix(self.theme.hover, 0.36)) })
     }
 
     pub fn round(&self, h: f32) -> f32 {
@@ -193,7 +212,13 @@ impl Look {
     }
 
     pub fn metrics(&self) -> Metrics {
-        Metrics::new(self.kind, self.compact, self.bm_bar)
+        if self.ascii() { Metrics::typed(self.kind, self.bm_bar, 18.0 * self.scale) } else { Metrics::new(self.kind, self.compact, self.bm_bar) }
+    }
+
+    /// The room round a page: at its sides, and above and below it.
+    pub fn page_gap(s: &Settings, gap: f32) -> (f32, f32) {
+        let k = s.font_scale as f32 / 100.0;
+        if style_of(s) == Style::Ascii { (8.0 * k, 18.0 * k) } else { (gap, gap) }
     }
 
     pub fn font(&self, size: f32, weight: u32) -> Font {

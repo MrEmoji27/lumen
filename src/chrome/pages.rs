@@ -277,7 +277,20 @@ const KEYS: [(&str, &str); 35] = [
 
 const ZOOM_STOPS: &[u32] = &[25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
 
-pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
+/// What the ASCII look has of its own, and what does nothing in it: every sign in it has one size and one place.
+const TYPED_ONLY: [&str; 3] = ["frames", "clock_light", "tab_marks"];
+const TYPED_NOT: [&str; 8] = ["ui_font", "clock_font", "tab_row_h", "show_favicons", "density", "gap", "radius", "page_border"];
+
+pub(super) fn settings_schema(ascii: bool) -> Vec<(&'static str, Vec<Item>)> {
+    let key = |it: &Item| match it {
+        Item::Seg(k, ..) | Item::Toggle(k, ..) | Item::Range(k, ..) | Item::Fonts(k, ..) => *k,
+        _ => "",
+    };
+    let fits = |it: &Item| !if ascii { TYPED_NOT.contains(&key(it)) } else { TYPED_ONLY.contains(&key(it)) };
+    all_settings().into_iter().map(|(name, items)| (name, items.into_iter().filter(fits).collect())).collect()
+}
+
+fn all_settings() -> Vec<(&'static str, Vec<Item>)> {
     use Item::*;
     vec![
         ("General", vec![
@@ -294,13 +307,16 @@ pub(super) fn settings_schema() -> Vec<(&'static str, Vec<Item>)> {
             Colors,
             Themes,
             Seg("theme", "Theme", "Dark, light, or whatever Windows is doing.", &[("dark", "Dark"), ("light", "Light"), ("system", "System")]),
+            Seg("frames", "Frames", "ASCII types them with + and -. Lines draws them through.", &crate::store::FRAMES),
+            Toggle("clock_light", "Light the clock", "The colon lights the digits. Drawn once a minute, never in between."),
+            Toggle("tab_marks", "Marks for memory", "One mark before each tab, from . asleep to @ over 900 MB."),
             Seg("ui_size", "Size of Lumen", "All of Lumen, not only its text. Pages keep their own zoom.", &[("90", "90%"), ("100", "100%"), ("110", "110%"), ("125", "125%"), ("150", "150%")]),
             Toggle("dark_pages", "Darken light sites", "When Lumen is dark, Dark Reader repaints sites that have no dark mode. Shift+F9 skips a site."),
             Reset("colors", "Reset the colours"),
         ]),
         ("Fonts", vec![
             Fonts("ui_font", "Interface font", "Everything you act on: the sidebar, the pages, the settings."),
-            Fonts("mono_font", "Monospace font", "The labels, the figures and the clock, in Signal and Precise."),
+            Fonts("mono_font", "Monospace font", "The labels, the figures and the clock, in Signal and Precise. In ASCII, everything."),
             Range("font_scale", "Type size", "Every size on every screen, together.", Scale::Linear(90.0, 130.0, 5.0), "%"),
             Reset("fonts", "Reset the fonts"),
         ]),
@@ -662,6 +678,10 @@ pub(super) fn stop_button(i: &mut Inner, x: f32, y: f32, label: &str, hit: PageH
     let th = i.theme;
     let f = i.look.body.align(Align::Center);
     let r = R::new(x, y, i.gfx.measure(label, f) + 2.0 * i.look.s4 + 18.0, 30.0);
+    if i.look.ascii() {
+        i.typed_button(r.right(), y + 15.0, label, hit, th.accent);
+        return r;
+    }
     let h = Hit::Page(hit);
     let rad = i.look.round(30.0);
     i.gfx.round(r, rad, if i.is_hover(&h) { th.hover } else { th.raise });
@@ -693,17 +713,19 @@ fn draw_drive(i: &mut Inner, st: R, s: &UiState) {
     if running {
         let f = lo.body.align(Align::Center);
         let stop_w = i.gfx.measure("Stop", f) + 2.0 * lo.s4 + 18.0;
-        let x = col.right() - 48.0 - stop_w;
-        stop_button(i, x, title_y + 22.0, "Stop", PageHit::DriveStop);
+        let up = if lo.ascii() { i.cell().1 / 2.0 - 15.0 } else { 22.0 };
+        let x = col.right().min(st.right() - 9.0 * 8.0) - if lo.ascii() { 0.0 } else { 48.0 } - stop_w;
+        stop_button(i, x, title_y + up, "Stop", PageHit::DriveStop);
         if !paused {
             let w = i.gfx.measure("Pause and take over", f) + 2.0 * lo.s4;
-            outline_button(i, x - lo.s2 - w, title_y + 22.0, "Pause and take over", PageHit::DrivePause, false);
+            outline_button(i, x - lo.s2 - w, title_y + up, "Pause and take over", PageHit::DrivePause, false);
         }
     }
 
     let field = drive_task_rect(st, lo.s5);
     let card = R::new(col.x, field.y, col.w, field.h);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.drive_edit;
+    i.gfx.clear(card);
     i.gfx.round(card, lo.r_card, th.raise);
     i.gfx.round_stroke(card, lo.r_card, if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     let f = lo.body_strong.align(Align::Center);
@@ -811,8 +833,7 @@ fn draw_runs(i: &mut Inner, col: R, y: f32, view: R, s: &UiState) -> f32 {
         if !sees(card.y, h) {
             continue;
         }
-        i.gfx.round(card, lo.r_card, th.raise);
-        i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+        i.boxed(card);
         let head = R::new(card.x, card.y, card.w, HEAD);
         let hit = Hit::Page(PageHit::RunOpen(if on { 0 } else { run.at }));
         if i.is_hover(&hit) && !on {
@@ -882,6 +903,9 @@ fn row_label(i: &Inner, r: R, label: &str, hint: &str, control_w: f32) -> (f32, 
 }
 
 fn row_label_for(i: &Inner, r: R, label: &str, hint: &str, control: (f32, f32)) -> (f32, f32) {
+    if i.look.ascii() {
+        return i.typed_label(r, label, hint, control.0);
+    }
     let th = i.theme;
     let beside = r.w - control.0 - i.look.s5;
     let cut = control.0 > 60.0 && i.gfx.measure(label, i.look.font(13.0, 500)) > beside;
@@ -905,6 +929,9 @@ fn row_label_for(i: &Inner, r: R, label: &str, hint: &str, control: (f32, f32)) 
 
 /// Choices one after the other, in as many lines as they need. Gives where the row ends.
 fn draw_chips(i: &mut Inner, r: R, y: f32, chips: &[(&str, bool, PageHit)]) -> f32 {
+    if i.look.ascii() {
+        return i.typed_choices(r, y, chips);
+    }
     let th = i.theme;
     let f = i.look.font(12.5, 450).align(Align::Center);
     let (mut x, mut y) = (r.x, y);
@@ -931,11 +958,21 @@ fn draw_chips(i: &mut Inner, r: R, y: f32, chips: &[(&str, bool, PageHit)]) -> f
 }
 
 fn seg_width(i: &Inner, opts: &[(&str, &str)]) -> f32 {
+    if i.look.ascii() {
+        return opts.iter().map(|(_, l)| i.choice_w(l) + 2.0 * i.cell().0).sum::<f32>() - 2.0 * i.cell().0;
+    }
     let f = i.look.font(13.0, 450).align(Align::Center);
     opts.iter().map(|(_, l)| i.gfx.measure(l, f) + 22.0).sum::<f32>() + 4.0
 }
 
 fn draw_seg(i: &mut Inner, right: f32, cy: f32, key: &'static str, opts: &'static [(&'static str, &'static str)], cur: &str) {
+    if i.look.ascii() {
+        let mut x = right - seg_width(i, opts);
+        for (v, l) in opts {
+            x = i.typed_choice(x, cy, l, *v == cur, PageHit::Seg(key, v)) + 2.0 * i.cell().0;
+        }
+        return;
+    }
     let th = i.theme;
     let f = i.look.font(13.0, 450).align(Align::Center);
     let widths: Vec<f32> = opts.iter().map(|(_, l)| i.gfx.measure(l, f) + 22.0).collect();
@@ -971,8 +1008,14 @@ fn draw_slider(i: &mut Inner, right: f32, cy: f32, key: &'static str, scale: Sca
     let th = i.theme;
     let val = R::new(right - 64.0, cy - 10.0, 64.0, 20.0);
     i.gfx.text(&fmt_value(v, unit), val, i.look.font(12.0, 450).align(Align::Right), if dim { th.faint } else { th.dim });
-    let track = R::new(val.x - 12.0 - 160.0, cy - 2.0, 160.0, 4.0);
     let p = ratio(scale, v);
+    if i.look.ascii() {
+        let track = i.typed_slider(val.x - 8.0, cy, p, dim);
+        i.hit(R::new(track.x - 8.0, cy - 9.0, track.w + 16.0, 18.0), Hit::Page(PageHit::Slider(key)));
+        i.page.sliders.push((key, track, scale));
+        return;
+    }
+    let track = R::new(val.x - 12.0 - 160.0, cy - 2.0, 160.0, 4.0);
     i.gfx.round(track, 2.0, th.line);
     i.gfx.round(R::new(track.x, track.y, track.w * p, 4.0), 2.0, if dim { th.faint } else { th.text });
     i.gfx.circle(track.x + track.w * p, cy, 8.0, th.raise);
@@ -1021,15 +1064,23 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let th = i.theme;
     let right = r.right();
     let mut y = r.y;
-    let (h, cy) = row_label_for(i, R::new(r.x, y, r.w, 70.0), "Look", "Three whole looks. Each sets colours, type, corners and motion together.", (3.0 * 100.0, 60.0));
-    let mut x = right - 3.0 * 100.0 + 8.0;
-    for (key, name) in crate::store::LOOKS {
+    const LOOK_HINT: &str = "Four whole looks. Each sets colours, type, corners and motion together.";
+    let typed = i.look.ascii();
+    if typed {
+        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 54.0), "Look", LOOK_HINT, seg_width(i, &crate::store::LOOKS));
+        draw_seg(i, right, cy, "look", &crate::store::LOOKS, &s.settings.look);
+        y += h;
+    }
+    let n = crate::store::LOOKS.len() as f32;
+    let (h, cy) = if typed { (0.0, y) } else { row_label_for(i, R::new(r.x, y, r.w, 70.0), "Look", LOOK_HINT, (n * 100.0, 60.0)) };
+    let mut x = right - n * 100.0 + 8.0;
+    for (key, name) in crate::store::LOOKS.into_iter().filter(|_| !typed) {
         let t = R::new(x, cy.max(y + 35.0) - 30.0, 92.0, 60.0);
         look_thumb(i, t, key, name, s.settings.look == key);
         i.hit(t, Hit::Page(PageHit::Seg("look", key)));
         x += 100.0;
     }
-    y += h.max(70.0);
+    y += if typed { 0.0 } else { h.max(70.0) };
     let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), "Accent", "One colour, for what is live: a working agent, a running download, the clock's colon.", 110.0);
     let sw = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
     i.gfx.round(sw, i.look.r_md, th.accent);
@@ -1052,7 +1103,7 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     for (k, label) in ROLES {
         let custom = val(i, k).as_str().unwrap_or("").to_string();
         let hint = if custom.is_empty() { "The palette's own".to_string() } else { custom.clone() };
-        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, 120.0);
+        let (h, cy) = row_label(i, R::new(r.x, y, r.w, 40.0), label, &hint, if i.look.ascii() && custom.is_empty() { 28.0 } else { 120.0 });
         let chip = R::new(right - 28.0, cy - 14.0, 28.0, 28.0);
         let c = role_color(i, k, &custom);
         let hh = self_hover(i, PageHit::Color(k));
@@ -1070,12 +1121,47 @@ fn draw_colors(i: &mut Inner, r: R, s: &UiState) -> f32 {
     y - r.y
 }
 
+fn typed_thumb(i: &mut Inner, t: R, name: &str, on: bool) {
+    let th = i.theme;
+    let hx = |h: &str| super::theme::Color::from_hex(h).unwrap_or(th.text);
+    let (ink, dim, hot) = (hx("#dbe2da"), hx("#6d7a73"), hx("#ff5b45"));
+    const BIG: [(&str, u8); 9] = [
+        ("", 0),
+        ("### ###   ### ###", 1),
+        ("# # # # # # #   #", 1),
+        ("# # ###   ### ###", 1),
+        ("# # # # # #     #", 1),
+        ("### ###   ### ###", 1),
+        ("", 0),
+        ("= lumen      88M", 0),
+        ("# video     640M", 2),
+    ];
+    const SMALL: [(&str, u8); 3] = [("# 08:23", 2), ("= lumen", 1), (". asleep", 0)];
+    let big = t.h > 90.0;
+    i.gfx.round(t, 12.0, hx("#0e1312"));
+    let f = super::gfx::Font { face: super::gfx::Face::Mono, ..i.look.font(if big { 11.0 } else { 7.5 }, 600) };
+    let rows: &[(&str, u8)] = if big { &BIG } else { &SMALL };
+    let step = if big { (t.h - 8.0) / rows.len() as f32 } else { 9.0 };
+    for (k, (line, c)) in rows.iter().enumerate() {
+        let c = [dim, ink, hot][*c as usize];
+        let r = R::new(t.x + 14.0, t.y + 6.0 + k as f32 * step, t.w - 16.0, step);
+        i.gfx.text_own(line, r, f, c);
+        if big && (k == 2 || k == 4) {
+            i.gfx.text_own("        #", r, f, hot);
+        }
+    }
+    i.gfx.text(name, R::new(t.x + 8.0, t.bottom() - 19.0, t.w - 12.0, 16.0), i.look.font(10.5, 600), ink);
+    let (r, rad, c, w) = if on { (t.inset(-3.0, -3.0), 15.0, th.text, 2.0) } else { (t, 12.0, th.line, 1.0) };
+    i.gfx.round_stroke(r, rad, c, w);
+}
+
 pub(super) fn look_thumb(i: &mut Inner, t: R, key: &str, name: &str, on: bool) {
     let th = i.theme;
     let hx = |h: &str| super::theme::Color::from_hex(h).unwrap_or(th.text);
     let (bg, bar, card, ink) = match key {
         "glass" => (hx("#211a3a"), super::theme::Color(1.0, 1.0, 1.0, 0.16), super::theme::Color(1.0, 1.0, 1.0, 0.10), hx("#ffffff")),
         "precise" => (hx("#0b0b0d"), hx("#16161a"), hx("#111114"), hx("#ececef")),
+        "ascii" => return typed_thumb(i, t, name, on),
         _ => (hx("#f1efe9"), hx("#141414"), hx("#ffffff"), hx("#141414")),
     };
     i.gfx.round(t, 12.0, bg);
@@ -1130,9 +1216,11 @@ pub fn draw_first_run(i: &mut Inner, st: R, s: &UiState) {
     let a = i.motion.enter(super::motion::Id::Named("firstrun"), super::motion::Prop::Opacity, 0.0, 1.0, 260, super::motion::Ease::OutCubic);
     let w = (st.w - 96.0).clamp(300.0, 980.0);
     let x0 = st.x + (st.w - w) / 2.0;
-    let card_w = (w - 2.0 * 18.0) / 3.0;
-    let card_h = 250.0;
-    let top = st.y + (st.h - (120.0 + card_h + 80.0)) / 2.0;
+    let across = if w >= 760.0 { 4 } else { 2 };
+    let down = crate::store::LOOKS.len().div_ceil(across) as f32;
+    let card_w = (w - (across - 1) as f32 * 18.0) / across as f32;
+    let card_h = if down > 1.0 { 190.0 } else { 250.0 };
+    let top = (st.y + (st.h - (120.0 + down * (card_h + 18.0) + 62.0)) / 2.0).max(st.y + 8.0);
     i.gfx.text("Pick a look", R::new(x0, top, w, 44.0), lo.font(34.0, 700).align(Align::Center), th.text.alpha(a));
     i.gfx.text(
         "Each one is a whole Lumen: colours, type, corners and motion. Change it any time in Settings.",
@@ -1140,17 +1228,17 @@ pub fn draw_first_run(i: &mut Inner, st: R, s: &UiState) {
         lo.font(13.0, 400).align(Align::Center),
         th.faint.alpha(a),
     );
-    let blurb = [("signal", "Paper and ink, one red signal. Light and dark."), ("glass", "Frosted, soft, over a colour wallpaper."), ("precise", "Sharp and dense, one violet accent.")];
+    let blurb = ["Paper and ink, one red signal. Light and dark.", "Frosted, soft, over a colour wallpaper.", "Sharp and dense, one violet accent.", "Typed, characters only. Light and dark."];
     for (n, (key, name)) in crate::store::LOOKS.iter().enumerate() {
-        let r = R::new(x0 + n as f32 * (card_w + 18.0), top + 100.0, card_w, card_h);
+        let r = R::new(x0 + (n % across) as f32 * (card_w + 18.0), top + 100.0 + (n / across) as f32 * (card_h + 18.0), card_w, card_h);
         let on = s.settings.look == *key;
         let h = Hit::Page(PageHit::Seg("look", key));
         let hov = i.is_hover(&h);
         i.gfx.round(r, lo.r_card, th.raise.alpha(a));
         i.gfx.round_stroke(r, lo.r_card, if on { th.text } else if hov { th.text.alpha(0.4) } else { th.line }, if on { 2.0 } else { 1.0 });
-        look_thumb(i, R::new(r.x + 10.0, r.y + 10.0, r.w - 20.0, 170.0), key, "", false);
-        i.gfx.text(name, R::new(r.x + 16.0, r.y + 190.0, r.w - 32.0, 22.0), lo.font(15.0, 700), th.text.alpha(a));
-        i.gfx.text(blurb[n].1, R::new(r.x + 16.0, r.y + 214.0, r.w - 32.0, 18.0), lo.font(12.0, 400), th.faint.alpha(a));
+        look_thumb(i, R::new(r.x + 10.0, r.y + 10.0, r.w - 20.0, card_h - 88.0), key, "", false);
+        i.gfx.text(name, R::new(r.x + 16.0, r.y + card_h - 70.0, r.w - 32.0, 22.0), lo.font(15.0, 700), th.text.alpha(a));
+        i.gfx.text_wrap(blurb[n], R::new(r.x + 16.0, r.y + card_h - 46.0, r.w - 28.0, 36.0), lo.font(12.0, 400), th.faint.alpha(a));
         i.hit(r, h);
     }
     let name = crate::store::LOOKS.iter().find(|(k, _)| *k == s.settings.look).map_or("Signal", |(_, n)| n);
@@ -1160,7 +1248,7 @@ pub fn draw_first_run(i: &mut Inner, st: R, s: &UiState) {
     let note = "Lumen follows Windows' light or dark setting";
     let nf = lo.font(12.0, 400);
     let nw = i.gfx.measure(note, nf) + 14.0;
-    let by = top + 100.0 + card_h + 30.0;
+    let by = top + 100.0 + down * (card_h + 18.0) + 12.0;
     let bx = st.x + (st.w - (nw + bw)) / 2.0 + nw;
     i.gfx.text(note, R::new(bx - nw, by, nw - 12.0, 34.0), nf.align(Align::Right), th.faint.alpha(a));
     let b = R::new(bx, by, bw, 34.0);
@@ -1177,7 +1265,9 @@ pub(super) fn site_icon(i: &mut Inner, r: R, host: &str) {
     match png.and_then(|p| i.gfx.bitmap(key, &p)) {
         Some(b) => i.gfx.draw_bitmap(&b, r, 1.0),
         None => {
-            i.gfx.round(r, 5.0, th.hover);
+            if !i.look.ascii() {
+                i.gfx.round(r, 5.0, th.hover);
+            }
             let letter = host.trim_start_matches("www.").chars().next().unwrap_or('·').to_uppercase().to_string();
             i.gfx.text(&letter, r, i.look.font(r.h * 0.55, 700).align(Align::Center), th.dim);
         }
@@ -1246,6 +1336,11 @@ fn draw_themes(i: &mut Inner, r: R, s: &UiState) -> f32 {
 
 fn draw_layout(i: &mut Inner, r: R, s: &UiState) -> f32 {
     let th = i.theme;
+    if i.look.ascii() {
+        let (h, cy) = row_label(i, r, "Layout", "Where the chrome lives. Switching moves the chrome and the page at once; nothing reloads.", seg_width(i, &LAYOUTS));
+        draw_seg(i, r.right(), cy, "layout", &LAYOUTS, &s.settings.layout);
+        return h;
+    }
     let mut y = r.y + 10.0;
     i.gfx.text_wrap(
         "Where the chrome lives. Switching moves the chrome and the page at once; nothing reloads.",
@@ -1480,7 +1575,7 @@ fn draw_item(i: &mut Inner, it: &Item, r: R, s: &UiState) -> f32 {
                     let enabled = *k != "cpu_limit_pct" || s.cpu_cap;
                     let on = val(i, t).as_bool().unwrap_or(false) && enabled;
                     draw_toggle(i, right, cy, t, on, enabled);
-                    draw_slider(i, right - 50.0, cy, k, *scale, unit, v, !on);
+                    draw_slider(i, right - if i.look.ascii() { 7.0 * i.cell().0 } else { 50.0 }, cy, k, *scale, unit, v, !on);
                 }
                 None => draw_slider(i, right, cy, k, *scale, unit, v, false),
             }
@@ -1752,6 +1847,10 @@ fn draw_sync(i: &mut Inner, r: R, s: &UiState) -> f32 {
 
 fn draw_button(i: &mut Inner, right: f32, cy: f32, label: &str, hit: PageHit) {
     let th = i.theme;
+    if i.look.ascii() {
+        i.typed_button(right, cy, label, hit, th.text);
+        return;
+    }
     let f = i.look.font(13.0, 450).align(Align::Center);
     let w = i.gfx.measure(label, f) + 26.0;
     let r = R::new(right - w, cy - 15.0, w, 30.0);
@@ -1990,6 +2089,10 @@ pub(super) fn column(st: R, max_w: f32) -> R {
 
 pub(super) fn close_button(i: &mut Inner, st: R) {
     let th = i.theme;
+    if i.look.ascii() {
+        i.typed_button(st.right() - 2.0 * i.cell().0, st.y + i.look.s5 + 2.0 + i.cell().1 / 2.0, "Esc", PageHit::Done, th.text);
+        return back_button(i, st);
+    }
     let r = R::new(st.right() - i.look.s4 - 32.0, st.y + i.look.s4, 32.0, 32.0);
     let h = Hit::Page(PageHit::Done);
     let hov = i.is_hover(&h);
@@ -2007,6 +2110,12 @@ fn back_button(i: &mut Inner, st: R) {
         other => other,
     };
     let th = i.theme;
+    if i.look.ascii() {
+        let cw = i.cell().0;
+        let words = if column(st, 860.0).x >= st.x + i.choice_w(label) + 5.0 * cw { format!("<- {}", crate::lang::t(label)) } else { "<-".into() };
+        i.worded(st.x + 2.0 * cw, st.y + i.look.s5 + 2.0 + i.cell().1 / 2.0, &words, Hit::Page(PageHit::Back), th.text);
+        return;
+    }
     let f = i.look.small_strong;
     let wide = 32.0 + i.gfx.measure(label, f) + i.look.s3;
     let x = st.x + i.look.s4;
@@ -2026,6 +2135,9 @@ fn back_button(i: &mut Inner, st: R) {
 
 pub(super) fn title_block(i: &Inner, col: R, y: f32, title: &str, sub: &str) -> f32 {
     let th = i.theme;
+    if i.look.ascii() {
+        return i.typed_title(col, y, title, sub);
+    }
     let sub = &*crate::lang::t(sub);
     let short = sub.chars().count() <= 64;
     if !sub.is_empty() && short {
@@ -2043,6 +2155,10 @@ pub(super) fn title_block(i: &Inner, col: R, y: f32, title: &str, sub: &str) -> 
 
 pub(super) fn outline_button(i: &mut Inner, x: f32, y: f32, label: &str, hit: PageHit, primary: bool) -> R {
     let th = i.theme;
+    if i.look.ascii() {
+        let right = i.worded(x, y + 15.0, label, Hit::Page(hit), if primary { th.accent } else { th.text });
+        return R::new(x, y, right - x, 30.0);
+    }
     let f = if primary { i.look.body_strong } else { i.look.body }.align(Align::Center);
     let r = R::new(x, y, i.gfx.measure(label, f) + 2.0 * i.look.s4, 30.0);
     let h = Hit::Page(hit);
@@ -2063,6 +2179,9 @@ pub(super) fn outline_button(i: &mut Inner, x: f32, y: f32, label: &str, hit: Pa
 
 pub(super) fn row_action(i: &mut Inner, right: f32, y: f32, label: &str, hit: PageHit) -> f32 {
     let th = i.theme;
+    if i.look.ascii() {
+        return i.typed_button(right, y + 14.0, label, hit, th.text) - i.cell().0;
+    }
     let f = i.look.small_strong.align(Align::Center);
     let w = i.gfx.measure(label, f) + 2.0 * i.look.s3;
     let r = R::new(right - w, y, w, 28.0);
@@ -2078,6 +2197,10 @@ pub(super) fn row_action(i: &mut Inner, right: f32, y: f32, label: &str, hit: Pa
 
 pub(super) fn group_label(i: &Inner, col: R, y: f32, text: &str, count: usize) -> f32 {
     let th = i.theme;
+    if i.look.ascii() {
+        i.typed_section(col.x, col.right(), y, &crate::lang::t(text), count);
+        return y + 1.5 * i.cell().1;
+    }
     let label = if count > 0 { format!("{}  {count}", text) } else { text.to_string() };
     i.label(&label, R::new(col.x + 4.0, y, col.w, 20.0), th.faint);
     y + 28.0
@@ -2086,9 +2209,11 @@ pub(super) fn group_label(i: &Inner, col: R, y: f32, text: &str, count: usize) -
 pub(super) fn empty_state(i: &mut Inner, area: R, icon: &str, title: &str, hint: &str) -> f32 {
     let th = i.theme;
     let cx = area.x + area.w / 2.0;
-    i.gfx.circle(cx, area.y + 28.0, 28.0, th.raise);
-    i.gfx.ring(cx, area.y + 28.0, 28.0, 28.0, th.line, 1.0);
-    i.gfx.icon(icon, cx - 12.0, area.y + 16.0, 24.0, th.faint);
+    if !i.look.ascii() {
+        i.gfx.circle(cx, area.y + 28.0, 28.0, th.raise);
+        i.gfx.ring(cx, area.y + 28.0, 28.0, 28.0, th.line, 1.0);
+        i.gfx.icon(icon, cx - 12.0, area.y + 16.0, 24.0, th.faint);
+    }
     i.gfx.text(title, R::new(area.x, area.y + 70.0, area.w, 26.0), i.look.font(15.0, 550).align(Align::Center), th.text);
     i.gfx.text_wrap(hint, R::new(cx - 210.0, area.y + 100.0, 420.0, 50.0), i.look.small.align(Align::Center), th.faint);
     area.y + 150.0
@@ -2183,7 +2308,7 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
     }
     let chip = format!("Speed limit: {}", chip_label(s.settings.download_limit_kbps));
     let cf = i.look.small_strong.align(Align::Center);
-    let cw = i.gfx.measure(&chip, cf) + 2.0 * i.look.s3;
+    let cw = i.gfx.measure(&chip, cf) + 2.0 * if i.look.ascii() { 16.0 } else { i.look.s3 };
     let cr = R::new(col.right() - cw, y + 1.0, cw, 28.0);
     let clear = s.downloads.iter().any(|d| d.state == "done" || d.state == "failed");
     let clear_w = if clear { i.gfx.measure("Clear finished", cf) + 2.0 * i.look.s3 + i.look.s2 } else { 0.0 };
@@ -2193,9 +2318,13 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
     let cr = R::new(cr.x, y + 1.0, cw, 28.0);
     let ch = Hit::Page(PageHit::DlLimit);
     let chov = i.is_hover(&ch);
-    i.gfx.round(cr, 14.0, if chov { th.press } else { th.hover });
-    i.gfx.text(&chip, cr, cf, if chov { th.text } else { th.dim });
-    i.hit(cr, ch);
+    if i.look.ascii() {
+        i.typed_button(cr.right(), cr.y + 14.0, &chip, PageHit::DlLimit, th.text);
+    } else {
+        i.gfx.round(cr, 14.0, if chov { th.press } else { th.hover });
+        i.gfx.text(&chip, cr, cf, if chov { th.text } else { th.dim });
+        i.hit(cr, ch);
+    }
     if clear {
         row_action(i, cr.x - i.look.s2, y + 1.0, "Clear finished", PageHit::DlClear);
     }
@@ -2222,8 +2351,10 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
         y = group_label(i, col, y, g, rows.len());
         let card = R::new(col.x - 6.0, y, col.w + 12.0, rows.len() as f32 * 74.0 + 6.0 + if s.settings.torrent_note && rows.iter().any(|d| d.kind == "torrent") { 30.0 } else { 0.0 });
         if card.bottom() >= st.y && card.y <= st.bottom() {
-            i.gfx.round(card, i.look.r_card, th.raise);
-            i.gfx.round_stroke(card, i.look.r_card, th.line, 1.0);
+            if !i.look.ascii() {
+                i.gfx.round(card, i.look.r_card, th.raise);
+                i.gfx.round_stroke(card, i.look.r_card, th.line, 1.0);
+            }
         }
         y += 3.0;
         if s.settings.torrent_note && rows.iter().any(|d| d.kind == "torrent") {
@@ -2242,8 +2373,10 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
             row_plate(i, r.inset(6.0, 3.0), d.id);
             let failed = d.state == "failed";
             let tile = R::new(col.x + 10.0, y + 14.0, 44.0, 44.0);
-            i.gfx.round(tile, i.look.r_md, th.bg);
-            i.gfx.round_stroke(tile, i.look.r_md, th.line, 1.0);
+            if !i.look.ascii() {
+                i.gfx.round(tile, i.look.r_md, th.bg);
+                i.gfx.round_stroke(tile, i.look.r_md, th.line, 1.0);
+            }
             i.gfx.text(&tile_label(d), tile, i.look.mono_at(10.0, 700).align(Align::Center), if failed { th.faint.alpha(0.7) } else { th.text });
             let acts: &[(&str, &'static str)] = match d.state {
                 "progress" => &[("Pause", "pause"), ("Cancel", "cancel")],
@@ -2253,9 +2386,11 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                 "failed" if d.url.starts_with("http") => &[("Retry", "retry")],
                 _ => &[],
             };
+            let typed = i.look.ascii();
+            let act_y = if typed { y + 10.0 } else { y + 22.0 };
             let mut right = col.right() - 10.0;
             if d.state == "done" || d.state == "failed" {
-                let xr = R::new(right - 28.0, y + 22.0, 28.0, 28.0);
+                let xr = R::new(right - 28.0, act_y, 28.0, 28.0);
                 let h = Hit::Page(PageHit::Dl("remove", d.id));
                 let hov = i.is_hover(&h);
                 if hov {
@@ -2266,13 +2401,14 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                 right = xr.x - i.look.s1;
             }
             for (label, a) in acts.iter().rev() {
-                right = row_action(i, right, y + 22.0, label, PageHit::Dl(a, d.id));
+                right = row_action(i, right, act_y, label, PageHit::Dl(a, d.id));
             }
             let tx = tile.right() + i.look.s3;
             let tw = (right - i.look.s3 - tx).max(60.0);
             i.gfx.text_own(&d.name, R::new(tx, y + 13.0, tw, 22.0), i.look.body_strong, if failed { th.dim } else { th.text });
             let other = d.state == "done" && d.check == Some(Check::Other);
-            i.gfx.text(&status_line(d), R::new(tx, y + 35.0, tw, 18.0), i.look.small, if other { th.danger } else { th.faint });
+            let sw = if typed { col.right() - 10.0 - tx } else { tw };
+            i.gfx.text(&status_line(d), R::new(tx, y + 35.0, sw, 18.0), i.look.small, if other { th.danger } else { th.faint });
             if d.state == "progress" || d.state == "paused" {
                 let raw = if d.total > 0 { d.received as f32 / d.total as f32 } else { 0.0 };
                 let pct = i.motion.tween(super::motion::Id::Dl(d.id), super::motion::Prop::Progress, raw, 600, super::motion::Ease::OutCubic);
@@ -2299,7 +2435,12 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
     y = title_block(i, col, y, "History", "Newest first. Private tabs are never recorded.");
     if !s.history.is_empty() {
         let w = i.gfx.measure("Clear history…", i.look.body.align(Align::Center)) + 2.0 * i.look.s4;
-        outline_button(i, col.right() - w - 48.0, title_y + 4.0, "Clear history…", PageHit::ClearHistory, false);
+        if i.look.ascii() {
+            let right = col.right().min(st.right() - 11.0 * i.cell().0);
+            i.typed_button(right, title_y + i.cell().1 / 2.0, "Clear history…", PageHit::ClearHistory, th.text);
+        } else {
+            outline_button(i, col.right() - w - 48.0, title_y + 4.0, "Clear history…", PageHit::ClearHistory, false);
+        }
     }
     let rows: Vec<(String, String, String, String)> =
         s.history.iter().map(|v| (v.url.clone(), v.title.clone(), v.day.clone(), v.time.clone())).collect();
@@ -2324,8 +2465,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
         y = group_label(i, col, y, &day, 0);
         let card = R::new(col.x, y, col.w, list.len() as f32 * ROW);
         if card.bottom() >= st.y && card.y <= st.bottom() {
-            i.gfx.round(card, lo.r_card, th.raise);
-            i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+            i.boxed(card);
         }
         for (n, (url, title, time)) in list.into_iter().enumerate() {
             let r = R::new(card.x, y, card.w, ROW);
@@ -2334,7 +2474,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
                 continue;
             }
             if n > 0 {
-                i.gfx.line(card.x + 1.0, r.y, card.right() - 1.0, r.y, th.line, 1.0);
+                i.between(card, r.y);
             }
             let open = Hit::Page(PageHit::Open(url.clone()));
             let rm = Hit::Page(PageHit::Forget(url.clone()));
@@ -2371,8 +2511,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
         y = group_label(i, col, y, "Archived", 0);
         let card = R::new(col.x, y, col.w, s.archived.len() as f32 * ROW);
         if card.bottom() >= st.y && card.y <= st.bottom() {
-            i.gfx.round(card, lo.r_card, th.raise);
-            i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+            i.boxed(card);
         }
         for (n, a) in s.archived.iter().enumerate() {
             let r = R::new(card.x, y, card.w, ROW);
@@ -2381,7 +2520,7 @@ fn draw_library(i: &mut Inner, st: R, s: &UiState) {
                 continue;
             }
             if n > 0 {
-                i.gfx.line(card.x + 1.0, r.y, card.right() - 1.0, r.y, th.line, 1.0);
+                i.between(card, r.y);
             }
             let open = Hit::Page(PageHit::OpenUrl(a.url.clone()));
             let hov = i.is_hover(&open);
@@ -2491,14 +2630,20 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
                 }
                 let (cx, cy) = (col.x + 12.0, y + 15.0);
                 let c = if hov { th.dim } else { th.faint };
-                if folded {
+                if lo.ascii() {
+                    let name = if folder.is_empty() { crate::lang::t(label) } else { (*folder).into() };
+                    i.typed_section(col.x, col.right(), y + 6.0, &name, rows.len());
+                    i.gfx.put(if folded { ">" } else { "v" }, col.x, cy, true, if hov { th.text } else { th.dim });
+                } else if folded {
                     i.gfx.line(cx - 2.0, cy - 4.0, cx + 2.0, cy, c, 1.5);
                     i.gfx.line(cx + 2.0, cy, cx - 2.0, cy + 4.0, c, 1.5);
                 } else {
                     i.gfx.line(cx - 4.0, cy - 2.0, cx, cy + 2.0, c, 1.5);
                     i.gfx.line(cx, cy + 2.0, cx + 4.0, cy - 2.0, c, 1.5);
                 }
-                i.label(&format!("{label}  {}", rows.len()), R::new(col.x + 26.0, y + 7.0, col.w - 30.0, 16.0), if hov { th.dim } else { th.faint });
+                if !lo.ascii() {
+                    i.label(&format!("{label}  {}", rows.len()), R::new(col.x + 26.0, y + 7.0, col.w - 30.0, 16.0), if hov { th.dim } else { th.faint });
+                }
                 i.hit(h, hit);
                 i.page.bm_rows.push(DropRow { r: h, folder: folder.to_string(), id: 0 });
             }
@@ -2510,8 +2655,7 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
         }
         let card = R::new(col.x, y, col.w, rows.len().max(1) as f32 * BM_ROW_H);
         if card.bottom() >= top && card.y <= st.bottom() {
-            i.gfx.round(card, lo.r_card, th.raise);
-            i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+            i.boxed(card);
         }
         if rows.is_empty() {
             i.gfx.text("Empty. Drag a bookmark here, or use Move to folder.", R::new(card.x + 18.0, y, card.w - 36.0, BM_ROW_H), lo.small, th.faint);
@@ -2524,7 +2668,7 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
                 continue;
             }
             if n > 0 {
-                i.gfx.line(card.x + 1.0, r.y, card.right() - 1.0, r.y, th.line, 1.0);
+                i.between(card, r.y);
             }
             i.page.bm_rows.push(DropRow { r, folder: m.folder.clone(), id: m.id });
             let open = Hit::Page(PageHit::Bm(m.id));
@@ -2585,6 +2729,7 @@ fn draw_bookmarks(i: &mut Inner, st: R, s: &UiState) {
     });
     title_block(i, col, st.y + i.look.s5 + 2.0, "Bookmarks", &sub);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.bm_edit;
+    i.gfx.clear(sr);
     i.gfx.round(sr, i.look.round(sr.h), th.raise);
     i.gfx.round_stroke(sr, i.look.round(sr.h), if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     i.gfx.icon("search", sr.x + 12.0, sr.y + 10.0, 14.0, th.faint);
@@ -2651,10 +2796,13 @@ fn draw_changes(i: &mut Inner, st: R) {
         let label = if b.version == now { format!("{label} · this version") } else { label };
         let card_h = 28.0 + b.lines.len() as f32 * CHANGE_LINE - b.lines.iter().filter(|l| l.1 == 3).count() as f32 * (CHANGE_LINE - 8.0);
         if y + 28.0 + card_h >= st.y && y <= st.bottom() {
-            i.label(&label, R::new(col.x + 4.0, y, col.w, 18.0), if b.version == now { th.text } else { th.faint });
+            if lo.ascii() {
+                i.typed_section(col.x, col.right(), y, &label, 0);
+            } else {
+                i.label(&label, R::new(col.x + 4.0, y, col.w, 18.0), if b.version == now { th.text } else { th.faint });
+            }
             let card = R::new(col.x, y + 26.0, col.w, card_h);
-            i.gfx.round(card, lo.r_card, th.raise);
-            i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
+            i.boxed(card);
             let mut ly = card.y + 14.0;
             for (text, kind) in &b.lines {
                 match kind {
@@ -2709,6 +2857,7 @@ fn draw_bugreport(i: &mut Inner, st: R, s: &UiState) {
     i.label(if numbers { "A note, if you like" } else { "What happened" }, R::new(col.x + 4.0, y, col.w, 16.0), th.faint);
     let field = bug_story_rect(st, lo.s5);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.bug_edit;
+    i.gfx.clear(field);
     i.gfx.round(field, lo.r_card, th.raise);
     i.gfx.round_stroke(field, lo.r_card, if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     if story.is_empty() && !focused {
@@ -2896,13 +3045,18 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     let q = typed.trim();
     let searching = !q.is_empty();
     let schema: Vec<(&'static str, Vec<Item>)> =
-        settings_schema().into_iter().map(|(name, items)| (name, items.into_iter().filter(|it| !searching || item_matches(q, name, it)).collect())).collect();
+        settings_schema(i.look.ascii()).into_iter().map(|(name, items)| (name, items.into_iter().filter(|it| !searching || item_matches(q, name, it)).collect())).collect();
     let nav = R::new(st.x, st.y, SET_NAV_W, st.h);
-    i.gfx.line(nav.right(), st.y + lo.s4, nav.right(), st.bottom() - lo.s4, th.line, 1.0);
-    i.gfx.text("Settings", R::new(nav.x + 24.0, nav.y + 26.0, nav.w - 32.0, 36.0), lo.font(26.0, 700), th.text);
     let build = env!("LUMEN_BUILD").split_whitespace().next().unwrap_or("");
-    i.label(&format!("Lumen {} · {build}", env!("LUMEN_VERSION")), R::new(nav.x + 24.0, nav.y + 64.0, nav.w - 32.0, 16.0), th.faint);
-    let body = R::new(nav.right() + 1.0, st.y, st.w - nav.w - 1.0, st.h);
+    let head = if lo.ascii() { 74.0 } else { 0.0 };
+    if lo.ascii() {
+        i.typed_title(R::new(st.x + 16.0, st.y, st.w - 32.0, st.h), st.y + lo.s5 + 2.0, "Settings", &format!("Lumen {}  {build}", env!("LUMEN_VERSION")));
+    } else {
+        i.gfx.line(nav.right(), st.y + lo.s4, nav.right(), st.bottom() - lo.s4, th.line, 1.0);
+        i.gfx.text("Settings", R::new(nav.x + 24.0, nav.y + 26.0, nav.w - 32.0, 36.0), lo.font(26.0, 700), th.text);
+        i.label(&format!("Lumen {} · {build}", env!("LUMEN_VERSION")), R::new(nav.x + 24.0, nav.y + 64.0, nav.w - 32.0, 16.0), th.faint);
+    }
+    let body = R::new(nav.right() + 1.0, st.y + head, st.w - nav.w - 1.0, st.h - head);
     let col = R::new(body.x + 40.0, body.y, (body.w - 96.0).clamp(160.0, 720.0), body.h);
     let inner = |r: R| R::new(r.x + 18.0, r.y, r.w - 36.0, r.h);
     let mark = i.hits.len();
@@ -2934,6 +3088,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
 
     let sr = set_search_rect(st);
     let focused = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() } == i.set_edit;
+    i.gfx.clear(sr);
     i.gfx.round(sr, lo.round(sr.h), if focused || !typed.is_empty() { th.solid(th.raise) } else { th.raise });
     i.gfx.round_stroke(sr, lo.round(sr.h), if focused { th.text.alpha(0.45) } else { th.line }, if focused { 1.5 } else { 1.0 });
     i.gfx.icon("search", sr.x + 12.0, sr.y + 10.0, 14.0, th.faint);
@@ -2942,9 +3097,9 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     }
     i.hit(sr, Hit::Page(PageHit::Find));
     let nav_top = sr.bottom() + 12.0;
-    let step = ((st.bottom() - 12.0 - nav_top) / schema.len() as f32).clamp(24.0, 34.0);
+    let step = if lo.ascii() { i.cell().1 } else { ((st.bottom() - 12.0 - nav_top) / schema.len() as f32).clamp(24.0, 34.0) };
     for (n, (name, items)) in schema.iter().enumerate() {
-        let r = R::new(nav.x + lo.s3, nav_top + n as f32 * step, nav.w - 2.0 * lo.s3, step - 2.0);
+        let r = R::new(nav.x + lo.s3, nav_top + n as f32 * step, nav.w - 2.0 * lo.s3, if lo.ascii() { step } else { step - 2.0 });
         let h = Hit::Page(PageHit::Nav(n));
         let on = n == current;
         let empty = items.is_empty();
@@ -2954,8 +3109,12 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
             i.gfx.round(r, lo.round(r.h), th.hover);
         }
         let ink = if on { th.pill_ink } else if empty { th.faint.alpha(0.6) } else { th.dim };
-        i.gfx.icon(section_icon(name), r.x + 12.0, r.y + (r.h - 16.0) / 2.0, 16.0, ink.alpha(if on { 1.0 } else { 0.85 }));
-        i.gfx.text(name, R::new(r.x + 38.0, r.y, r.w - 44.0, r.h), lo.body, ink);
+        if lo.ascii() {
+            i.gfx.text(name, R::new(r.x + 8.0, r.y, r.w - 16.0, r.h), if on { lo.body_strong } else { lo.body }, if on || empty { ink } else { th.text });
+        } else {
+            i.gfx.icon(section_icon(name), r.x + 12.0, r.y + (r.h - 16.0) / 2.0, 16.0, ink.alpha(if on { 1.0 } else { 0.85 }));
+            i.gfx.text(name, R::new(r.x + 38.0, r.y, r.w - 44.0, r.h), lo.body, ink);
+        }
         i.hit(r, h);
     }
 
@@ -2992,7 +3151,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
 
     i.gfx.clip(body);
     let first_row = i.hits.len();
-    let mut y = body.y + 34.0 - i.page.scroll;
+    let mut y = body.y + if lo.ascii() { 10.0 } else { 34.0 } - i.page.scroll;
     if searching && schema.iter().all(|(_, items)| items.is_empty()) {
         empty_state(i, R::new(col.x, y + 40.0, col.w, 200.0), "search", "Nothing matches", "Try fewer words, or another name for it.");
     }
@@ -3000,11 +3159,15 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
         if items.is_empty() {
             continue;
         }
-        i.label(name, R::new(col.x + 4.0, y, col.w, 18.0), th.faint);
+        if lo.ascii() {
+            i.typed_section(col.x, col.right(), y, &crate::lang::t(name), 0);
+        } else {
+            i.label(name, R::new(col.x + 4.0, y, col.w, 18.0), th.faint);
+        }
         y += SET_HEAD_H;
         let card_h: f32 = hs.iter().sum::<f32>() + 10.0;
         let card = R::new(col.x, y, col.w, card_h);
-        if card.bottom() >= body.y && card.y <= body.bottom() {
+        if !lo.ascii() && card.bottom() >= body.y && card.y <= body.bottom() {
             i.gfx.round(card, lo.r_card, th.raise);
             i.gfx.round_stroke(card, lo.r_card, th.line, 1.0);
         }
@@ -3014,7 +3177,7 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
                 draw_item(i, it, R::new(inner(col).x, y, inner(col).w, 54.0), s);
             }
             y += h;
-            if n + 1 < items.len() && !matches!(it, Item::Keys) {
+            if !lo.ascii() && n + 1 < items.len() && !matches!(it, Item::Keys) {
                 i.gfx.line(card.x + 1.0, y - 1.0, card.right() - 1.0, y - 1.0, th.line, 1.0);
             }
         }
@@ -3042,6 +3205,18 @@ fn perm_chips(i: &mut Inner, right: f32, cy: f32, target: PermTarget<'_>, cur: O
         if matches!(target, PermTarget::Site(..)) { &[("Allow", Some(true)), ("Block", Some(false)), ("Ask", None)] } else { &[("Block", Some(false)), ("Ask", None)] };
     let widths: Vec<f32> = opts.iter().map(|(l, _)| i.gfx.measure(unset(l), f) + 22.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + 4.0;
+    if lo.ascii() {
+        let left = right - opts.iter().map(|(l, _)| i.choice_w(unset(l)) + 2.0 * i.cell().0).sum::<f32>() + 2.0 * i.cell().0;
+        let mut x = left;
+        for (label, v) in opts {
+            let hit = match target {
+                PermTarget::Site(origin, kind) => PageHit::SitePerm(origin.to_string(), kind.to_string(), label),
+                PermTarget::Default(kind) => PageHit::PermDefault(kind, if *label == "Block" { "block" } else { "ask" }),
+            };
+            x = i.typed_choice(x, cy, unset(label), *v == cur, hit) + 2.0 * i.cell().0;
+        }
+        return left;
+    }
     let pill = R::new(right - total, cy - 15.0, total, 30.0);
     i.gfx.round(pill, lo.round(30.0), th.bg);
     i.gfx.round_stroke(pill, lo.round(30.0), th.line, 1.0);
@@ -3076,6 +3251,9 @@ fn chip_state(v: crate::sites::Verdict) -> Option<bool> {
 pub(super) fn rows_card(i: &mut Inner, col: R, y: f32, rows: usize, row: f32) -> R {
     let th = i.theme;
     let card = R::new(col.x, y, col.w, rows.max(1) as f32 * row);
+    if i.look.ascii() {
+        return card;
+    }
     i.gfx.round(card, i.look.r_card, th.raise);
     i.gfx.round_stroke(card, i.look.r_card, th.line, 1.0);
     for n in 1..rows {
@@ -3286,6 +3464,7 @@ struct UsageRow {
 
 fn draw_control(i: &mut Inner, st: R, s: &UiState) {
     let th = i.theme;
+    let row_h = if i.look.ascii() { i.cell().1 } else { ROW_H };
     let have = i.page.usage.is_some();
     let u = i.page.usage.clone().unwrap_or(json!({}));
     let col = column(st, 860.0);
@@ -3306,19 +3485,25 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
     let tw = (col.w - (across - 1) as f32 * gap) / across as f32;
     for (n, (label, value, note)) in tiles.into_iter().enumerate() {
         let r = R::new(col.x + (n % across) as f32 * (tw + gap), y + (n / across) as f32 * (92.0 + gap), tw, 92.0);
-        i.gfx.round(r, i.look.r_card, th.raise);
-        i.gfx.round_stroke(r, i.look.r_card, th.line, 1.0);
-        i.label(label, R::new(r.x + i.look.s4, r.y + i.look.s3, r.w - 2.0 * i.look.s4, 16.0), th.faint);
+        if !i.look.ascii() {
+            i.gfx.round(r, i.look.r_card, th.raise);
+            i.gfx.round_stroke(r, i.look.r_card, th.line, 1.0);
+            i.label(label, R::new(r.x + i.look.s4, r.y + i.look.s3, r.w - 2.0 * i.look.s4, 16.0), th.faint);
+        }
         let (v, c) = match value {
             Some(v) => (v, th.text),
             None => ("—".to_string(), th.faint),
         };
+        if i.look.ascii() {
+            i.typed_tile_of(r, label, &v, note);
+            continue;
+        }
         i.gfx.text(&v, R::new(r.x + i.look.s4, r.y + 28.0, r.w - 2.0 * i.look.s4, 40.0), i.look.big_num, c);
         i.gfx.text(note, R::new(r.x + i.look.s4, r.y + 68.0, r.w - 2.0 * i.look.s4, 18.0), i.look.small, th.faint);
     }
     y += if narrow { 2.0 * 92.0 + gap } else { 92.0 } + i.look.s5;
 
-    let net_r = col.right() - 80.0;
+    let net_r = col.right() - if i.look.ascii() { i.choice_w("Unload") + 16.0 } else { 80.0 };
     let cpu_r = net_r - 96.0;
     let mem_r = cpu_r - 72.0;
     let bar_x = mem_r - 80.0 - i.look.s4 - 96.0;
@@ -3365,7 +3550,7 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         rows.push(UsageRow { id: 0, name: crate::lang::t(name).into_owned(), state, mem: m, cpu: v["cpu"].as_f64(), net: None, live: true, unload: false });
     }
     for (n, row) in rows.iter().enumerate() {
-        let r = R::new(col.x - i.look.s2, y + 2.0, col.w + 2.0 * i.look.s2, ROW_H - 4.0);
+        let r = R::new(col.x - i.look.s2, y + 2.0, col.w + 2.0 * i.look.s2, row_h - 4.0);
         let hov = row.id != 0 && i.is_hover(&Hit::Page(PageHit::Row(row.id)));
         if row.id != 0 {
             i.hit(r, Hit::Page(PageHit::Row(row.id)));
@@ -3376,13 +3561,13 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         let c_text = if row.live { th.text } else { th.faint };
         let known = row.live && row.mem > 0.0;
         let nw = i.gfx.measure_own(&row.name, i.look.body).min(if row.state.is_empty() { name_w } else { name_w - 90.0 }).max(40.0);
-        i.gfx.text_own(&row.name, R::new(col.x, y, nw + 2.0, ROW_H), i.look.body, c_text);
+        i.gfx.text_own(&row.name, R::new(col.x, y, nw + 2.0, row_h), i.look.body, c_text);
         if !row.state.is_empty() {
             let c = if row.state == "Active" { th.text } else { th.faint };
-            i.gfx.text(row.state, R::new(col.x + nw + i.look.s3, y, 90.0, ROW_H), i.look.small, c);
+            i.gfx.text(row.state, R::new(col.x + nw + i.look.s3, y, 90.0, row_h), i.look.small, c);
         }
         if known && !narrow {
-            let bar = R::new(bar_x, y + ROW_H / 2.0 - 2.0, 96.0, 4.0);
+            let bar = R::new(bar_x, y + row_h / 2.0 - 2.0, 96.0, 4.0);
             i.gfx.round(bar, 2.0, th.press);
             let w = (96.0 * (row.mem / total_mem).min(1.0) as f32).max(if row.mem > 0.0 { 3.0 } else { 0.0 });
             if w > 0.0 {
@@ -3403,32 +3588,41 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
         for (k, (v, right)) in vals.iter().zip([mem_r, cpu_r, net_r]).enumerate() {
             let strong = k == 0 && row.live;
             let c = if !row.live || v == "—" { th.faint } else if k == 0 { th.text } else { th.dim };
-            i.gfx.text(v, R::new(right - 90.0, y, 90.0, ROW_H), i.look.font(13.0, if strong { 550 } else { 400 }).align(Align::Right), c);
+            i.gfx.text(v, R::new(right - 90.0, y, 90.0, row_h), i.look.font(13.0, if strong { 550 } else { 400 }).align(Align::Right), c);
         }
         if row.unload {
-            row_action(i, col.right(), y + (ROW_H - 28.0) / 2.0, "Unload", PageHit::Unload(row.id));
+            row_action(i, col.right(), y + (row_h - 28.0) / 2.0, "Unload", PageHit::Unload(row.id));
         }
-        y += ROW_H;
-        if n + 1 < rows.len() {
+        y += row_h;
+        if n + 1 < rows.len() && !i.look.ascii() {
             i.gfx.line(col.x, y, col.right(), y, th.line.alpha(0.6), 1.0);
         }
     }
-    i.gfx.line(col.x, y, col.right(), y, th.faint.alpha(0.5), 1.0);
-    i.gfx.text("Total", R::new(col.x, y, 200.0, ROW_H), i.look.body_strong, th.text);
+    if i.look.ascii() {
+        y += row_h;
+        i.gfx.line(col.x, y - row_h / 2.0, col.right(), y - row_h / 2.0, th.line, 1.0);
+    } else {
+        i.gfx.line(col.x, y, col.right(), y, th.faint.alpha(0.5), 1.0);
+    }
+    i.gfx.text("Total", R::new(col.x, y, 200.0, row_h), i.look.body_strong, th.text);
     let totals = [t["mem"].as_f64().map(mem), t["cpu"].as_f64().map(cpu), t["net"].as_f64().map(net)];
     for (v, right) in totals.iter().zip([mem_r, cpu_r, net_r]) {
         let text = v.clone().unwrap_or_else(|| "—".into());
-        i.gfx.text(&text, R::new(right - 90.0, y, 90.0, ROW_H), i.look.mono_strong.align(Align::Right), if v.is_some() { th.text } else { th.faint });
+        i.gfx.text(&text, R::new(right - 90.0, y, 90.0, row_h), i.look.mono_strong.align(Align::Right), if v.is_some() { th.text } else { th.faint });
     }
-    y += ROW_H + i.look.s5 + i.look.s2;
+    y += row_h + i.look.s5 + i.look.s2;
 
-    i.gfx.text("Limits", R::new(col.x, y, 300.0, 30.0), i.look.h2, th.text);
+    if i.look.ascii() {
+        i.typed_section(col.x, col.right(), y, &crate::lang::t("Limits"), 0);
+    } else {
+        i.gfx.text("Limits", R::new(col.x, y, 300.0, 30.0), i.look.h2, th.text);
+    }
     y += 40.0;
     let items = limits_schema();
     for (n, it) in items.iter().enumerate() {
         let h = draw_item(i, it, R::new(col.x, y, col.w, 54.0), s);
         y += h;
-        if n + 1 < items.len() {
+        if n + 1 < items.len() && !i.look.ascii() {
             i.gfx.line(col.x, y, col.right(), y, th.line, 1.0);
         }
         y += 1.0;
@@ -3601,7 +3795,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::Nav(n) => {
             let q = super::wide_text(i.set_edit);
             let q = q.trim();
-            let found = settings_schema().get(n).is_some_and(|(name, items)| items.iter().any(|it| item_matches(q, name, it)));
+            let found = settings_schema(i.look.ascii()).get(n).is_some_and(|(name, items)| items.iter().any(|it| item_matches(q, name, it)));
             if !q.is_empty() && !found {
                 unsafe {
                     windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(i.set_edit, &windows::core::HSTRING::new()).ok();

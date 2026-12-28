@@ -346,7 +346,8 @@ pub fn draw(i: &mut Inner, s: &UiState) {
     let hex_rect = card.hex_box();
     i.gfx.round(hex_rect, 6.0, th.bg);
     i.gfx.round_stroke(hex_rect, 6.0, th.line, 1.0);
-    i.gfx.text(&card.color.hex(), R::new(hex_rect.x + 8.0, hex_rect.y, hex_rect.w - 16.0, hex_rect.h), lo.font(13.0, 450), th.text);
+    let pad = i.box_pad();
+    i.gfx.text(&card.color.hex(), R::new(hex_rect.x + pad, hex_rect.y, hex_rect.w - 2.0 * pad, hex_rect.h), lo.font(13.0, 450), th.text);
     i.hit(hex_rect, Hit::ColorCard);
     let done = R::new(rect.right() - PAD - 92.0, y, 92.0, 26.0);
     i.pill_button(done, "Done", Hit::ColorDone, true, 1.0);

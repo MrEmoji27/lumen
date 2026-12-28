@@ -102,10 +102,18 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
     let gap = i.look.s3;
     let per = 3usize;
     let tw = (col.w - (per as f32 - 1.0) * gap) / per as f32;
+    let tall = if i.look.ascii() { 4.0 * i.cell().1 } else { 104.0 };
     for (n, tile) in tiles.iter().enumerate() {
-        let r = R::new(col.x + (n % per) as f32 * (tw + gap), y + (n / per) as f32 * (104.0 + gap), tw, 104.0);
+        let r = R::new(col.x + (n % per) as f32 * (tw + gap), y + (n / per) as f32 * (tall + gap), tw, tall);
         let h = tile.open.map(|p| Hit::Dash(Click::Open(p)));
         let hov = h.as_ref().is_some_and(|h| i.is_hover(h));
+        if i.look.ascii() {
+            i.typed_tile_of(r, tile.caption, &tile.value, &tile.note);
+            if let Some(h) = h {
+                i.hit(r, h);
+            }
+            continue;
+        }
         i.gfx.round(r, i.look.r_card, if hov { th.raise.mix(th.hover, 0.5) } else { th.raise });
         i.gfx.round_stroke(r, i.look.r_card, if hov { th.text.alpha(0.3) } else { th.line }, 1.0);
         i.label(tile.caption, R::new(r.x + i.look.s4, r.y + i.look.s3, r.w - 2.0 * i.look.s4, 16.0), th.faint);
@@ -115,7 +123,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
             i.hit(r, h);
         }
     }
-    y += 2.0 * 104.0 + gap + i.look.s5;
+    y += 2.0 * tall + gap + i.look.s5;
 
     let mut x = col.x;
     for (label, c) in [
@@ -138,8 +146,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
     }
     y += 30.0 + i.look.s5;
 
-    i.label("Agents", R::new(col.x + 4.0, y, col.w, 20.0), th.faint);
-    y += 28.0;
+    y = super::pages::group_label(i, col, y, "Agents", 0);
     if agents == 0 {
         i.gfx.text("No agent is working. Agents connect through lumen-agent (Settings > AI agent).", R::new(col.x + 4.0, y, col.w, 20.0), i.look.small, th.dim);
         y += 30.0;
@@ -153,12 +160,11 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
         }
         const ROW: f32 = 50.0;
         let card = R::new(col.x, y, col.w, seen.len() as f32 * ROW);
-        i.gfx.round(card, i.look.r_card, th.raise);
-        i.gfx.round_stroke(card, i.look.r_card, th.line, 1.0);
+        i.boxed(card);
         for (n, (owner, name, tabs)) in seen.iter().enumerate() {
             let r = R::new(card.x, y, card.w, ROW);
             if n > 0 {
-                i.gfx.line(r.x + 1.0, r.y, r.right() - 1.0, r.y, th.line, 1.0);
+                i.between(r, r.y);
             }
             let name = if name.trim().is_empty() { "agent".to_string() } else { name.trim().to_string() };
             i.gfx.circle(r.x + 22.0, r.y + ROW / 2.0, 4.0, super::agent_color(owner));
@@ -175,6 +181,11 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
                 (msg, "Message", "send", Hit::AgentMessage(owner.clone(), name.clone()), false),
                 (stop, "Stop", "", Hit::AgentStopSession(owner.clone()), true),
             ] {
+                if i.look.ascii() {
+                    let x = if live { r.right() - i.choice_w("Stop") } else { r.right() - i.choice_w("Stop") - i.choice_w("Message") - i.cell().0 };
+                    i.worded(x, r.y + ROW / 2.0, label, hit, if live { th.accent } else { th.text });
+                    continue;
+                }
                 let hov = i.is_hover(&hit);
                 i.gfx.round(b, i.look.round(30.0), if hov { th.hover } else { th.raise });
                 i.gfx.round_stroke(b, i.look.round(30.0), th.line, 1.0);

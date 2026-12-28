@@ -16,7 +16,10 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
     i.gfx.clip(st);
     let mut y = st.y + lo.s5 + 2.0 - i.page.scroll;
     let title_y = y;
-    y = title_block(i, col, y, "Doctor", "What is wrong with this Lumen, and what to do about it");
+    let f = lo.body.align(Align::Center);
+    let again = i.gfx.measure("Check again", f) + 2.0 * lo.s4;
+    let sub = "What is wrong with this Lumen, and what to do about it";
+    y = if lo.ascii() { i.typed_title_by(col, y, "Doctor", sub, again + 2.0 * i.cell().0) } else { title_block(i, col, y, "Doctor", sub) };
     let Some(report) = s.doctor.as_ref().and_then(|v| v.report.as_ref()) else {
         empty_state(
             i,
@@ -30,9 +33,12 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
         close_button(i, st);
         return;
     };
-    let f = lo.body.align(Align::Center);
-    let w = i.gfx.measure("Check again", f) + 2.0 * lo.s4;
-    outline_button(i, col.right() - w - 48.0, title_y + 4.0, "Check again", PageHit::DoctorRun, false);
+    if lo.ascii() {
+        let right = col.right().min(st.right() - 11.0 * i.cell().0);
+        i.typed_button(right, title_y + i.cell().1 / 2.0, "Check again", PageHit::DoctorRun, th.text);
+    } else {
+        outline_button(i, col.right() - again - 48.0, title_y + 4.0, "Check again", PageHit::DoctorRun, false);
+    }
     let mono = lo.mono_at(11.0, 450);
     let sum = report.summary();
     let summary_w = i.gfx.measure(&sum, lo.small) + 4.0;
@@ -80,6 +86,7 @@ fn mark_tile(i: &mut Inner, r: R, mark: Mark) {
                     i.gfx.round_stroke(r, rad, Color(1.0, 1.0, 1.0, 0.14), 1.0);
                 }
                 Style::Precise => i.gfx.round_stroke(r, rad, th.line, 1.0),
+                Style::Ascii => {}
             }
             let ink = if i.look.style == Style::Glass { th.text } else { th.dim };
             i.gfx.icon("check", r.x + 7.0, r.y + 7.0, 16.0, ink);

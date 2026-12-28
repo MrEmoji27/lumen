@@ -7,6 +7,7 @@ mod pages;
 mod report;
 mod dashboard;
 mod doctor;
+mod ascii;
 mod color;
 mod form;
 mod confirm;
@@ -21,7 +22,7 @@ mod style;
 pub use shot::script as test_script;
 pub mod theme;
 
-pub use layout::{Kind, Metrics};
+pub use layout::Kind;
 pub use motion::ease_out;
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Mutex, time::Instant};
@@ -59,7 +60,7 @@ use crate::{
 use gfx::{Align, Font, Gfx, R};
 
 use motion::{Ease, Id, Motion, Prop};
-use style::Look;
+pub use style::Look;
 use theme::Theme;
 
 const BY_ITSELF: &str = "Lumen goes on by itself once you are signed in.";
@@ -568,6 +569,7 @@ const SPOT_HEAD: f32 = 34.0;
 
 fn ntp_bar_fill(lo: &Look) -> theme::Color {
     match lo.style {
+        theme::Style::Ascii => lo.theme.bg,
         theme::Style::Signal => lo.theme.pill,
         theme::Style::Glass => theme::Color(1.0, 1.0, 1.0, 0.12),
         theme::Style::Precise => lo.theme.raise,
@@ -578,6 +580,7 @@ fn ntp_bar_fill(lo: &Look) -> theme::Color {
 enum DialGrid {
     Classic(speeddial::Grid),
     Sized { cols: usize, cell_w: f32, n: usize, x0: f32, row_h: f32 },
+    Typed { cols: usize, cell_w: f32, n: usize, x0: f32, row_h: f32 },
 }
 
 impl DialGrid {
@@ -597,41 +600,42 @@ impl DialGrid {
     fn cell_w(&self) -> f32 {
         match self {
             DialGrid::Classic(g) => g.cell_w,
-            DialGrid::Sized { cell_w, .. } => *cell_w,
+            DialGrid::Sized { cell_w, .. } | DialGrid::Typed { cell_w, .. } => *cell_w,
         }
     }
 
     fn row_h(&self) -> f32 {
         match self {
             DialGrid::Classic(_) => speeddial::ROW_H,
-            DialGrid::Sized { row_h, .. } => *row_h,
+            DialGrid::Sized { row_h, .. } | DialGrid::Typed { row_h, .. } => *row_h,
         }
     }
 
     fn cell_count(&self) -> usize {
         match self {
             DialGrid::Classic(g) => g.n,
-            DialGrid::Sized { n, .. } => *n,
+            DialGrid::Sized { n, .. } | DialGrid::Typed { n, .. } => *n,
         }
     }
 
     fn rows(&self) -> usize {
         match self {
             DialGrid::Classic(g) => g.rows(),
-            DialGrid::Sized { cols, n, .. } => n.div_ceil((*cols).max(1)),
+            DialGrid::Sized { cols, n, .. } | DialGrid::Typed { cols, n, .. } => n.div_ceil((*cols).max(1)),
         }
     }
 
     fn height(&self) -> f32 {
         match self {
             DialGrid::Classic(g) => g.height(),
-            DialGrid::Sized { .. } => self.rows() as f32 * self.row_h(),
+            _ => self.rows() as f32 * self.row_h(),
         }
     }
 
     fn origin(&self, i: usize) -> (f32, f32) {
         match self {
             DialGrid::Classic(g) => g.origin(i),
+            DialGrid::Typed { cols, cell_w, x0, row_h, .. } => (x0 + (i % (*cols).max(1)) as f32 * cell_w, (i / (*cols).max(1)) as f32 * row_h),
             DialGrid::Sized { cols, cell_w, n, x0, row_h } => {
                 const GAP: f32 = 12.0;
                 let (row, col) = (i / (*cols).max(1), i % (*cols).max(1));
@@ -647,7 +651,7 @@ impl DialGrid {
     fn index_at(&self, x: f32, y: f32) -> Option<usize> {
         match self {
             DialGrid::Classic(g) => g.index_at(x, y),
-            DialGrid::Sized { .. } => {
+            _ => {
                 if y < 0.0 {
                     return None;
                 }
@@ -1091,7 +1095,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
     add("ACTIONS", rows);
     if !q.is_empty() {
         let mut rows = Vec::new();
-        for (section, items) in pages::settings_schema() {
+        for (section, items) in pages::settings_schema(s.settings.look == "ascii") {
             for it in &items {
                 if pages::item_matches(q, section, it) {
                     rows.push(PalRow { group: None, icon: pages::section_icon(section), label: lang::t(&pages::pal_label(it)).into_owned(), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
@@ -2089,7 +2093,8 @@ impl Inner {
                 }
             }
             let k = self.k();
-            self.edit_face = self.gfx.ui_family().to_string();
+            self.edit_face = self.gfx.edit_family();
+            let (small, big) = self.gfx.typed_size().map_or((13.0, 15.0), |s| (s, s));
             let face = HSTRING::from(self.edit_face.as_str());
             let mk = |px: f32, face: &HSTRING| {
                 CreateFontW(
@@ -2118,14 +2123,14 @@ impl Inner {
                 let _ = DeleteDC(dc);
                 String::from_utf16_lossy(&buf[..(n.max(1) as usize - 1).min(63)])
             };
-            let mut edit = mk(13.0, &face);
+            let mut edit = mk(small, &face);
             if real(edit) != self.edit_face {
                 let _ = DeleteObject(edit.into());
-                edit = mk(13.0, &HSTRING::from("Segoe UI Variable Text"));
+                edit = mk(small, &HSTRING::from("Segoe UI Variable Text"));
             }
             let face = if real(edit) == self.edit_face { face } else { HSTRING::from("Segoe UI Variable Text") };
             self.edit_font = edit;
-            self.ntp_font = mk(15.0, &face);
+            self.ntp_font = mk(big, &face);
             SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.ntp_edit, WM_SETFONT, Some(WPARAM(self.ntp_font.0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.bm_edit, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
@@ -2133,10 +2138,10 @@ impl Inner {
             SendMessageW(self.set_edit, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.bug_edit, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
             SendMessageW(self.color_edit, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
-            for e in [self.form_secret_edit, self.file_path_edit, self.file_name_edit].into_iter().chain(self.form_edits) {
+            for e in [self.form_secret_edit, self.file_path_edit, self.file_name_edit, self.search_edit, self.say_edit, self.palette_edit].into_iter().chain(self.form_edits) {
                 SendMessageW(e, WM_SETFONT, Some(WPARAM(self.edit_font.0 as usize)), Some(LPARAM(1)));
             }
-            for e in [self.edit, self.ntp_edit, self.bm_edit, self.drive_edit, self.set_edit, self.bug_edit, self.color_edit, self.form_secret_edit, self.file_path_edit, self.file_name_edit]
+            for e in [self.edit, self.ntp_edit, self.bm_edit, self.drive_edit, self.set_edit, self.bug_edit, self.color_edit, self.form_secret_edit, self.file_path_edit, self.file_name_edit, self.search_edit, self.say_edit, self.palette_edit]
                 .into_iter()
                 .chain(self.form_edits)
             {
@@ -2177,12 +2182,14 @@ impl Inner {
             let cue = HSTRING::from(&*lang::t(DRIVE_CUE));
             unsafe { SendMessageW(self.drive_edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize))) };
         }
-        self.gfx.set_families(&s.settings.ui_font, &s.settings.display_font, &s.settings.mono_font);
-        if self.gfx.ui_family() != self.edit_face && !self.edit.is_invalid() {
+        self.gfx.set_families(&s.settings.ui_font, &s.settings.display_font, &s.settings.mono_font, look.ascii());
+        self.gfx.set_ascii(look.cells());
+        if self.gfx.edit_family() != self.edit_face && !self.edit.is_invalid() {
             self.make_fonts();
         }
         let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            s.settings.look,
             s.settings.palette,
             s.dark,
             s.settings.accent,
@@ -2402,6 +2409,7 @@ impl Inner {
     fn mem_timer(&mut self) {
         let want = self.look.motion.enabled
             && self.look.show_memory
+            && !self.look.ascii()
             && self
                 .state
                 .as_ref()
@@ -2525,6 +2533,9 @@ impl Inner {
 
     fn omni_rect(&self) -> R {
         let Some(s) = &self.state else { return R::new(0.0, 0.0, 0.0, 0.0) };
+        if self.look.ascii() {
+            return self.typed_omni_rect(s);
+        }
         if let Some((_, tool, _)) = self.top_rows() {
             let pad = 8.0;
             let nav = 3.0 * 32.0 + pad + if self.look.kind.sidebar() { 36.0 } else { 0.0 };
@@ -2550,6 +2561,9 @@ impl Inner {
     fn ntp_geometry(&self) -> NtpGeo {
         let s = self.state.as_ref().unwrap();
         let lo = &self.look;
+        if lo.ascii() {
+            return self.typed_geometry(s);
+        }
         let (x, y, w, h) = s.stage;
         let cw = (w - 112.0).clamp(300.0, 1000.0);
         let x0 = x + (w - cw) / 2.0;
@@ -2592,25 +2606,36 @@ impl Inner {
         f
     }
 
+    /// From the side of a small text box to its text.
+    pub(super) fn box_pad(&self) -> f32 {
+        if self.look.ascii() { 2.0 * self.cell().0 } else { 8.0 }
+    }
+
     fn layout_edits(&mut self) {
         let Some(s) = &self.state else { return };
         let k = self.k();
+        let row = self.look.ascii().then(|| self.cell().1 + 2.0);
         let place = |e: HWND, r: R, show: bool| unsafe {
             if show {
+                let r = row.map_or(r, |h| R::new(r.x, r.y + (r.h - h) / 2.0, r.w, h));
                 let _ = MoveWindow(e, (r.x * k) as i32, (r.y * k) as i32, (r.w * k) as i32, (r.h * k) as i32, true);
                 let _ = ShowWindow(e, SW_SHOWNA);
             } else {
                 let _ = ShowWindow(e, SW_HIDE);
             }
         };
+        let typed = self.look.ascii().then(|| self.box_pad());
+        let within = |b: R, r: R| typed.map_or(r, |p| R::new(b.x + p, b.y, b.w - 2.0 * p, b.h));
         let o = self.omni_rect();
         let text_h = 20.0;
         let edit_on = self.editing && (!s.compact() || self.look.kind.top_toolbar());
-        place(self.edit, R::new(o.x + 32.0, o.y + (o.h - text_h) / 2.0, o.w - 42.0, text_h), edit_on);
+        let (lead, tail) = if self.look.ascii() { (4.0 * self.cell().0, 6.0 * self.cell().0) } else { (32.0, 42.0) };
+        place(self.edit, R::new(o.x + lead, o.y + (o.h - text_h) / 2.0, o.w - tail, text_h), edit_on);
         let f = self.ntp_field();
         let ntp_live = unsafe { GetFocus() } == self.ntp_edit || !wide_text(self.ntp_edit).is_empty();
         let box_on = self.ntp_visible() && self.look.ntp_search;
-        place(self.ntp_edit, R::new(f.x + 52.0, f.y + (f.h - 22.0) / 2.0, f.w - 130.0, 22.0), box_on && ntp_live);
+        let (lead, tail) = if self.look.ascii() { (4.0 * self.cell().0, 6.0 * self.cell().0) } else { (52.0, 130.0) };
+        place(self.ntp_edit, R::new(f.x + lead, f.y + (f.h - 22.0) / 2.0, f.w - tail, 22.0), box_on && ntp_live);
         let live = |e: HWND| unsafe { GetFocus() } == e || !wide_text(e).is_empty();
         let b = pages::bm_search_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
         place(self.bm_edit, R::new(b.x + 34.0, b.y + (b.h - 20.0) / 2.0, b.w - 46.0, 20.0), s.full && matches!(s.panel, "bookmarks" | "passwords") && live(self.bm_edit));
@@ -2622,7 +2647,7 @@ impl Inner {
         let b = pages::bug_story_rect(R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3), self.look.s5);
         place(self.bug_edit, R::new(b.x + 16.0, b.y + (b.h - 22.0) / 2.0, b.w - 32.0, 22.0), s.full && s.panel == "bugreport" && live(self.bug_edit));
         match &self.color {
-            Some(c) => place(self.color_edit, R::new(c.hex_box().x + 8.0, c.hex_box().y + 4.0, c.hex_box().w - 16.0, 18.0), true),
+            Some(c) => place(self.color_edit, within(c.hex_box(), R::new(c.hex_box().x + 8.0, c.hex_box().y + 4.0, c.hex_box().w - 16.0, 18.0)), true),
             None => place(self.color_edit, R::default(), false),
         }
         let form_at = |n: usize| -> (HWND, Option<R>) {
@@ -2633,7 +2658,7 @@ impl Inner {
         for n in 0..(self.form.as_ref().map(|f| f.fields.len()).unwrap_or(0)) {
             let (e, b) = form_at(n);
             match b {
-                Some(b) => place(e, R::new(b.x + 8.0, b.y + (b.h - 18.0) / 2.0, b.w - 16.0, 18.0), true),
+                Some(b) => place(e, within(b, R::new(b.x + 8.0, b.y + (b.h - 18.0) / 2.0, b.w - 16.0, 18.0)), true),
                 None => place(e, R::default(), false),
             }
         }
@@ -2648,9 +2673,9 @@ impl Inner {
         }
         match &self.files {
             Some(f) => {
-                place(self.file_path_edit, R::new(f.path_box.x + 8.0, f.path_box.y + 4.0, f.path_box.w - 16.0, 20.0), true);
+                place(self.file_path_edit, within(f.path_box, R::new(f.path_box.x + 8.0, f.path_box.y + 4.0, f.path_box.w - 16.0, 20.0)), true);
                 let save = f.what.save();
-                place(self.file_name_edit, R::new(f.name_box.x + 8.0, f.name_box.y + 4.0, f.name_box.w - 16.0, 18.0), save);
+                place(self.file_name_edit, within(f.name_box, R::new(f.name_box.x + 8.0, f.name_box.y + 4.0, f.name_box.w - 16.0, 18.0)), save);
             }
             None => {
                 place(self.file_path_edit, R::default(), false);
@@ -2968,12 +2993,16 @@ impl Inner {
             self.gfx.bloom(w * 0.08, -h * 0.1, w.max(h) * 0.72, theme::Color::from_hex("#5a43e6").unwrap_or(th.accent).alpha(0.95));
             self.gfx.bloom(w * 1.02, h * 1.08, w.max(h) * 0.62, theme::Color::from_hex("#d2457e").unwrap_or(th.accent).alpha(0.85));
         }
-        self.motion.set_config(lo.motion);
+        self.motion.set_config(if lo.ascii() { ascii::still() } else { lo.motion });
         self.motion.begin();
+        if lo.ascii() {
+            let (w, h) = self.size_dip();
+            self.ground(R::new(0.0, 0.0, w, h));
+        }
         if let Some(l) = s.lock.as_ref().filter(|l| l.app) {
             let (w, h) = self.size_dip();
             let all = R::new(0.0, 0.0, w, h);
-            if lo.style != theme::Style::Glass {
+            if !matches!(lo.style, theme::Style::Glass | theme::Style::Ascii) {
                 self.gfx.fill(all, page_ground(&lo));
             }
             self.draw_lock(all, l);
@@ -3032,7 +3061,11 @@ impl Inner {
                 self.draw_suggestions(s);
             }
         }
-        if lo.page_border && !s.full {
+        if lo.ascii() {
+            if !s.full {
+                self.typed_page(s);
+            }
+        } else if lo.page_border && !s.full {
             let (x, y, w, h) = s.stage;
             let st = R::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0);
             self.gfx.round_stroke(st, lo.page_radius + 1.0, th.line, 1.0);
@@ -3240,6 +3273,10 @@ impl Inner {
 
     fn label(&self, text: &str, r: R, c: theme::Color) {
         let lo = &self.look;
+        if lo.ascii() {
+            self.gfx.text_own(&lang::t(text).to_lowercase(), r, lo.body, c);
+            return;
+        }
         self.gfx.text_tracked(&lang::t(text).to_uppercase(), r, lo.label, c, lo.label_track);
     }
 
@@ -3310,6 +3347,10 @@ impl Inner {
 
     fn window_buttons(&mut self, right: f32, y: f32, size: f32, s: &UiState) -> R {
         let step = size + 1.0;
+        if self.look.ascii() {
+            let left = self.typed_wins(right, y + size / 2.0);
+            return R::new(left, y, right - left, size);
+        }
         let wins = [("min", Hit::Min), (if s.maximized { "restore" } else { "max" }, Hit::Max), ("close", Hit::Close)];
         for (n, (icon, h)) in wins.into_iter().enumerate() {
             let r = R::new(right - (3 - n) as f32 * step, y, size, size);
@@ -3460,6 +3501,10 @@ impl Inner {
         if self.hidden_sidebar(s) && self.side_slide > 0.01 {
             self.side_over_page(s, sb);
         }
+        if lo.ascii() {
+            self.typed_sidebar(s, sb);
+            return;
+        }
         if lo.style == theme::Style::Glass {
             let pane = sb.inset(3.0, 3.0);
             self.gfx.round(pane, 16.0, theme::Color(1.0, 1.0, 1.0, 0.07));
@@ -3508,6 +3553,10 @@ impl Inner {
         let lo = self.look.clone();
         if self.hidden_sidebar(s) && self.side_slide > 0.01 {
             self.side_over_page(s, sb);
+        }
+        if lo.ascii() {
+            self.typed_sidebar(s, sb);
+            return;
         }
         self.gfx.fill(sb, lo.theme.side);
         let compact = s.compact();
@@ -3673,8 +3722,9 @@ impl Inner {
     fn draw_tab_list(&mut self, s: &UiState, sb: R, compact: bool) {
         let lo = self.look.clone();
         let th = lo.theme;
-        let row_h = lo.tab_row_h;
-        let step = row_h + 1.0;
+        let typed = lo.ascii().then(|| self.typed_side(s, sb, compact));
+        let row_h = if typed.is_some() { self.cell().1 } else { lo.tab_row_h };
+        let step = if typed.is_some() { row_h } else { row_h + 1.0 };
         let pad = if compact { 6.0 } else { 8.0 };
         let offer = !compact && (!s.listen.is_empty() || !s.kdbx.is_empty());
         let base = if lo.kind.top_toolbar() {
@@ -3690,14 +3740,30 @@ impl Inner {
         let ess_y = list_top;
         let list_top = list_top + self.essentials_h(s, compact);
         let list = R::new(sb.x, list_top, sb.w, (sb.h - base - self.ws_h(s) - self.footer_h(compact)).max(1.0));
-        self.draw_essentials(s, sb, compact, ess_y);
+        let (sb, pad, list) = match &typed {
+            Some(g) => (g.list, 0.0, g.list),
+            None => {
+                self.draw_essentials(s, sb, compact, ess_y);
+                (sb, pad, list)
+            }
+        };
         self.gfx.clip(list);
         let wf = self.motion.enter(Id::Workspace(s.active_workspace), Prop::Opacity, 1.0, 1.0, 150, Ease::OutCubic).min(1.0);
         let mut y = list.y - self.scroll;
         let groups = agent_groups(s);
         let pins: Vec<UiTab> = s.tabs.iter().filter(|t| t.pinned && !t.agent && !t.essential).cloned().collect();
         let rests: Vec<UiTab> = s.tabs.iter().filter(|t| !t.pinned && !t.agent && !t.essential).cloned().collect();
-        if !pins.is_empty() {
+        if !pins.is_empty() && typed.is_some() {
+            let cw = self.cell().0;
+            let cols = if compact { 1 } else { ((sb.w / cw - 1.0) / 5.0).floor().max(1.0) as usize };
+            for (i, t) in pins.iter().enumerate() {
+                let r = R::new(sb.x + cw * (1 + 5 * (i % cols)) as f32, y + (i / cols) as f32 * row_h, 4.0 * cw, row_h);
+                self.draw_tab(t, r, s, true, wf);
+            }
+            y += pins.len().div_ceil(cols) as f32 * row_h;
+            self.gfx.rule(sb.x - cw, sb.right() + cw, y + row_h / 2.0, false, th.line);
+            y += row_h;
+        } else if !pins.is_empty() {
             let cols = if compact { 1 } else { (((sb.w - 2.0 * pad) + 4.0) / 44.0).floor().max(1.0) as usize };
             let tw = ((sb.w - 2.0 * pad) - 4.0 * (cols as f32 - 1.0)) / cols as f32;
             for (i, t) in pins.iter().enumerate() {
@@ -3708,7 +3774,7 @@ impl Inner {
             self.gfx.line(sb.x + pad, y, sb.right() - pad, y, th.line.alpha(wf), 1.0);
             y += 9.0;
         }
-        if !compact {
+        if !compact && typed.is_none() {
             let name = s.workspaces.get(s.active_workspace).filter(|_| s.workspaces.len() > 1).map(|w| w.name.clone()).unwrap_or_else(|| "Tabs".into());
             let lr = R::new(sb.x + pad + 8.0, y + 2.0, sb.w - 2.0 * pad - 44.0, 20.0);
             self.label(&name, lr, th.faint.alpha(wf));
@@ -3724,7 +3790,7 @@ impl Inner {
         let mut rows: Vec<(Row<'_>, f32)> = folder_rows(&rests, s.active).into_iter().map(|r| (r, step)).collect();
         for (i, g) in groups.iter().enumerate() {
             if i == 0 || !compact {
-                rows.push((Row::Header(g.head), if compact { 6.0 } else { 26.0 }));
+                rows.push((Row::Header(g.head), if typed.is_some() { if compact { row_h } else { 2.0 * row_h } } else if compact { 6.0 } else { 26.0 }));
             }
             for t in &g.tabs {
                 rows.push((Row::Tab(t), step));
@@ -3739,9 +3805,11 @@ impl Inner {
         let rows_h = at - (y - list.y + self.scroll);
         self.spots = rows.iter().zip(&want).filter_map(|((r, h), w)| spot(r, list.y - self.scroll + w, *h)).collect();
         let into = self.lands_in(self.mouse.1);
-        let dent = |t: &UiTab| if t.folder.is_empty() || compact { 0.0 } else { 14.0 };
+        let deep = if typed.is_some() { 2.0 * self.cell().0 } else { 14.0 };
+        let dent = |t: &UiTab| if t.folder.is_empty() || compact { 0.0 } else { deep };
         if let Some(n) = rows.iter().position(|(r, _)| matches!(r, Row::Tab(t) if t.id == s.active))
             && !self.drag.as_ref().is_some_and(|d| d.moved && d.id == s.active)
+            && typed.is_none()
         {
             let slid = self.motion.spring(Id::Named("active-y"), Prop::Y, want[n], 220);
             let d = match &rows[n].0 {
@@ -3763,7 +3831,9 @@ impl Inner {
                     let a = self.motion.enter(Id::Tab(t.id), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic) * wf;
                     if r.bottom() >= list.y && r.y <= list.bottom() {
                         self.draw_tab(t, r, s, false, a);
-                        if !t.folder.is_empty() {
+                        if !t.folder.is_empty() && typed.is_some() {
+                            self.gfx.put("|", sb.x + self.cell().0, r.y + r.h / 2.0, false, th.line);
+                        } else if !t.folder.is_empty() {
                             let x = sb.x + if compact { 2.5 } else { pad + 8.0 };
                             self.gfx.line(x, r.y, x, r.bottom() + 1.0, th.line.alpha(a), 1.0);
                         }
@@ -3780,8 +3850,10 @@ impl Inner {
                 }
                 Row::Header(head) => {
                     let oy = self.motion.spring(Id::Group(head.id), Prop::Y, want_y, 220);
-                    let r = R::new(sb.x + pad, list.y - self.scroll + oy, sb.w - 2.0 * pad, *h - 2.0);
-                    if *h > 8.0 && r.bottom() >= list.y && r.y <= list.bottom() {
+                    let r = R::new(sb.x + pad, list.y - self.scroll + oy, sb.w - 2.0 * pad, *h - if typed.is_some() { 0.0 } else { 2.0 });
+                    if typed.is_some() && compact {
+                        self.gfx.rule(r.x - self.cell().0, r.right() + self.cell().0, r.y + r.h / 2.0, false, th.line);
+                    } else if *h > 8.0 && r.bottom() >= list.y && r.y <= list.bottom() {
                         let n = groups.iter().find(|g| g.head.id == head.id).map_or(0, |g| g.tabs.len());
                         let note = s.agent_notes.iter().find(|(id, _)| *id == head.owner).map(|(_, n)| n.clone());
                         self.draw_agent_group(head, r, n, wf, note);
@@ -3789,7 +3861,7 @@ impl Inner {
                 }
             }
         }
-        let ghosts: Vec<(UiTab, f32)> = self.closing.iter().map(|c| (c.tab.clone(), c.y)).collect();
+        let ghosts: Vec<(UiTab, f32)> = self.closing.iter().filter(|_| typed.is_none()).map(|c| (c.tab.clone(), c.y)).collect();
         for (tab, gy) in &ghosts {
             let o = self.motion.enter(Id::Ghost(tab.id), Prop::H, 1.0, 0.0, 190, Ease::OutCubic).clamp(0.0, 1.0);
             if o <= 0.03 {
@@ -3800,14 +3872,20 @@ impl Inner {
                 self.draw_tab_body(tab, r, s, false, false, o * wf);
             }
         }
-        let nr = R::new(sb.x + pad, y + rows_h + 3.0, sb.w - 2.0 * pad, row_h);
+        let nr = R::new(sb.x + pad, y + rows_h + if typed.is_some() { 0.0 } else { 3.0 }, sb.w - 2.0 * pad, row_h);
         let hov = self.is_hover(&Hit::NewTab);
         let a = self.motion.hover(Id::Button("newtab"), if hov { 1.0 } else { 0.0 });
         if a > 0.01 {
             self.gfx.round(nr, lo.r_md, th.hover.alpha(a.min(1.0)));
         }
         let c = if hov { th.text } else { th.faint };
-        if compact {
+        if typed.is_some() {
+            let cw = self.cell().0;
+            self.gfx.put("+", nr.x + if compact { 3.0 } else { 1.0 } * cw, nr.y + nr.h / 2.0, false, c);
+            if !compact {
+                self.gfx.text("New tab", R::new(nr.x + 3.0 * cw, nr.y, nr.w - 4.0 * cw, nr.h), lo.body, c);
+            }
+        } else if compact {
             self.gfx.icon("plus", nr.x + (nr.w - 15.0) / 2.0, nr.y + (nr.h - 15.0) / 2.0, 15.0, c);
         } else {
             self.gfx.icon("plus", nr.x + 9.0, nr.y + (nr.h - 15.0) / 2.0, 15.0, c);
@@ -3863,6 +3941,14 @@ impl Inner {
             self.gfx.round(r, lo.round(r.h), c.alpha(c.3 * alpha));
         }
         let ink = if hov || lit { th.text } else { th.dim }.alpha(alpha);
+        if lo.ascii() {
+            let cw = self.cell().0;
+            self.gfx.put(if head.shut { ">" } else { "v" }, r.x + cw, r.y + r.h / 2.0, true, ink);
+            let name = if small { head.folder.chars().take(1).collect() } else if head.shut { format!("{} ({tabs})", head.folder) } else { head.folder.clone() };
+            self.gfx.text_own(&name, R::new(r.x + 3.0 * cw, r.y, r.w - 4.0 * cw, r.h), lo.body_strong, ink);
+            self.hit(r, hit);
+            return;
+        }
         let x = if small { r.x + (r.w - 16.0) / 2.0 } else { r.x + 9.0 };
         self.gfx.icon(if head.shut { "folder" } else { "folder-open" }, x, r.y + (r.h - 16.0) / 2.0, 16.0, ink);
         if !small {
@@ -3890,7 +3976,13 @@ impl Inner {
     }
 
     fn footer_h(&self, compact: bool) -> f32 {
-        if compact && self.look.show_memory { 54.0 } else { 40.0 }
+        if self.look.ascii() {
+            self.typed_foot_h(compact)
+        } else if compact && self.look.show_memory {
+            54.0
+        } else {
+            40.0
+        }
     }
 
     fn draw_compact_mem(&mut self, s: &UiState, sb: R, fy: f32) {
@@ -4339,6 +4431,10 @@ impl Inner {
     fn draw_agent_group(&mut self, head: &UiTab, r: R, tabs: usize, alpha: f32, note: Option<String>) {
         let lo = self.look.clone();
         let th = lo.theme;
+        if lo.ascii() {
+            self.typed_agent(head, r, note);
+            return;
+        }
         let dot = agent_color(&head.owner);
         self.gfx.circle(r.x + 11.0, r.y + r.h / 2.0, 3.5, dot.alpha(alpha));
         let name = if head.owner_name.trim().is_empty() { "agent" } else { head.owner_name.trim() };
@@ -4417,7 +4513,7 @@ impl Inner {
         let lo = self.look.clone();
         let th = lo.theme;
         let _ = compact;
-        let foot = if self.sidebar().is_some() { 44.0 } else { 12.0 };
+        let foot = if self.sidebar().is_some() { if lo.ascii() { self.typed_foot_h(compact) + 10.0 } else { 44.0 } } else { 12.0 };
         if self.cards_open() == 0 {
             logins::draw_fill(self, s);
         }
@@ -4509,6 +4605,10 @@ impl Inner {
             self.hit(r, Hit::Tab(t.id));
             return;
         }
+        if lo.ascii() {
+            self.typed_tab(t, r, s, pinned, true);
+            return;
+        }
         let active = t.id == s.active;
         let h_ = Hit::Tab(t.id);
         let hov = self.is_hover(&h_) || self.is_hover(&Hit::TabX(t.id)) || self.is_hover(&Hit::TabSnd(t.id));
@@ -4542,6 +4642,10 @@ impl Inner {
     fn draw_tab_body(&mut self, t: &UiTab, r: R, s: &UiState, pinned: bool, show_x: bool, alpha: f32) {
         let lo = self.look.clone();
         let th = lo.theme;
+        if lo.ascii() {
+            self.typed_tab(t, r, s, pinned, false);
+            return;
+        }
         let compact = s.compact();
         let active = t.id == s.active;
         let asleep = matches!(t.status, "asleep" | "off" | "crashed");
@@ -4708,7 +4812,12 @@ impl Inner {
         let Some((strip, tool, bm)) = self.top_rows() else { return };
         let lo = self.look.clone();
         let th = lo.theme;
-        self.gfx.fill(R::new(0.0, 0.0, tool.w, tool.bottom() + bm.map_or(0.0, |b| b.h)), th.side);
+        let all = R::new(0.0, 0.0, tool.w, tool.bottom() + bm.map_or(0.0, |b| b.h));
+        if lo.ascii() {
+            self.ground(all);
+        } else {
+            self.gfx.fill(all, th.side);
+        }
         if let Some(strip) = strip {
             self.draw_strip(s, strip);
         }
@@ -4806,6 +4915,15 @@ impl Inner {
         let hov = self.is_hover(&h_) || self.is_hover(&Hit::TabX(t.id)) || self.is_hover(&Hit::TabSnd(t.id));
         let h = self.motion.hover(Id::Tab(t.id), if hov { 1.0 } else { 0.0 }).min(1.0);
         let pressed = self.press.as_ref() == Some(&h_);
+        if lo.ascii() {
+            let (cw, ch) = self.cell();
+            let row = R::new(r.x, r.y + (r.h - ch) / 2.0, r.w - if pinned { 0.0 } else { cw }, ch);
+            self.typed_tab(t, row, s, pinned, true);
+            if !pinned {
+                self.gfx.put("|", r.right() - cw, row.y + ch / 2.0, false, th.line);
+            }
+            return;
+        }
         let rad = lo.round(r.h);
         let on_pill = active && !pinned;
         if pinned {
@@ -4935,6 +5053,10 @@ impl Inner {
         let Some((_, tool, _)) = self.top_rows() else { return };
         let lo = self.look.clone();
         let th = lo.theme;
+        if lo.ascii() {
+            self.typed_toolbar(s);
+            return;
+        }
         self.gfx.fill(tool, th.side);
         self.hit(tool, Hit::Drag);
         let compact = s.compact();
@@ -4966,8 +5088,10 @@ impl Inner {
     fn draw_bm_bar(&mut self, s: &UiState, bm: R) {
         let lo = self.look.clone();
         let th = lo.theme;
-        self.gfx.fill(bm, th.side);
-        self.gfx.line(bm.x, bm.y, bm.right(), bm.y, th.line, 1.0);
+        if !lo.ascii() {
+            self.gfx.fill(bm, th.side);
+            self.gfx.line(bm.x, bm.y, bm.right(), bm.y, th.line, 1.0);
+        }
         let f = lo.font(12.0, 450);
         let mut x = bm.x + 8.0;
         for (n, m) in s.bookmarks.iter().enumerate() {
@@ -5086,6 +5210,11 @@ impl Inner {
     fn draw_ntp(&mut self, st: R, s: &UiState) {
         let lo = self.look.clone();
         let th = lo.theme;
+        if lo.ascii() {
+            self.draw_wallpaper(st);
+            self.typed_ntp(s);
+            return;
+        }
         if lo.ntp_bg != style::NtpBg::Wallpaper && lo.style != theme::Style::Glass {
             self.gfx.fill(st, th.bg);
         }
@@ -5262,6 +5391,10 @@ impl Inner {
     }
 
     fn float_card(&mut self, r: R, a: f32) {
+        if self.look.ascii() {
+            self.typed_card(r);
+            return;
+        }
         self.floats.push((r, self.look.r_card));
         let lo = &self.look;
         let th = lo.theme;
@@ -5272,6 +5405,13 @@ impl Inner {
 
     fn switch(&mut self, r: R, on: bool, key: &'static str, a: f32, hit: Option<Hit>) {
         let th = self.theme;
+        if let Some(c) = self.look.cells() {
+            self.gfx.toggle(r.right() - 6.0 * self.cell().0, r.y + r.h / 2.0, on, th.text, th.accent, th.dim, c.edge);
+            if let Some(h) = hit {
+                self.hit(r.inset(-8.0, -4.0), h);
+            }
+            return;
+        }
         let t = self.motion.tween(Id::Chip(key), Prop::Progress, if on { 1.0 } else { 0.0 }, 160, Ease::OutCubic);
         let on_fill = if self.look.style == theme::Style::Signal { th.pill } else { th.accent };
         self.gfx.round(r, 11.0, th.line.mix(on_fill, t).alpha(a));
@@ -5301,6 +5441,7 @@ impl Inner {
                 self.gfx.round_stroke(ring, 34.0, theme::Color(1.0, 1.0, 1.0, 0.18), 1.0);
             }
             theme::Style::Precise => self.gfx.round_stroke(ring, 12.0, th.accent, 1.5),
+            theme::Style::Ascii => self.gfx.round_stroke(ring, 0.0, th.accent, 1.0),
             theme::Style::Signal => self.gfx.round(ring, 34.0, th.raise),
         }
         let ink = if lo.style == theme::Style::Precise { th.accent } else { th.text };
@@ -5351,8 +5492,10 @@ impl Inner {
     fn seg_cells(&mut self, r: R, cells: &[(&str, Hit)], cur: Option<usize>) {
         let lo = self.look.clone();
         let th = lo.theme;
-        self.gfx.round(r, lo.round(r.h), th.bg);
-        self.gfx.round_stroke(r, lo.round(r.h), th.line, 1.0);
+        if !lo.ascii() {
+            self.gfx.round(r, lo.round(r.h), th.bg);
+            self.gfx.round_stroke(r, lo.round(r.h), th.line, 1.0);
+        }
         let w = (r.w - 4.0) / cells.len() as f32;
         for (n, (label, h)) in cells.iter().enumerate() {
             let c = R::new(r.x + 2.0 + n as f32 * w, r.y + 2.0, w, r.h - 4.0);
@@ -5394,7 +5537,7 @@ impl Inner {
         for (n, cell) in geo.cells.iter().enumerate() {
             let (ox, oy) = geo.grid.origin(n);
             let cr = R::new(ox, top + oy, geo.grid.cell_w(), geo.grid.row_h());
-            let tile = R::new(cr.x, cr.y, cr.w, NTP_CARD_H);
+            let tile = R::new(cr.x, cr.y, cr.w, if lo.ascii() { cr.h * 2.0 / 3.0 } else { NTP_CARD_H });
             let (hit, name, url, dim) = match *cell {
                 Cell::Tile(i) => {
                     let sc = &s.settings.shortcuts[i];
@@ -5411,9 +5554,13 @@ impl Inner {
             let me = lifted == Some(n) && matches!(cell, Cell::Tile(_));
             let hv = self.motion.hover(Id::Dial(n), if hov && !me { 1.0 } else { 0.0 });
             let a = t3 * if me { 0.3 } else if dim && !hov { 0.6 } else { 1.0 };
-            let lift = hv * 2.0;
+            let lift = if lo.ascii() { 0.0 } else { hv * 2.0 };
             let tile = R::new(tile.x, tile.y - lift, tile.w, tile.h);
-            self.draw_dial_tile(tile, &name, &url, matches!(cell, Cell::Add), hv, a);
+            if lo.ascii() {
+                self.typed_tile(tile, (!matches!(cell, Cell::Add)).then_some(n), &name, &url, hov);
+            } else {
+                self.draw_dial_tile(tile, &name, &url, matches!(cell, Cell::Add), hv, a);
+            }
             if target == Some(n) && !me {
                 self.gfx.round_stroke(tile.inset(-3.0, -3.0), lo.r_card + 3.0, th.accent, 1.5);
             }
@@ -5563,6 +5710,9 @@ impl Inner {
     }
 
     fn fav_png(&mut self, host: &str, fetch: bool) -> Option<Vec<u8>> {
+        if self.look.ascii() {
+            return None;
+        }
         if let Some(p) = self.site_favs.get(host).filter(|p| !p.is_empty()) {
             return Some(p.clone());
         }

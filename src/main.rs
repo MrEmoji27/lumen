@@ -2407,7 +2407,7 @@ impl App {
     }
 
     fn top_h(&self) -> f64 {
-        chrome::Metrics::new(self.layout_kind(), self.settings.compact, self.settings.bm_bar).top() as f64
+        chrome::Look::of(&self.settings, true, true).metrics().top() as f64
     }
 
     fn layout_kind(&self) -> chrome::Kind {
@@ -2431,6 +2431,8 @@ impl App {
         } else {
             self.settings.gap
         };
+        let gap = if self.settings.look == "glass" { self.settings.gap.max(10) } else { gap } as f32;
+        let (gap, tall) = chrome::Look::page_gap(&self.settings, gap);
         let (x, y, sw, sh) = chrome::layout::stage(
             self.layout_kind(),
             w as f32,
@@ -2438,9 +2440,9 @@ impl App {
             side as f32,
             right,
             self.top_h() as f32,
-            if self.settings.look == "glass" { self.settings.gap.max(10) } else { gap } as f32,
+            gap,
         );
-        (x as f64, y as f64, sw as f64, sh as f64)
+        (x as f64, (y + tall - gap) as f64, sw as f64, (sh - 2.0 * (tall - gap)).max(1.0) as f64)
     }
 
     fn panes(&self) -> ((f64, f64, f64, f64), (f64, f64, f64, f64), Option<(f64, f64, f64, f64)>) {
@@ -2527,7 +2529,11 @@ impl App {
         self.sync_panes();
         let (act, other, div) = self.panes();
         let scale = ui_scale(&self.ctx);
-        let r = if self.settings.look == "glass" { self.settings.radius.max(14) } else { self.settings.radius };
+        let r = match self.settings.look.as_str() {
+            "glass" => self.settings.radius.max(14),
+            "ascii" => 0,
+            _ => self.settings.radius,
+        };
         let radius = if fs { 0 } else { (r as f64 * scale).round() as i32 };
         match div.filter(|_| !self.ui_full()) {
             Some((x, y, dw, dh)) => {

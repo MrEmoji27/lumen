@@ -70,6 +70,9 @@ pub struct Settings {
     pub backdrop: String,
     pub theme: String,
     pub look: String,
+    pub frames: String,
+    pub clock_light: bool,
+    pub tab_marks: bool,
     /// "" follows Windows.
     pub language: String,
     pub layout: String,
@@ -217,6 +220,9 @@ impl Default for Settings {
             backdrop: "solid".into(),
             theme: "dark".into(),
             look: "signal".into(),
+            frames: "ascii".into(),
+            clock_light: true,
+            tab_marks: true,
             language: String::new(),
             layout: "vertical".into(),
             bm_bar: false,
@@ -399,7 +405,8 @@ pub const MOTIONS: [(&str, &str); 3] = [("full", "Full"), ("reduced", "Reduced")
 pub const DENSITIES: [(&str, &str); 3] = [("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")];
 pub const CLOSE_BTNS: [(&str, &str); 3] = [("hover", "On hover"), ("always", "Always"), ("off", "Hidden")];
 pub const DATE_FORMATS: [(&str, &str); 4] = [("long", "Thursday, 17 October"), ("short", "17 Oct"), ("iso", "2026-10-17"), ("off", "Hidden")];
-pub const LOOKS: [(&str, &str); 3] = [("signal", "Signal"), ("glass", "Glass"), ("precise", "Precise")];
+pub const LOOKS: [(&str, &str); 4] = [("signal", "Signal"), ("glass", "Glass"), ("precise", "Precise"), ("ascii", "ASCII")];
+pub const FRAMES: [(&str, &str); 2] = [("ascii", "ASCII"), ("lines", "Lines")];
 
 fn missing() -> String {
     String::new()
@@ -458,6 +465,7 @@ impl Settings {
         }
         one_of(&mut self.layout, &LAYOUTS, "vertical");
         one_of(&mut self.look, &LOOKS, "signal");
+        one_of(&mut self.frames, &FRAMES, "ascii");
         one_of(&mut self.motion, &MOTIONS, "full");
         one_of(&mut self.density, &DENSITIES, "comfortable");
         one_of(&mut self.close_btn, &CLOSE_BTNS, "hover");
@@ -997,7 +1005,7 @@ mod tests {
         let mut s: Settings = serde_json::from_str(r#"{"look":"neon"}"#).expect("file loads");
         s.clamp();
         assert_eq!(s.look, "signal");
-        for look in ["signal", "glass", "precise"] {
+        for (look, _) in LOOKS {
             let mut s: Settings = serde_json::from_str(&format!(r#"{{"look":"{look}"}}"#)).expect("file loads");
             s.clamp();
             assert_eq!(s.look, look);
