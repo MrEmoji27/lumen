@@ -75,7 +75,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - offline translation, reader view, read aloud
 - split view, workspaces, tab folders, pinned tabs, a command palette, your own userscripts
 
-four looks: signal, glass, precise, and ascii, where everything is typed. four languages: english, spanish, portuguese, indonesian.
+five looks: signal, glass, precise, ascii, where everything is typed, and sundial, a coloured wall with one light on it. four languages: english, spanish, portuguese, indonesian.
 
 <p align="center">
   <img src="docs/img/readme-glass.png" width="420" alt="the glass look">

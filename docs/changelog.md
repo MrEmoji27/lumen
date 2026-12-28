@@ -9,6 +9,9 @@ a big batch of features bumps the middle one, everything else the last.
 
 ## 0.8.8 — not out yet
 
+- **Sundial, a fifth look.** The window is a wall in one colour. Buttons stand out of it, fields are cut into it, and one light
+  throws every shadow. The clock's colon is the pin: its shadow on the start page points at the hour. Rosa, Ochre, Agave, Chalk, or
+  a colour of your own, by day and by night. A tab stands as tall as its memory. Settings > Appearance > Look.
 - **Screen readers can read Lumen.** The pages always worked. The rest was one box with no name. Now every tab, button, switch, menu
   and question tells Windows its name, its kind and how it stands. Without a screen reader nothing of it is built.
 - **All of it by keyboard.** F6 goes round the address bar, the tabs and the page. Tab goes on to the next button, the arrows walk
@@ -18,11 +21,15 @@ a big batch of features bumps the middle one, everything else the last.
   sleeping tab too. A test holds it there.
 - **Pop-ups from download pages.** Some file hosts lay an ad over the button and press it with your first click. 20 of 20 such tricks
   are stopped now, 6 before. Honest links that open a window still do: 15 of 15.
+- **Pages that send you away.** A page full of ads could swap itself for another site while it was still loading, with no click from
+  you. 7 of 11 such tricks got through. Now none do, and honest forwards still work: 7 of 7.
 - **ASCII stands in one grid.** Letters, signs and frames used to start where they liked, half a character apart. Now the whole look
   shares its columns: the narrow sidebar, the lists, the settings, the cards. It holds at every text size and sidebar width.
 - **The ASCII look moves, a little.** The clock's digits turn into the next ones. A card draws its own frame. The page's name is typed. A
   closed tab crumbles. The memory bar fills. A light runs through a download while bytes come in. Settings > Motion turns it off, and
   at rest it paints nothing.
+- **The hidden sidebar comes when you call it.** Settings > Sidebar can hide it until the mouse reaches the edge. Over a web page
+  the mouse never could: the page lay on top of the edge. Now it does not.
 - **The x under a still mouse.** Close a tab and the next one slides under the mouse with its x ready, so you can close three in a row.
 - **A headless Lumen stays behind.** An agent that started one took the keyboard from you for a moment. No more.
 - **It brings what was built on 0.8.7.** The list is under 0.8.7, below "After it went out".

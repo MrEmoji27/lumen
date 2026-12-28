@@ -31,7 +31,7 @@ its own.
 ## How it looks
 
 Lumen draws its own window, so it can look like anything. Until 0.6.0 it looked like a settings
-dialog. Now it has four looks, and each is a whole set: colours, type, corners and motion. Pick
+dialog. Now it has five looks, and each is a whole set: colours, type, corners and motion. Pick
 one at first run, change it in Settings > Appearance.
 
 <img class="shot" alt="Signal, light: the start page with the big clock, two number cards, the ink search bar and site cards" src="img/look-signal-light.png">
@@ -57,7 +57,16 @@ nothing, and it costs no more than Signal: 20.4 MB idle against 20.7.
 
 <img class="shot" alt="ASCII: the tabs, the clock, the search box and the sites, all made of typed characters on a dark ground" src="img/look-ascii.png">
 
-The rules all four keep:
+**Sundial** is a wall in one colour with one light on it. A button stands out of the wall and throws a shadow. A field is
+cut into it. The clock's colon is the pin of a sundial, and its shadow on the start page points at the hour. A tab stands as
+tall as its memory, so a heavy one throws a long shadow. Four walls, Rosa, Ochre, Agave and Chalk, or a colour of your own;
+the rest is worked out from that one colour, by day and by night. Settings > Appearance has three switches for it: the light
+moves with the clock or stays, tabs stand by their memory or all the same, a line round everything you can press. At rest it
+paints once a minute, to move the shadow.
+
+<img class="shot" alt="Sundial: a pink wall, big dark digits, a blue colon whose long shadow crosses the search box and points between 9 and 10" src="img/look-sundial.png">
+
+The rules all five keep:
 
 - **You can read it.** Small text has a contrast of 4.5 to 1 or better, measured by a test. With a contrast theme on in
   Windows, every look gives up its own colours and wears those.
@@ -249,7 +258,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Every piece of the interface is Lumen's own drawing, no stock Windows boxes: menus, forms,
   questions, the colour picker, file pickers, and a page's alerts, sign-ins, right-click menu and
   error page.
-- Four looks (Signal, Glass, Precise, ASCII), in vertical, horizontal or hybrid layouts. Colours,
+- Five looks (Signal, Glass, Precise, ASCII, Sundial), in vertical, horizontal or hybrid layouts. Colours,
   fonts, shapes, motion, clock and wallpaper can all be changed, and Settings has a search box.
 - Content blocking for ads, trackers and cookie banners, on by default. The lock in the top bar
   opens the site card, with one switch that turns blocking off for that site alone; Settings >
