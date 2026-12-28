@@ -10,7 +10,7 @@ web pages in lumen work with a screen reader. lumen's own interface doesn't yet.
 | lumen's interface with a screen reader | **no.** the tabs, the menus, the settings and the questions are one box with no name |
 | keyboard only | **partly.** there's a shortcut for the most used things, but you can't walk through the interface with tab or the arrows |
 | less motion | **yes** |
-| bigger text | **pages yes, interface no** |
+| bigger text | **yes** |
 | windows' contrast themes | **not in the interface** |
 
 if you need a screen reader to use a browser, lumen isn't ready for you today. i'd rather say that here than let you find out.
@@ -38,7 +38,7 @@ checked on 29 december 2026, in windows' own accessibility tree: the page was th
 
 **reading.** `f9` opens the reader: just the text. `f7` there reads it aloud with windows' own voices. `f8` translates the page, on your pc. dark pages work on sites that have none.
 
-**size.** `ctrl` with `+`, `-` or the wheel zooms a page, and lumen remembers it for each site.
+**size.** `ctrl` with `+`, `-` or the wheel zooms a page, and lumen remembers it for each site. settings > appearance makes all of lumen bigger, 90 to 150%.
 
 **sound.** nothing plays until you click, if you want that: settings > performance.
 
