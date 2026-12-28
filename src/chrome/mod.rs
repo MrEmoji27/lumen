@@ -771,6 +771,8 @@ pub(crate) struct Inner {
     held: f32,
     loads: bool,
     loading: bool,
+    /// A tab went and others moved under a mouse that stands still: look again what is under it, this many times.
+    look_again: u8,
     seen_tabs: std::collections::HashSet<u64>,
     last_ws: usize,
     wallpaper: Option<String>,
@@ -1601,6 +1603,7 @@ impl Chrome {
                 held: 0.0,
                 loads: false,
                 loading: false,
+                look_again: 0,
                 seen_tabs: std::collections::HashSet::new(),
                 last_ws: 0,
                 wallpaper: None,
@@ -2239,6 +2242,7 @@ impl Inner {
                 let already = self.closing.iter().any(|c| c.tab.id == t.id);
                 if !already {
                     self.closing.push(Closing { tab: t, y, at: Instant::now() });
+                    self.look_again = 2;
                 }
             }
         }
@@ -2986,6 +2990,14 @@ impl Inner {
         }
         self.sync_float_layer(&s);
         self.load_timer();
+        if self.look_again > 0 {
+            self.look_again -= 1;
+            let now = self.hit_at(self.mouse.0, self.mouse.1);
+            if self.hover.is_some() && now != self.hover {
+                self.hover = now;
+            }
+            self.invalidate();
+        }
         if self.motion.running() != self.animating {
             self.animating = self.motion.running();
             unsafe {
