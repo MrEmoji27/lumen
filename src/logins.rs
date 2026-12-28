@@ -132,7 +132,7 @@ impl Store {
         let tmp = self.path.with_extension("tmp");
         std::fs::write(&tmp, [MAGIC, &sealed].concat()).is_ok()
             && open_at(&tmp).is_ok_and(|back| back.data.logins == self.data.logins)
-            && std::fs::rename(&tmp, &self.path).is_ok()
+            && crate::store::put(&tmp, &self.path)
     }
 
     pub fn all(&self) -> &[Login] {

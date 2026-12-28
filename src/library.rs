@@ -718,7 +718,7 @@ fn unix_now() -> u64 {
 fn atomic_write(path: &Path, text: &str) {
     let tmp = path.with_extension("tmp");
     if fs::write(&tmp, text).is_ok() {
-        let _ = fs::rename(&tmp, path);
+        crate::store::put(&tmp, path);
     }
 }
 

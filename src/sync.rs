@@ -344,7 +344,7 @@ impl State {
         }
         let Some(sealed) = self.keys.get(&hex(&self.salt)).copied().flatten().and_then(|k| seal(&k, &self.salt, &body)) else { return Some(Trouble::NoRandom) };
         let tmp = self.dir.join(format!(".lumen-{}.tmp", self.id));
-        if std::fs::write(&tmp, sealed).is_err() || std::fs::rename(&tmp, &to).is_err() {
+        if std::fs::write(&tmp, sealed).is_err() || !crate::store::put(&tmp, &to) {
             let _ = std::fs::remove_file(&tmp);
             return Some(Trouble::CannotWrite);
         }
@@ -358,7 +358,7 @@ impl State {
         plain.zeroize();
         let to = crate::store::data_dir().join(STATE);
         let tmp = to.with_extension("tmp");
-        sealed.is_some_and(|s| std::fs::write(&tmp, s).is_ok()) && std::fs::rename(&tmp, &to).is_ok()
+        sealed.is_some_and(|s| std::fs::write(&tmp, s).is_ok()) && crate::store::put(&tmp, &to)
     }
 }
 

@@ -318,7 +318,7 @@ impl Backup {
 pub fn write(path: &std::path::Path, mut items: Items, made: &str) -> bool {
     let w = Written { version: 1, made: made.to_string(), items: std::mem::take(&mut items.list) };
     let tmp = path.with_extension("tmp");
-    serde_json::to_string_pretty(&w).is_ok_and(|s| std::fs::write(&tmp, s).is_ok()) && std::fs::rename(&tmp, path).is_ok()
+    serde_json::to_string_pretty(&w).is_ok_and(|s| std::fs::write(&tmp, s).is_ok()) && crate::store::put(&tmp, path)
 }
 
 pub fn read(path: &std::path::Path) -> Option<Backup> {

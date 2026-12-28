@@ -618,9 +618,19 @@ pub(crate) fn save<T: Serialize>(name: &str, value: &T) {
     let tmp = path.with_extension("tmp");
     if let Ok(json) = serde_json::to_string_pretty(value) {
         if fs::write(&tmp, json).is_ok() {
-            let _ = fs::rename(&tmp, &path);
+            put(&tmp, &path);
         }
     }
+}
+
+/// The new file in place of the old one. A scanner or a backup may hold the old one for a moment, so it tries again.
+pub(crate) fn put(tmp: &std::path::Path, path: &std::path::Path) -> bool {
+    (0..5).any(|n| {
+        if n > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        fs::rename(tmp, path).is_ok()
+    })
 }
 
 pub fn load_settings() -> Settings {
@@ -992,6 +1002,26 @@ mod tests {
             s.clamp();
             assert_eq!(s.look, look);
         }
+    }
+
+    #[test]
+    fn a_file_somebody_holds_for_a_moment_is_still_replaced() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("lumen-put-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("a folder");
+        let (old, new) = (dir.join("a.json"), dir.join("a.tmp"));
+        fs::write(&old, "old").expect("write");
+        fs::write(&new, "new").expect("write");
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(&old).expect("open");
+        assert!(fs::rename(&new, &old).is_err(), "held: one try is not enough");
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            drop(held);
+        });
+        assert!(put(&new, &old));
+        t.join().expect("the thread ends");
+        assert_eq!(fs::read_to_string(&old).expect("read"), "new");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
