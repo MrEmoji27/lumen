@@ -732,6 +732,8 @@ That is not the passphrase of this folder|Esa no es la frase de paso de esta car
 Windows gave no random numbers. Try again.|Windows no dio números aleatorios. Inténtalo de nuevo.|O Windows não deu números aleatórios. Tente de novo.|Windows tidak memberi angka acak. Coba lagi.
 Hidden things|Cosas ocultas|Coisas ocultas|Hal tersembunyi
 Pinned tabs|Pestañas fijadas|Abas fixadas|Tab tersemat
+Load again to free memory ({n})|Volver a cargar para liberar memoria ({})|Carregar de novo para liberar memória ({})|Muat ulang untuk membebaskan memori ({})
+There is text on that page that you did not send. It was left as it is.|En esa página hay texto que no enviaste. Se dejó como está.|Há texto nessa página que você não enviou. Ela ficou como está.|Ada teks di halaman itu yang belum kamu kirim. Halaman dibiarkan apa adanya.
 Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
 One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
 Save to…|Guardar en…|Salvar em…|Simpan ke…

@@ -392,6 +392,7 @@ pub enum Hit {
     TabX(u64),
     TabSnd(u64),
     TabPip(u64),
+    TabSlim(u64),
     MediaPlay,
     MediaNext,
     MediaTitle(u64),
@@ -4447,13 +4448,25 @@ impl Inner {
             let f = lo.font(11.0, 500);
             let w = self.gfx.measure(&text, f) + 4.0;
             let heavy = b >= HEAVY_TAB;
+            // The figure is the button: a click loads the page again and comes back to this place.
+            if heavy && !t.agent && t.status == "live" {
+                let hit = Hit::TabSlim(t.id);
+                let on = self.is_hover(&hit);
+                let b = R::new(right - w - 20.0, r.y + (r.h - 22.0) / 2.0, w + 22.0, 22.0);
+                if on {
+                    self.gfx.round(b, lo.r_sm, if active { th.pill_ink.alpha(0.14 * alpha) } else { th.press.alpha(alpha) });
+                }
+                self.gfx.icon("reload", b.x + 5.0, b.y + 5.0, 12.0, if active { style::danger_beside(th.pill_ink) } else { th.danger.alpha(if on { 1.0 } else { 0.75 }) }.alpha(alpha));
+                self.hit(b, hit);
+            }
             let ink = match (heavy, active) {
-                (true, _) => th.danger.alpha(if active { 0.9 } else { 0.75 }),
+                (true, true) => style::danger_beside(th.pill_ink),
+                (true, false) => th.danger.alpha(0.75),
                 (false, true) => th.pill_ink.alpha(0.6),
                 (false, false) => th.faint,
             };
             self.gfx.text(&text, R::new(right - w, r.y, w, r.h), f.align(Align::Right), ink.alpha(alpha));
-            right -= w + 4.0;
+            right -= w + if heavy { 24.0 } else { 4.0 };
         }
         let badge_y = r.y + (r.h - 16.0) / 2.0;
         let tag_ink = if active { th.pill_ink.alpha(0.7) } else { th.faint };
@@ -5523,6 +5536,7 @@ impl Inner {
             Hit::TabX(id) => send(p, json!({"t": "close", "id": id})),
             Hit::TabSnd(id) => send(p, json!({"t": "mute", "id": id})),
             Hit::TabPip(id) => send(p, json!({"t": "pip", "id": id})),
+            Hit::TabSlim(id) => send(p, json!({"t": "slim", "id": id})),
             Hit::MediaPlay => send(p, json!({"t": "media", "cmd": "toggle"})),
             Hit::MediaNext => send(p, json!({"t": "media", "cmd": "next"})),
             Hit::MediaTitle(id) => send(p, json!({"t": "activate", "id": id})),
@@ -5900,6 +5914,11 @@ impl Inner {
                 if t.private {
                     items.push((28, if t.burn.is_some() { "Keep this tab open".into() } else { format!("Close by itself in {} min", s.settings.burn_after_min) }));
                 }
+                if !t.agent && t.status == "live"
+                    && let Some(b) = self.tab_mem.get(&id).filter(|b| **b >= HEAVY_TAB)
+                {
+                    items.push((30, format!("Load again to free memory ({})", mem_label(*b))));
+                }
                 items.push((11, "New private tab\tCtrl+Shift+N".into()));
                 items.push((29, "New private tab that closes itself\tCtrl+Shift+E".into()));
                 items.push((0, String::new()));
@@ -5929,6 +5948,7 @@ impl Inner {
                         18 => "pip",
                         19 => "essentialAdd",
                         24 => "pinHome",
+                        30 => "slim",
                         25 | 26 => "lockTab",
                         27 => {
                             send(&i.proxy, json!({"t": "helloUnlock", "what": "tab", "id": id}));

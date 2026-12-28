@@ -62,6 +62,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - save the video or the audio of a page
 - take a picture of a page: what you see, a part of it, or all of it, however long
 - long videos pick up where you stopped, even after a restart
+- a tab over 500 MB says so. one click loads it again and puts you back at the same post
 - a playing video can follow you in a small window when you leave its tab
 - its own password manager: it asks before it saves, fills in only what you pick, makes strong ones, and keeps them in one file on your pc
 - bring your passwords from another browser, in a .csv file

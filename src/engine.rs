@@ -95,6 +95,7 @@ pub enum Ev {
     HideSaid(u64, String),
     Login(u64, crate::autofill::Said),
     Picture(u64, crate::picture::Step),
+    Slim(u64, serde_json::Value),
     Synced(Box<crate::sync::Back>),
     SyncMade(Result<Box<crate::sync::State>, crate::sync::Trouble>),
     SyncForm(std::path::PathBuf, crate::logins::Secret),

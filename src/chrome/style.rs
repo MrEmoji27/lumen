@@ -334,6 +334,11 @@ pub fn save_themes(list: &[ThemeFile]) {
     }
 }
 
+/// A red to read where `ink` is what the text is drawn in: the pill of the tab in front is light, dark or see-through.
+pub fn danger_beside(ink: Color) -> Color {
+    super::theme::oklch(if ink.0 + ink.1 + ink.2 > 1.5 { 0.74 } else { 0.5 }, 0.18, 27.0)
+}
+
 pub fn private_mark(dark: bool) -> Color {
     super::theme::oklch(if dark { 0.74 } else { 0.52 }, 0.14, 300.0)
 }

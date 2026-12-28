@@ -51,6 +51,7 @@ mod recall;
 mod servo_engine;
 mod share;
 mod share_sync;
+mod slim;
 mod split;
 mod stage;
 mod watch;
@@ -324,6 +325,8 @@ struct Tab {
     burn_at: Option<Instant>,
     /// Where its video stood: address, position, length. Used when the page was dropped and comes back.
     spot: Option<(String, f64, f64)>,
+    /// Where the person was before the page was loaded again to free its memory.
+    place: Option<(String, Value)>,
     dropped: bool,
     owner: String,
     owner_name: String,
@@ -595,6 +598,7 @@ impl Tab {
             private: false,
             burn_at: None,
             spot: None,
+            place: None,
             dropped: false,
             owner: String::new(),
             owner_name: String::new(),
@@ -2085,7 +2089,7 @@ fn site_said_no(note: &str) -> bool {
 }
 
 fn quiet_event(ev: &Ev) -> bool {
-    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::SyncMade(_) | Ev::SyncForm(..))
+    matches!(ev, Ev::Download(_) | Ev::AriaJobs(_) | Ev::Usage(_) | Ev::VaultOpen(..) | Ev::VaultReady(_) | Ev::SignInAnswer(..) | Ev::Picture(..) | Ev::Synced(_) | Ev::Slim(..) | Ev::SyncMade(_) | Ev::SyncForm(..))
 }
 
 fn debug_log(ev: &Ev) {
@@ -4582,6 +4586,33 @@ impl App {
         self.fill_picked(login);
     }
 
+    fn slim(&mut self, id: u64) {
+        let Some(t) = self.idx(id).map(|i| &self.tabs[i]).filter(|t| !t.agent && !t.loading) else { return };
+        let Some(v) = &t.view else { return };
+        let proxy = self.ctx.proxy.clone();
+        agentkit::cdp(v, "Runtime.evaluate", &json!({"expression": slim::ask(), "returnByValue": true}), move |r| {
+            let _ = proxy.send_event(Ev::Slim(id, r.map(|r| r["result"]["value"].clone()).unwrap_or_default()));
+        });
+    }
+
+    fn slim_go(&mut self, id: u64, place: Value) {
+        let Some(i) = self.idx(id) else { return };
+        if slim::typed(&place) {
+            self.chrome.flash("There is text on that page that you did not send. It was left as it is.".into());
+            return;
+        }
+        let Some(v) = &self.tabs[i].view else { return };
+        if v.reload().is_err() {
+            return;
+        }
+        journal::feature("slim", self.tabs[i].private);
+        self.tabs[i].place = Some((self.tabs[i].url.clone(), place));
+        // The old figure is wrong now, and the next sample is up to a minute away.
+        self.tab_mem.remove(&id);
+        self.chrome.set_tab_mem(self.tab_mem.clone());
+        self.next_tab_mem = self.next_tab_mem.map(|t| t.min(Instant::now() + Duration::from_secs(10)));
+    }
+
     fn picture_ask(&self) {
         if self.panel == Panel::None && self.active_tab().is_some_and(|t| t.view.is_some() && !t.url.is_empty()) {
             self.chrome.ask_picture();
@@ -5337,6 +5368,13 @@ impl App {
                         if !on && self.away.is_some() && self.tabs[i].visible {
                             self.next_trim = Some(Instant::now() + WATCH_POLL);
                         }
+                        if !on
+                            && let Some((url, place)) = self.tabs[i].place.take()
+                            && url == self.tabs[i].url
+                            && let Some(v) = &self.tabs[i].view
+                        {
+                            let _ = v.evaluate_script(&slim::back(&place));
+                        }
                         if !on && let Some(script) = self.spb.remove(&id) {
                             if let Some(v) = &self.tabs[i].view {
                                 let _ = v.evaluate_script(&script);
@@ -5531,6 +5569,7 @@ impl App {
             Ev::Spot(id, said, url, pos, len) => self.on_spot(id, said, &url, pos, len),
             Ev::HideSaid(id, out) => self.on_hide(id, &out),
             Ev::Login(id, said) => self.on_login(id, said),
+            Ev::Slim(id, place) => self.slim_go(id, place),
             Ev::Synced(back) => self.on_synced(*back),
             Ev::SyncMade(made) => self.sync_made(made),
             Ev::SyncForm(dir, phrase) => self.sync_form(&dir, phrase),
@@ -6970,6 +7009,7 @@ impl App {
             "back" => self.on_key(Action::Back),
             "fwd" => self.on_key(Action::Forward),
             "reload" => self.on_key(Action::Reload),
+            "slim" => self.slim(id),
             "stop" => {
                 if let Some(v) = self.active_tab().and_then(|t| t.view.as_ref()) {
                     let _ = v.evaluate_script("window.stop()");

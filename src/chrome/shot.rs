@@ -307,6 +307,9 @@ pub fn script(proxy: tao::event_loop::EventLoopProxy<crate::engine::Ev>, hwnd: w
 
 pub fn fake_mem() -> Vec<(u64, u64)> {
     const MB: u64 = 1024 * 1024;
+    if fake_has("heavy") {
+        return vec![(2, 812 * MB)];
+    }
     if fake_has("tabs") { vec![(9004, 212 * MB), (9006, 640 * MB), (9012, 1400 * MB), (9010, 88 * MB)] } else { Vec::new() }
 }
 

@@ -284,7 +284,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   go, every hidden page is trimmed at once. A hidden tab over 500 MB unloads
   after 5 minutes. Freeze and unload times are yours to set, up to Never. On battery, battery
   saver makes the chrome move less; a leaf in the footer says so.
-- Hover a tab and it says what it costs; one over 500 MB shows it all the time.
+- Hover a tab and it says what it costs; one over 500 MB shows it all the time, and the figure is a
+  button: the page loads again and you are back at the same post, also on an endless feed. A page
+  with text you did not send is left alone.
 - The address bar fills in the site you go to most as you type: `yout`, Enter, YouTube.
 - Control (Shift+Esc) says what each tab costs right now: memory, CPU and network, and below
   them Lumen's own drawing, the shared browser processes and the download helper. The total is
