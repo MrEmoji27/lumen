@@ -416,6 +416,17 @@ pub fn asked_nav(page: &Page, to: &str) -> bool {
     free(page.keyed) || linked(page, to) || (page.url.is_empty() && free(page.at))
 }
 
+/// The person used the page. One that only sends people on is gone before that.
+pub fn touched(page: &Page) -> bool {
+    page.at.is_some() || page.keyed.is_some() || page.frames.values().any(touched)
+}
+
+/// The click went into a window of the page's own, and Windows has not told yet: the page's word comes first.
+pub fn used_up(page: &Page, from: &str, to: &str) -> bool {
+    let (Some(at), Some((url, opened))) = (page.at.max(page.keyed), &page.opened) else { return false };
+    *opened >= at && url != to && (empty(url) || same_site(&crate::privacy_stats::host(from), &crate::privacy_stats::host(url)))
+}
+
 fn linked(page: &Page, to: &str) -> bool {
     !page.veil && page.at.is_some_and(|t| t.elapsed() <= NAV_ASK) && same_site(&crate::privacy_stats::host(&page.url), &crate::privacy_stats::host(to))
 }
@@ -482,6 +493,12 @@ mod tests {
         let page = Page { at: Some(now), spent: Some(now + Duration::from_millis(1)), ..Page::default() };
         assert!(!asked_nav(&page, "https://ads.example.net/x"));
         assert!(asked_nav(&Page { spent: None, ..page.clone() }, "https://ads.example.net/x"));
+        let said = |url: &str| Page { spent: None, opened: Some((url.into(), now + Duration::from_millis(1))), ..page.clone() };
+        let (shop, ad) = ("https://shop.example/", "https://ads.example.net/x");
+        assert!(used_up(&said("https://shop.example/?two"), shop, ad), "the window is on its way");
+        assert!(!used_up(&said("https://other.example.org/"), shop, ad), "that one is stopped, the click is still there");
+        assert!(!used_up(&said(ad), shop, ad), "no window, so here");
+        assert!(!used_up(&Page { spent: None, ..page.clone() }, shop, ad));
         assert!(asked_nav(&Page { at: Some(now + Duration::from_millis(2)), ..page.clone() }, "https://ads.example.net/x"), "the next click is a new one");
         assert!(!asked_nav(&Page { at: None, keyed: Some(now), ..page }, "https://ads.example.net/x"));
     }
@@ -845,6 +862,9 @@ mod tests {
         assert!(left_full(&page, "https://ads.example.net/x"));
         assert!(!left_full(&page, "https://news.example/a"));
         assert!(!left_full(&Page::default(), "https://ads.example.net/x"));
+        assert!(!touched(&page));
+        page.hear(7, &serde_json::json!({ "lumen": "click", "url": "" }));
+        assert!(touched(&page), "a click in a frame is a click on the page");
     }
 
     #[test]

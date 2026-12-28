@@ -1109,12 +1109,12 @@ fn hook_page(
                     return Ok(());
                 }
                 let step = crate::popup::Step {
-                    gesture: ours || history_nav(&args) || crate::popup::asked_nav(&person, &u),
+                    gesture: ours || history_nav(&args) || (crate::popup::asked_nav(&person, &u) && !crate::popup::used_up(&person, &doc.url, &u)),
                     redirected: served.as_bool(),
                     from: doc.url,
                     to: u.clone(),
                     loaded: doc.loaded.map(|t| t.elapsed()).unwrap_or_default(),
-                    full: crate::popup::left_full(&person, &u),
+                    full: crate::popup::left_full(&person, &u) || crate::popup::touched(&person),
                     agent: who.agent,
                 };
                 let mut once = pass_start.borrow_mut();
