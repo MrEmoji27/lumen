@@ -170,8 +170,10 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
             i.gfx.circle(r.x + 22.0, r.y + ROW / 2.0, 4.0, super::agent_color(owner));
             let note = s.agent_notes.iter().find(|(id, _)| id == owner).map(|(_, m)| m.clone()).unwrap_or_else(|| crate::lang::t(&format!("{tabs} tab{}", if *tabs == 1 { "" } else { "s" })).into_owned());
             let f = i.look.small_strong.align(Align::Center);
-            let stop_w = i.gfx.measure("Stop", f) + 34.0;
-            let msg_w = i.gfx.measure("Message", f) + 34.0;
+            // The other looks have round ends, and the room for them.
+            let more = if i.look.sun.is_some() { 6.0 } else { 0.0 };
+            let stop_w = i.gfx.measure("Stop", f) + 34.0 + more;
+            let msg_w = i.gfx.measure("Message", f) + 34.0 + more;
             let stop = R::new(r.right() - 14.0 - stop_w, r.y + 10.0, stop_w, 30.0);
             let msg = R::new(stop.x - 8.0 - msg_w, stop.y, msg_w, 30.0);
             i.gfx.text_own(&name, R::new(r.x + 36.0, r.y, 220.0, ROW), i.look.body_strong, th.text);
@@ -194,7 +196,7 @@ pub fn draw(i: &mut Inner, st: R, s: &UiState) {
                 } else {
                     i.gfx.icon(icon, b.x + 11.0, b.y + 8.0, 14.0, th.dim);
                 }
-                i.gfx.text(label, R::new(b.x + 24.0, b.y, b.w - 26.0, b.h), f, if live { th.accent } else { th.text });
+                i.gfx.text(label, R::new(b.x + 24.0 + more / 2.0, b.y, b.w - 26.0 - more / 2.0, b.h), f, if live { th.accent } else { th.text });
                 i.hit(b, hit);
             }
             y += ROW;

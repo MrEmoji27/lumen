@@ -153,6 +153,7 @@ pub enum Style {
     Glass,
     Precise,
     Ascii,
+    Sundial,
 }
 
 impl Style {
@@ -161,11 +162,12 @@ impl Style {
             "glass" => Style::Glass,
             "precise" => Style::Precise,
             "ascii" => Style::Ascii,
+            "sundial" => Style::Sundial,
             _ => Style::Signal,
         }
     }
     pub fn dark(self, wanted: bool) -> bool {
-        !matches!(self, Style::Signal | Style::Ascii) || wanted
+        !matches!(self, Style::Signal | Style::Ascii | Style::Sundial) || wanted
     }
 }
 
@@ -232,8 +234,9 @@ impl Theme {
     pub fn styled(style: Style, dark: bool, accent_hex: &str, c: &Custom) -> Theme {
         let dark = style.dark(dark);
         let t = match (style, dark) {
-            (Style::Signal, false) => (hx("#f1efe9"), hx("#ffffff"), hx("#e7e4dc"), hx("#dedad0"), hx("#dedad0"), hx("#141414"), hx("#3a3936"), hx("#68655e"), hx("#e8322b"), hx("#141414"), hx("#ffffff")),
-            (Style::Signal, true) => (hx("#121211"), hx("#1c1c1a"), hx("#23221f"), hx("#2b2a27"), hx("#2b2a27"), hx("#f2efe8"), hx("#cfcbc2"), hx("#8e8a80"), hx("#ff4a3d"), hx("#f2efe8"), hx("#121211")),
+            // Sundial's own come out of its wall (`sun.rs`). These stand in where nothing is drawn yet.
+            (Style::Signal | Style::Sundial, false) => (hx("#f1efe9"), hx("#ffffff"), hx("#e7e4dc"), hx("#dedad0"), hx("#dedad0"), hx("#141414"), hx("#3a3936"), hx("#68655e"), hx("#e8322b"), hx("#141414"), hx("#ffffff")),
+            (Style::Signal | Style::Sundial, true) => (hx("#121211"), hx("#1c1c1a"), hx("#23221f"), hx("#2b2a27"), hx("#2b2a27"), hx("#f2efe8"), hx("#cfcbc2"), hx("#8e8a80"), hx("#ff4a3d"), hx("#f2efe8"), hx("#121211")),
             (Style::Glass, _) => (hx("#15121f"), wh(0.08), wh(0.09), wh(0.14), wh(0.12), hx("#f4f2ff"), wh(0.88), wh(0.72), hx("#ff7ab8"), wh(0.18), hx("#ffffff")),
             (Style::Precise, _) => (hx("#0b0b0d"), hx("#111114"), hx("#16161a"), hx("#1f1f24"), hx("#1f1f24"), hx("#ececef"), hx("#b9b9c0"), hx("#808087"), hx("#8b7bff"), hx("#17171b"), hx("#ffffff")),
             (Style::Ascii, true) => (hx("#0e1312"), hx("#0e1312"), hx("#222b28"), hx("#2f3a36"), hx("#465149"), hx("#dbe2da"), hx("#b4beb6"), hx("#8b9891"), hx("#ff5b45"), hx("#dbe2da"), hx("#0e1312")),

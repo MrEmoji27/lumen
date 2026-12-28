@@ -297,7 +297,7 @@ pub fn draw(i: &mut Inner, s: &UiState) {
 
     let typed = lo.ascii();
     let sv = i.gfx.cols(R::new(rect.x + PAD, rect.y + PAD + 14.0 + 10.0, W - 2.0 * PAD, SV_H));
-    let soft = if typed { 0.0 } else { 8.0 };
+    let soft = if typed || lo.sun.is_some() { 0.0 } else { 8.0 };
     card.sv = sv;
     let pure = hsv_to_rgb(card.h, 1.0, 1.0);
     i.gfx.round(sv, soft, Color(1.0, 1.0, 1.0, 1.0));
@@ -307,7 +307,14 @@ pub fn draw(i: &mut Inner, s: &UiState) {
         i.gfx.round_stroke(sv, 8.0, th.line, 1.0);
     }
     let (kx, ky) = (sv.x + card.s * sv.w, sv.bottom() - card.v * sv.h);
-    i.gfx.circle(kx, ky, 6.0, card.color);
+    if lo.sun.is_some() {
+        let m = i.gfx.snap(R::new(kx - 6.0, ky - 6.0, 12.0, 12.0));
+        i.gfx.fill(m, card.color);
+        i.gfx.outline(m, Color(1.0, 1.0, 1.0, 1.0), 2.0);
+        i.gfx.outline(m.inset(-1.5, -1.5), Color(0.0, 0.0, 0.0, 0.5), 1.0);
+    } else {
+        i.gfx.circle(kx, ky, 6.0, card.color);
+    }
     i.gfx.ring(kx, ky, 6.0, 6.0, Color(1.0, 1.0, 1.0, 1.0), 2.0);
     i.gfx.ring(kx, ky, 7.5, 7.5, th.shade.alpha(0.5), 1.0);
     i.hit(sv, Hit::ColorArea);
@@ -315,12 +322,19 @@ pub fn draw(i: &mut Inner, s: &UiState) {
     let hue = R::new(sv.x, sv.bottom() + 12.0, sv.w, HUE_H);
     card.hue = hue;
     let spoke = |n: f32| hsv_to_rgb(n * 60.0, 1.0, 1.0);
-    i.gfx.grad(hue, if typed { 0.0 } else { HUE_H / 2.0 }, &[(0.0, spoke(0.0)), (1.0 / 6.0, spoke(1.0)), (2.0 / 6.0, spoke(2.0)), (0.5, spoke(3.0)), (4.0 / 6.0, spoke(4.0)), (5.0 / 6.0, spoke(5.0)), (1.0, spoke(6.0))], false);
+    i.gfx.grad(hue, if soft == 0.0 { 0.0 } else { HUE_H / 2.0 }, &[(0.0, spoke(0.0)), (1.0 / 6.0, spoke(1.0)), (2.0 / 6.0, spoke(2.0)), (0.5, spoke(3.0)), (4.0 / 6.0, spoke(4.0)), (5.0 / 6.0, spoke(5.0)), (1.0, spoke(6.0))], false);
     if !typed {
         i.gfx.round_stroke(hue, HUE_H / 2.0, th.line, 1.0);
     }
     let hx = hue.x + card.h / 360.0 * hue.w;
-    i.gfx.circle(hx, hue.y + HUE_H / 2.0, 6.0, Color(1.0, 1.0, 1.0, 1.0));
+    if lo.sun.is_some() {
+        let m = i.gfx.snap(R::new(hx - 4.0, hue.y - 3.0, 8.0, HUE_H + 6.0));
+        i.gfx.fill(m, spoke(card.h / 60.0));
+        i.gfx.outline(m, Color(1.0, 1.0, 1.0, 1.0), 2.0);
+        i.gfx.outline(m.inset(-1.5, -1.5), Color(0.0, 0.0, 0.0, 0.5), 1.0);
+    } else {
+        i.gfx.circle(hx, hue.y + HUE_H / 2.0, 6.0, Color(1.0, 1.0, 1.0, 1.0));
+    }
     i.gfx.ring(hx, hue.y + HUE_H / 2.0, 6.0, 6.0, th.shade.alpha(0.5), 1.0);
     i.hit(R::new(hue.x, hue.y - 4.0, hue.w, hue.h + 8.0), Hit::ColorHue);
 

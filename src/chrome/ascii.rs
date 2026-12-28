@@ -415,7 +415,7 @@ impl Inner {
             } else if t.pin_away {
                 self.sign(r.x + 3.0 * cw, cy, "/", Hit::PinHome(t.id), true, th.dim);
             } else if t.private {
-                self.gfx.put("*", r.x + 3.0 * cw, cy, true, style::private_mark(th.dark));
+                self.gfx.put("*", r.x + 3.0 * cw, cy, true, self.look.private_mark());
             }
             return;
         }
@@ -776,7 +776,7 @@ impl Inner {
         let g = self.typed_start(s);
         let cells = dial_cells(s);
         let cell_w = (g.w / cw / g.cols as f32).floor() * cw;
-        let grid = DialGrid::Typed { cols: g.cols, cell_w, n: cells.len(), x0: g.x, row_h: 3.0 * ch };
+        let grid = DialGrid::Typed { cols: g.cols, cell_w, n: cells.len(), x0: g.x, row_h: 3.0 * ch, gap: 0.0 };
         let under = g.dial + grid.height() + 2.0 * ch;
         let n = s.spots.len().min(if g.w >= 760.0 { 3 } else { 2 });
         let fits = under + SPOT_HEAD + SPOT_H < s.stage.1 + s.stage.3;
@@ -835,7 +835,7 @@ impl Inner {
         }
         if let Some(t) = s.active_tab().filter(|t| t.private) {
             cy = cy.max(g.date + 2.0 * ch);
-            self.gfx.text(&private_line(t.burn), self.row(g.x, right, cy), lo.body, style::private_mark(th.dark));
+            self.gfx.text(&private_line(t.burn), self.row(g.x, right, cy), lo.body, self.look.private_mark());
         }
         if lo.ntp_search {
             let on = unsafe { GetFocus() } == self.ntp_edit;
@@ -1049,8 +1049,9 @@ impl Inner {
     }
 
     /// The box round a list. A rule with a name does that work here.
+    /// The plate a list lies on. Nothing presses a plate, so in the Sundial look there is none.
     pub(super) fn boxed(&self, r: R) {
-        if !self.look.ascii() {
+        if !self.look.ascii() && self.look.sun.is_none() {
             self.gfx.round(r, self.look.r_card, self.theme.raise);
             self.gfx.round_stroke(r, self.look.r_card, self.theme.line, 1.0);
         }

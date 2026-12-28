@@ -73,6 +73,11 @@ pub struct Settings {
     pub frames: String,
     pub clock_light: bool,
     pub tab_marks: bool,
+    /// The Sundial look: its wall (a name, or a colour of the person's own), its light, and how it stands.
+    pub wall: String,
+    pub light: String,
+    pub tall_tabs: bool,
+    pub edges: bool,
     /// "" follows Windows.
     pub language: String,
     pub layout: String,
@@ -223,6 +228,10 @@ impl Default for Settings {
             frames: "ascii".into(),
             clock_light: true,
             tab_marks: true,
+            wall: "rosa".into(),
+            light: "clock".into(),
+            tall_tabs: true,
+            edges: false,
             language: String::new(),
             layout: "vertical".into(),
             bm_bar: false,
@@ -405,8 +414,10 @@ pub const MOTIONS: [(&str, &str); 3] = [("full", "Full"), ("reduced", "Reduced")
 pub const DENSITIES: [(&str, &str); 3] = [("compact", "Compact"), ("comfortable", "Comfortable"), ("roomy", "Roomy")];
 pub const CLOSE_BTNS: [(&str, &str); 3] = [("hover", "On hover"), ("always", "Always"), ("off", "Hidden")];
 pub const DATE_FORMATS: [(&str, &str); 4] = [("long", "Thursday, 17 October"), ("short", "17 Oct"), ("iso", "2026-10-17"), ("off", "Hidden")];
-pub const LOOKS: [(&str, &str); 4] = [("signal", "Signal"), ("glass", "Glass"), ("precise", "Precise"), ("ascii", "ASCII")];
+pub const LOOKS: [(&str, &str); 5] = [("signal", "Signal"), ("glass", "Glass"), ("precise", "Precise"), ("ascii", "ASCII"), ("sundial", "Sundial")];
 pub const FRAMES: [(&str, &str); 2] = [("ascii", "ASCII"), ("lines", "Lines")];
+pub const WALLS: [(&str, &str); 4] = [("rosa", "Rosa"), ("ochre", "Ochre"), ("agave", "Agave"), ("chalk", "Chalk")];
+pub const LIGHTS: [(&str, &str); 2] = [("clock", "With the clock"), ("fixed", "Stays")];
 
 fn missing() -> String {
     String::new()
@@ -466,6 +477,13 @@ impl Settings {
         one_of(&mut self.layout, &LAYOUTS, "vertical");
         one_of(&mut self.look, &LOOKS, "signal");
         one_of(&mut self.frames, &FRAMES, "ascii");
+        one_of(&mut self.light, &LIGHTS, "clock");
+        if self.wall.starts_with('#') {
+            clean_color(&mut self.wall);
+        }
+        if !self.wall.starts_with('#') {
+            one_of(&mut self.wall, &WALLS, "rosa");
+        }
         one_of(&mut self.motion, &MOTIONS, "full");
         one_of(&mut self.density, &DENSITIES, "comfortable");
         one_of(&mut self.close_btn, &CLOSE_BTNS, "hover");

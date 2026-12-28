@@ -1907,6 +1907,7 @@ fn resolve_dark(s: &Settings, os: WinTheme) -> bool {
     match s.theme.as_str() {
         "light" => false,
         "system" => os == WinTheme::Dark,
+        "hour" => chrome::sun::night_at(chrome::hour_now()),
         _ => true,
     }
 }
@@ -2542,7 +2543,7 @@ impl App {
         let scale = ui_scale(&self.ctx);
         let r = match self.settings.look.as_str() {
             "glass" => self.settings.radius.max(14),
-            "ascii" => 0,
+            "ascii" | "sundial" => 0,
             _ => self.settings.radius,
         };
         let radius = if fs { 0 } else { (r as f64 * scale).round() as i32 };
@@ -8416,7 +8417,7 @@ impl App {
     }
 
     fn tick_waiting(&self, now: Instant) -> bool {
-        if self.dirty || self.dl_dirty || self.agent_seen.is_some() || self.settings.ram_limit {
+        if self.dirty || self.dl_dirty || self.agent_seen.is_some() || self.settings.ram_limit || self.hour_struck() {
             return true;
         }
         if now >= self.next_archive || self.next_burn.is_some_and(|t| t <= now) {
@@ -8591,8 +8592,17 @@ impl App {
         self.push();
     }
 
+    /// The theme goes with the hour, and the hour has come.
+    fn hour_struck(&self) -> bool {
+        self.settings.theme == "hour" && self.ctx.dark.get() != chrome::sun::night_at(chrome::hour_now())
+    }
+
     fn tick(&mut self) {
         let now = Instant::now();
+        if self.hour_struck() {
+            self.retheme();
+            self.dirty = true;
+        }
         if now >= self.next_archive {
             self.next_archive = now + ARCHIVE_TICK;
             self.archive_idle(now);

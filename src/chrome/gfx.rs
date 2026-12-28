@@ -22,6 +22,7 @@ use super::{access::Note, theme::Color};
 pub mod ascii;
 mod icons;
 pub mod lamp;
+pub mod relief;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct R {
@@ -57,6 +58,8 @@ pub enum Face {
     Ui,
     Serif,
     Mono,
+    /// Narrow, for the figures and the titles of the Sundial look.
+    Cond,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -113,6 +116,8 @@ pub struct Gfx {
     raster_failed: std::cell::Cell<bool>,
     pub dpi: f32,
     pub ascii: Option<ascii::Cells>,
+    pub relief: Option<relief::Relief>,
+    by_hand: std::cell::Cell<bool>,
     #[cfg(debug_assertions)]
     parked: Option<Parked>,
 }
@@ -194,6 +199,8 @@ impl Gfx {
                 raster_failed: std::cell::Cell::new(false),
                 dpi,
                 ascii: None,
+                relief: None,
+                by_hand: std::cell::Cell::new(false),
                 #[cfg(debug_assertions)]
                 parked: None,
             })
@@ -288,7 +295,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
-        if self.type_round(r, c) {
+        if self.type_round(r, c) || self.cut_round(r, c) {
             return;
         }
         let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius };
@@ -299,7 +306,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
-        if self.type_stroke(r, c) {
+        if self.type_stroke(r, c) || self.cut_stroke(r, c, width) {
             return;
         }
         let half = width / 2.0;
@@ -329,7 +336,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
-        if self.type_line(x1, y1, x2, y2, c) {
+        if self.type_line(x1, y1, x2, y2, c) || self.cut_line(x1, y1, x2, y2, c, w) {
             return;
         }
         unsafe {
@@ -341,7 +348,7 @@ impl Gfx {
         if self.quiet.get() {
             return;
         }
-        if self.type_dot(cx, cy, r, c) {
+        if self.type_dot(cx, cy, r, c) || self.cut_dot(cx, cy, r, c) {
             return;
         }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
@@ -349,7 +356,12 @@ impl Gfx {
     }
 
     pub fn bloom(&self, cx: f32, cy: f32, r: f32, c: Color) {
-        if self.quiet.get() || self.ascii.is_some() {
+        self.bloom_in(None, cx, cy, r, c);
+    }
+
+    /// The same, and none of it outside this round piece.
+    pub fn bloom_in(&self, shape: Option<(R, f32)>, cx: f32, cy: f32, r: f32, c: Color) {
+        if self.quiet.get() || self.ascii.is_some() || self.cuts().is_some() {
             return;
         }
         unsafe {
@@ -367,13 +379,15 @@ impl Gfx {
                 radiusY: r,
             };
             let Ok(b) = t.CreateRadialGradientBrush(&props, None, &coll) else { return };
-            let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r };
-            t.FillEllipse(&e, &b);
+            match shape {
+                Some((s, rad)) => t.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: s.d2d(), radiusX: rad, radiusY: rad }, &b),
+                None => t.FillEllipse(&D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: r, radiusY: r }, &b),
+            }
         }
     }
 
     pub fn ring(&self, cx: f32, cy: f32, rx: f32, ry: f32, c: Color, w: f32) {
-        if self.quiet.get() || self.ascii.is_some() {
+        if self.quiet.get() || self.ascii.is_some() || self.cuts().is_some() {
             return;
         }
         let e = D2D1_ELLIPSE { point: Vector2 { X: cx, Y: cy }, radiusX: rx, radiusY: ry };
@@ -410,7 +424,7 @@ impl Gfx {
     }
 
     pub fn arc(&self, cx: f32, cy: f32, r: f32, a0: f32, sweep: f32, c: Color, w: f32) {
-        if self.ascii.is_some() {
+        if self.ascii.is_some() || self.cuts().is_some() {
             return;
         }
         let pt = |a: f32| {
@@ -493,7 +507,7 @@ impl Gfx {
         if let Some(bundled_key) = keyword(key) {
             return self.bundled_named(bundled_key).unwrap_or_else(|| {
                 match face {
-                    Face::Ui => SYSTEM_UI.into(),
+                    Face::Ui | Face::Cond => SYSTEM_UI.into(),
                     Face::Serif => SERIF_FALLBACK.into(),
                     Face::Mono => self.installed_named(MONO_FALLBACK).unwrap_or_else(|| SYSTEM_UI.into()),
                 }
@@ -513,7 +527,7 @@ impl Gfx {
 
     fn fallback(&self, face: Face) -> String {
         match face {
-            Face::Ui => SYSTEM_UI.into(),
+            Face::Ui | Face::Cond => SYSTEM_UI.into(),
             Face::Serif => self.bundled_named("Instrument Serif").unwrap_or_else(|| SERIF_FALLBACK.into()),
             Face::Mono => self.installed_named(MONO_FALLBACK).unwrap_or_else(|| SYSTEM_UI.into()),
         }
@@ -546,6 +560,8 @@ impl Gfx {
                 Face::Ui => self.ui_family.as_str(),
                 Face::Serif => self.serif_family.as_str(),
                 Face::Mono => self.mono_family.as_str(),
+                Face::Cond if self.installed_named(CONDENSED).is_some() => CONDENSED,
+                Face::Cond => self.ui_family.as_str(),
             };
             let coll = if self.families.iter().any(|f| f == name) { bundled() } else { None };
             let (family, coll): (HSTRING, Option<IDWriteFontCollection>) = (HSTRING::from(name), coll);
@@ -556,7 +572,7 @@ impl Gfx {
                     coll.as_ref(),
                     DWRITE_FONT_WEIGHT(f.weight as i32),
                     if f.italic { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL },
-                    DWRITE_FONT_STRETCH_NORMAL,
+                    if f.face == Face::Cond { DWRITE_FONT_STRETCH_CONDENSED } else { DWRITE_FONT_STRETCH_NORMAL },
                     self.typed_size().unwrap_or(f.size10 as f32 / 10.0),
                     w!("en-us"),
                 )
@@ -835,7 +851,9 @@ impl Gfx {
         if self.lucide(name, x, y, s, c) {
             return;
         }
+        self.by_hand.set(true);
         self.geometry_icon(name, x, y, s, c);
+        self.by_hand.set(false);
     }
 
     fn icon_mask(&self, idx: usize, px: u32, stroke100: u32) -> Option<ID2D1Bitmap> {
@@ -1021,7 +1039,7 @@ impl Gfx {
     }
 
     pub fn spinner(&self, cx: f32, cy: f32, r: f32, phase: f32, track: Color, c: Color) {
-        if self.type_spinner(cx, cy, phase, c) {
+        if self.type_spinner(cx, cy, phase, c) || self.cut_spinner(cx, cy, phase, c) {
             return;
         }
         self.ring(cx, cy, r, r, track, 1.5);
@@ -1035,6 +1053,8 @@ const SIZE_CACHE_MAX: usize = 600;
 const SYSTEM_UI: &str = "Segoe UI Variable Text";
 const SERIF_FALLBACK: &str = "Georgia";
 const MONO_FALLBACK: &str = "Cascadia Mono";
+/// On every Windows since 2017, and narrow, wide and heavy in one file.
+pub const CONDENSED: &str = "Bahnschrift";
 
 fn keyword(key: &str) -> Option<&'static str> {
     Some(match key {

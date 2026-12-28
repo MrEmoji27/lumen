@@ -86,7 +86,7 @@ fn mark_tile(i: &mut Inner, r: R, mark: Mark) {
                     i.gfx.round_stroke(r, rad, Color(1.0, 1.0, 1.0, 0.14), 1.0);
                 }
                 Style::Precise => i.gfx.round_stroke(r, rad, th.line, 1.0),
-                Style::Ascii => {}
+                Style::Ascii | Style::Sundial => {}
             }
             let ink = if i.look.style == Style::Glass { th.text } else { th.dim };
             i.gfx.icon("check", r.x + 7.0, r.y + 7.0, 16.0, ink);

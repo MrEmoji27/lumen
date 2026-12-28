@@ -36,7 +36,25 @@ Lumen's own words. Pages stay as they are. The changelog, the check-up and repor
 Same as Windows|Igual que Windows|Igual ao Windows|Sama dengan Windows
 Appearance|Apariencia|Aparência|Tampilan
 Theme|Tema|Tema|Tema
-Dark, light, or whatever Windows is doing.|Oscuro, claro o lo que diga Windows.|Escuro, claro ou o que o Windows usar.|Gelap, terang, atau ikut Windows.
+Dark, light, what Windows is doing, or light by day and dark after six.|Oscuro, claro, lo que haga Windows, o claro de día y oscuro desde las seis.|Escuro, claro, o que o Windows usar, ou claro de dia e escuro depois das seis.|Gelap, terang, ikut Windows, atau terang di siang hari dan gelap setelah pukul enam.
+With the hour|Con la hora|Com a hora|Ikut jam
+The light|La luz|A luz|Cahaya
+It moves once a minute. Or it stays, high on the left.|Se mueve una vez por minuto. O se queda, arriba a la izquierda.|Ela se move uma vez por minuto. Ou fica parada, no alto à esquerda.|Bergerak sekali semenit. Atau diam, tinggi di kiri.
+With the clock|Con el reloj|Com o relógio|Ikut waktu
+Stays|Se queda|Fica parada|Diam
+Wall|Pared|Parede|Dinding
+One colour for the wall. The rest is worked out from it.|Un color para la pared. Lo demás sale de él.|Uma cor para a parede. O resto sai dela.|Satu warna untuk dinding. Sisanya dihitung dari situ.
+Your own|El tuyo|A sua|Milikmu
+Rosa|Rosa|Rosa|Rosa
+Ochre|Ocre|Ocre|Oker
+Agave|Agave|Agave|Agave
+Chalk|Tiza|Giz|Kapur
+Tabs stand as tall as their memory|Las pestañas sobresalen según su memoria|As abas ficam altas conforme a memória|Tab setinggi memorinya
+Off: every open tab stands the same.|Apagado: todas las pestañas abiertas sobresalen igual.|Desligado: todas as abas abertas ficam iguais.|Mati: semua tab yang terbuka sama tinggi.
+Draw the edges|Dibujar los bordes|Desenhar as bordas|Gambar tepinya
+A line round everything you can press. On by itself with a contrast theme.|Una línea alrededor de todo lo que se puede pulsar. Se enciende sola con un tema de contraste.|Uma linha em volta de tudo o que se pode clicar. Liga sozinho com um tema de contraste.|Garis di sekeliling semua yang bisa ditekan. Menyala sendiri dengan tema kontras.
+ads and trackers never got in today|anuncios y rastreadores no entraron hoy|anúncios e rastreadores não entraram hoje|iklan dan pelacak tidak masuk hari ini
+One wall, one light. Shadows tell the time.|Una pared, una luz. Las sombras dan la hora.|Uma parede, uma luz. As sombras dão as horas.|Satu dinding, satu cahaya. Bayangan menunjukkan jam.
 Dark|Oscuro|Escuro|Gelap
 Light|Claro|Claro|Terang
 System|Sistema|Sistema|Sistem
@@ -316,7 +334,7 @@ Share…|Compartir…|Compartilhar…|Bagikan…
 Show who made Lumen|Mostrar quién hizo Lumen|Mostrar quem fez o Lumen|Tampilkan pembuat Lumen
 The two lines at the foot of this menu.|Las dos líneas al pie de este menú.|As duas linhas no pé deste menu.|Dua baris di bawah menu ini.
 Look|Estilo|Visual|Gaya
-Four whole looks. Each sets colours, type, corners and motion together.|Cuatro estilos completos. Cada uno cambia colores, letra, esquinas y movimiento.|Quatro visuais completos. Cada um define cores, letras, cantos e movimento.|Empat gaya utuh. Masing-masing mengatur warna, huruf, sudut, dan gerak sekaligus.
+Five whole looks. Each sets colours, type, corners and motion together.|Cinco estilos completos. Cada uno cambia colores, letra, esquinas y movimiento.|Cinco visuais completos. Cada um define cores, letras, cantos e movimento.|Lima gaya utuh. Masing-masing mengatur warna, huruf, sudut, dan gerak sekaligus.
 Pick a look|Elige un estilo|Escolha um visual|Pilih gaya
 Each one is a whole Lumen: colours, type, corners and motion. Change it any time in Settings.|Cada uno es un Lumen entero: colores, letra, esquinas y movimiento. Cámbialo cuando quieras en Ajustes.|Cada um é um Lumen inteiro: cores, letras, cantos e movimento. Mude quando quiser em Configurações.|Masing-masing Lumen yang utuh: warna, huruf, sudut, dan gerak. Ganti kapan saja di Pengaturan.
 Paper and ink, one red signal. Light and dark.|Papel y tinta, una señal roja. Claro y oscuro.|Papel e tinta, um sinal vermelho. Claro e escuro.|Kertas dan tinta, satu tanda merah. Terang dan gelap.
@@ -352,7 +370,7 @@ Links from other apps and web files open here.|Los enlaces de otras apps y los a
 Not default|No es el predeterminado|Não é o padrão|Bukan bawaan
 Lumen is in Windows' list of browsers. Pick it there: Windows does not let an app pick itself.|Lumen está en la lista de navegadores de Windows. Elígelo allí: Windows no deja que una app se elija sola.|O Lumen está na lista de navegadores do Windows. Escolha lá: o Windows não deixa um app escolher a si mesmo.|Lumen ada di daftar peramban Windows. Pilih di sana: Windows tidak mengizinkan aplikasi memilih dirinya sendiri.
 Adds Lumen to Windows' list of browsers, then opens the page where you pick it.|Añade Lumen a la lista de navegadores de Windows y abre la página donde lo eliges.|Adiciona o Lumen à lista de navegadores do Windows e abre a página onde você o escolhe.|Menambahkan Lumen ke daftar peramban Windows, lalu membuka halaman untuk memilihnya.
-Make Lumen your default browser|Hacer de Lumen tu navegador predeterminado|Tornar o Lumen seu navegador padrão|Jadikan Lumen peramban bawaan
+Make Lumen your default browser|Usar Lumen como predeterminado|Tornar o Lumen seu navegador padrão|Jadikan Lumen peramban bawaan
 Default browser|Navegador predeterminado|Navegador padrão|Peramban bawaan
 No answers remembered yet. When a site asks for your camera, location or similar, the sidebar asks you.|Aún no hay respuestas guardadas. Cuando un sitio pida cámara, ubicación o algo así, la barra lateral te preguntará.|Nenhuma resposta guardada ainda. Quando um site pedir câmera, localização ou algo assim, a barra lateral pergunta.|Belum ada jawaban tersimpan. Saat situs meminta kamera, lokasi, atau sejenisnya, bilah sisi akan bertanya.
 Allowed|Permitido|Permitido|Diizinkan

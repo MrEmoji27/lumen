@@ -21,6 +21,8 @@ pub mod logins;
 #[cfg(debug_assertions)]
 mod shot;
 mod style;
+pub mod sun;
+mod sundial;
 #[cfg(debug_assertions)]
 pub use shot::script as test_script;
 pub mod theme;
@@ -36,7 +38,7 @@ use windows::{
     Win32::{
         Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{
-            BeginPaint, CLEARTYPE_QUALITY, CombineRgn, CreateRectRgn, CreateRoundRectRgn, RGN_DIFF, RGN_OR, SetWindowRgn, ScreenToClient, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateFontW,
+            BeginPaint, CLEARTYPE_QUALITY, CombineRgn, CreatePolygonRgn, CreateRectRgn, WINDING, CreateRoundRectRgn, RGN_DIFF, RGN_OR, SetWindowRgn, ScreenToClient, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateFontW,
             BLACKNESS, CreateSolidBrush, DEFAULT_CHARSET, DeleteDC, DeleteObject, EndPaint, FF_DONTCARE, FW_NORMAL, GetTextFaceW,
             HBRUSH, HDC, HFONT, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PatBlt, SelectObject, SetBkColor, SetTextColor,
         },
@@ -60,7 +62,7 @@ use crate::{
     speeddial,
     store::{Settings, Shortcut},
 };
-use gfx::{Align, Font, Gfx, R};
+use gfx::{Align, Font, Gfx, R, relief::On};
 
 use motion::{Ease, Id, Motion, Prop};
 pub use style::Look;
@@ -577,6 +579,7 @@ fn ntp_bar_fill(lo: &Look) -> theme::Color {
         theme::Style::Signal => lo.theme.pill,
         theme::Style::Glass => theme::Color(1.0, 1.0, 1.0, 0.12),
         theme::Style::Precise => lo.theme.raise,
+        theme::Style::Sundial => lo.sun.as_ref().map_or(lo.theme.bg, |s| s.floor.niche),
     }
 }
 
@@ -584,7 +587,7 @@ fn ntp_bar_fill(lo: &Look) -> theme::Color {
 enum DialGrid {
     Classic(speeddial::Grid),
     Sized { cols: usize, cell_w: f32, n: usize, x0: f32, row_h: f32 },
-    Typed { cols: usize, cell_w: f32, n: usize, x0: f32, row_h: f32 },
+    Typed { cols: usize, cell_w: f32, n: usize, x0: f32, row_h: f32, gap: f32 },
 }
 
 impl DialGrid {
@@ -639,7 +642,7 @@ impl DialGrid {
     fn origin(&self, i: usize) -> (f32, f32) {
         match self {
             DialGrid::Classic(g) => g.origin(i),
-            DialGrid::Typed { cols, cell_w, x0, row_h, .. } => (x0 + (i % (*cols).max(1)) as f32 * cell_w, (i / (*cols).max(1)) as f32 * row_h),
+            DialGrid::Typed { cols, cell_w, x0, row_h, gap, .. } => (x0 + (i % (*cols).max(1)) as f32 * (cell_w + gap), (i / (*cols).max(1)) as f32 * row_h),
             DialGrid::Sized { cols, cell_w, n, x0, row_h } => {
                 const GAP: f32 = 12.0;
                 let (row, col) = (i / (*cols).max(1), i % (*cols).max(1));
@@ -727,6 +730,10 @@ pub(crate) struct Inner {
     favs: HashMap<u64, Vec<u8>>,
     site_favs: HashMap<String, Vec<u8>>,
     floats: Vec<(R, f32)>,
+    /// Cards of the Sundial look that lie over the page, each with its shadow, as corners.
+    sheets: Vec<[(f32, f32); 6]>,
+    on: gfx::relief::On,
+    under: gfx::relief::On,
     float_layer: Vec<[i32; 5]>,
     disk_favs: HashMap<String, (Option<Vec<u8>>, std::time::Instant, std::time::Instant)>,
     fav_asked: std::collections::HashSet<String>,
@@ -1119,7 +1126,7 @@ fn pal_rows(s: &UiState, q: &str) -> Vec<PalRow> {
     add("ACTIONS", rows);
     if !q.is_empty() {
         let mut rows = Vec::new();
-        for (section, items) in pages::settings_schema(s.settings.look == "ascii") {
+        for (section, items) in pages::settings_schema(theme::Style::of(&s.settings.look)) {
             for it in &items {
                 if pages::item_matches(q, section, it) {
                     rows.push(PalRow { group: None, icon: pages::section_icon(section), label: lang::t(&pages::pal_label(it)).into_owned(), detail: section.into(), run: PalRun::Set(pages::pal_label(it)) });
@@ -1569,6 +1576,9 @@ impl Chrome {
                 favs: HashMap::new(),
                 site_favs: HashMap::new(),
                 floats: Vec::new(),
+                sheets: Vec::new(),
+                on: gfx::relief::On::Floor,
+                under: gfx::relief::On::Floor,
                 float_layer: Vec::new(),
                 disk_favs: HashMap::new(),
                 fav_asked: std::collections::HashSet::new(),
@@ -2201,8 +2211,12 @@ impl Inner {
                     let _ = DeleteObject(b.into());
                 }
             }
-            self.edit_brush = CreateSolidBrush(COLORREF(self.theme.solid(self.theme.raise).colorref()));
-            self.ntp_brush = CreateSolidBrush(COLORREF(self.theme.bg.colorref()));
+            let (card, other) = match &self.look.sun {
+                Some(s) => (s.card.niche, s.wall.niche),
+                None => (self.theme.solid(self.theme.raise), self.theme.bg),
+            };
+            self.edit_brush = CreateSolidBrush(COLORREF(card.colorref()));
+            self.ntp_brush = CreateSolidBrush(COLORREF(other.colorref()));
             if !self.bar_brush.is_invalid() {
                 let _ = DeleteObject(self.bar_brush.into());
             }
@@ -2226,14 +2240,16 @@ impl Inner {
             let cue = HSTRING::from(&*lang::t(DRIVE_CUE));
             unsafe { SendMessageW(self.drive_edit, EM_SETCUEBANNER, Some(WPARAM(1)), Some(LPARAM(cue.as_ptr() as isize))) };
         }
-        self.gfx.set_families(&s.settings.ui_font, &s.settings.display_font, &s.settings.mono_font, look.ascii());
+        let ui = if look.sun.is_some() && s.settings.ui_font == "segoe" { gfx::CONDENSED } else { &s.settings.ui_font };
+        self.gfx.set_families(ui, &s.settings.display_font, &s.settings.mono_font, look.ascii());
         self.gfx.set_ascii(look.cells());
         if self.gfx.edit_family() != self.edit_face && !self.edit.is_invalid() {
             self.make_fonts();
         }
         let key = format!(
-            "{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{:?}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
             theme::contrast().map(|t| (t.bg.hex(), t.text.hex(), t.pill.hex(), t.accent.hex())),
+            look.sun.as_ref().map(|s| (s.wall.niche, s.floor.niche, s.card.niche)),
             s.settings.look,
             s.settings.palette,
             s.dark,
@@ -2244,8 +2260,7 @@ impl Inner {
             s.settings.text_color,
             s.settings.dim_color
         );
-        self.look = look.clone();
-        self.theme = look.theme;
+        self.wear(look);
         if key != self.theme_key {
             self.theme_key = key;
             self.make_brushes();
@@ -2503,6 +2518,8 @@ impl Inner {
                 .map(|(r, rad)| [(r.x * k) as i32, (r.y * k) as i32, (r.right() * k).ceil() as i32, (r.bottom() * k).ceil() as i32, (rad * k) as i32])
                 .collect()
         };
+        let hulls: Vec<[POINT; 6]> = if s.full { Vec::new() } else { self.sheets.iter().map(|h| h.map(|(x, y)| POINT { x: (x * k).round() as i32, y: (y * k).round() as i32 })).collect() };
+        let key: Vec<[i32; 5]> = if key.is_empty() { key } else { key.into_iter().chain(hulls.iter().flatten().map(|p| [i32::MIN, p.x, p.y, 0, 0])).collect() };
         let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         if key == self.float_layer {
             if !key.is_empty() {
@@ -2525,7 +2542,12 @@ impl Inner {
             let hole = CreateRectRgn((stage.x * k) as i32, (stage.y * k) as i32, (stage.right() * k).ceil() as i32, (stage.bottom() * k).ceil() as i32);
             CombineRgn(Some(rgn), Some(rgn), Some(hole), RGN_DIFF);
             let _ = DeleteObject(hole.into());
-            for c in &self.float_layer {
+            for h in &hulls {
+                let shape = CreatePolygonRgn(h, WINDING);
+                CombineRgn(Some(rgn), Some(rgn), Some(shape), RGN_OR);
+                let _ = DeleteObject(shape.into());
+            }
+            for c in self.float_layer.iter().filter(|c| c[0] != i32::MIN) {
                 let card = CreateRoundRectRgn(c[0], c[1], c[2] + 1, c[3] + 1, 2 * c[4], 2 * c[4]);
                 CombineRgn(Some(rgn), Some(rgn), Some(card), RGN_OR);
                 let _ = DeleteObject(card.into());
@@ -2610,6 +2632,9 @@ impl Inner {
         if lo.ascii() {
             return self.typed_geometry(s);
         }
+        if lo.sun.is_some() {
+            return self.sun_geometry(s);
+        }
         let (x, y, w, h) = s.stage;
         let cw = (w - 112.0).clamp(300.0, 1000.0);
         let x0 = x + (w - cw) / 2.0;
@@ -2661,10 +2686,12 @@ impl Inner {
         let Some(s) = &self.state else { return };
         let k = self.k();
         let row = self.look.ascii().then(|| self.cell().1 + 2.0);
+        // A sunk box has a shadow along its top: the words stand under it.
+        let down = if self.look.sun.is_some() { 2.0 } else { 0.0 };
         let place = |e: HWND, r: R, show: bool| unsafe {
             if show {
                 let r = row.map_or(r, |h| self.gfx.cols(R::new(r.x, r.y + (r.h - h) / 2.0, r.w, h)));
-                let _ = MoveWindow(e, (r.x * k + 0.01) as i32, (r.y * k) as i32, (r.w * k) as i32, (r.h * k) as i32, true);
+                let _ = MoveWindow(e, (r.x * k + 0.01) as i32, ((r.y + down) * k) as i32, (r.w * k) as i32, (r.h * k) as i32, true);
                 let _ = ShowWindow(e, SW_SHOWNA);
             } else {
                 let _ = ShowWindow(e, SW_HIDE);
@@ -3003,6 +3030,7 @@ impl Inner {
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut rc);
         }
+        self.turn_light(&s);
         let th = self.theme;
         let t0 = Instant::now();
         if !self.gfx.begin(rc.right as u32, rc.bottom as u32, th.bg) {
@@ -3070,6 +3098,12 @@ impl Inner {
         let th = lo.theme;
         self.hits.clear();
         self.floats.clear();
+        self.sheets.clear();
+        if lo.sun.is_some() {
+            let (w, h) = self.size_dip();
+            self.gfx.bare();
+            self.gfx.plane(R::new(0.0, 0.0, w, h), On::Floor);
+        }
         if lo.style == theme::Style::Glass {
             let (w, h) = self.size_dip();
             self.gfx.bloom(w * 0.08, -h * 0.1, w.max(h) * 0.72, theme::Color::from_hex("#5a43e6").unwrap_or(th.accent).alpha(0.8));
@@ -3084,7 +3118,7 @@ impl Inner {
         if let Some(l) = s.lock.as_ref().filter(|l| l.app) {
             let (w, h) = self.size_dip();
             let all = R::new(0.0, 0.0, w, h);
-            if !matches!(lo.style, theme::Style::Glass | theme::Style::Ascii) {
+            if !matches!(lo.style, theme::Style::Glass | theme::Style::Ascii | theme::Style::Sundial) {
                 self.gfx.fill(all, page_ground(&lo));
             }
             self.draw_lock(all, l);
@@ -3119,7 +3153,12 @@ impl Inner {
         if s.full {
             let (x, y, w, h) = s.stage;
             let st = R::new(x, y, w, h);
-            self.gfx.round(st, lo.page_radius, page_ground(&lo));
+            if lo.sun.is_some() {
+                self.gfx.plane(st, On::Floor);
+                self.shade_of_walls(s);
+            } else {
+                self.gfx.round(st, lo.page_radius, page_ground(&lo));
+            }
             if s.panel != "none" {
                 let a = self.motion.enter(Id::Panel(s.panel), Prop::Opacity, 0.0, 1.0, 170, Ease::OutCubic);
                 let rise = self.motion.enter(Id::Panel(s.panel), Prop::Y, 8.0, 0.0, 170, Ease::OutCubic);
@@ -3136,6 +3175,8 @@ impl Inner {
                 self.told("start", |i| i.draw_ntp(st, s));
                 self.told("notice", |i| i.draw_update_note(st, s));
             }
+        } else {
+            self.shade_of_walls(s);
         }
         // The hidden sidebar comes in over the page, so over its frame too.
         if lo.ascii() && !s.full {
@@ -3145,9 +3186,9 @@ impl Inner {
             Kind::Vertical => self.draw_sidebar(s),
             Kind::Horizontal => self.draw_top(s),
             Kind::Hybrid => {
-                self.draw_toolbar(s);
+                self.upon(On::Wall, |i| i.draw_toolbar(s));
                 self.draw_side_body(s);
-                self.told("suggestions", |i| i.draw_suggestions(s));
+                self.told("suggestions", |i| i.upon(On::Card, |i| i.draw_suggestions(s)));
             }
         }
         if !lo.ascii() && lo.page_border && !s.full {
@@ -3155,8 +3196,8 @@ impl Inner {
             let st = R::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0);
             self.gfx.round_stroke(st, lo.page_radius + 1.0, th.line, 1.0);
         }
-        self.draw_link(s);
-        self.told("notice", |i| i.draw_popup_note(s));
+        self.upon(On::Card, |i| i.draw_link(s));
+        self.told("notice", |i| i.upon(On::Card, |i| i.draw_popup_note(s)));
         if s.panel == "none" {
             pages::draw_flash(self, R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
         }
@@ -3358,11 +3399,25 @@ impl Inner {
         })
     }
 
+    /// The name over a part of a page.
+    fn section(&self, name: &str, count: usize, col: R, y: f32, h: f32) {
+        let words = if count > 0 { format!("{name}  {count}") } else { name.to_string() };
+        if self.look.sun.is_some() {
+            self.gfx.text(&words, R::new(col.x, y - 9.0, col.w, h + 18.0), Font { face: gfx::Face::Cond, ..self.look.font(20.0, 600) }, self.look.theme.text);
+        } else {
+            self.label(&words, R::new(col.x + 4.0, y, col.w, h), self.look.theme.faint);
+        }
+    }
+
     fn label(&self, text: &str, r: R, c: theme::Color) {
         let lo = &self.look;
         self.gfx.tell(|| access::Note::Head(2, r, lang::t(text).into_owned()));
         if lo.ascii() {
             self.gfx.unsaid(|| self.gfx.text_own(&lang::t(text).to_lowercase(), r, lo.body, c));
+            return;
+        }
+        if lo.sun.is_some() {
+            self.gfx.unsaid(|| self.gfx.text_own(&sundial::natural(&lang::t(text)), r, lo.label, c));
             return;
         }
         self.gfx.unsaid(|| self.gfx.text_tracked(&lang::t(text).to_uppercase(), r, lo.label, c, lo.label_track));
@@ -3420,7 +3475,10 @@ impl Inner {
         }
         let phase = (self.born.elapsed().as_secs_f32() / 0.9).fract();
         let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-        let c = if self.look.motion.enabled {
+        let c = if self.look.sun.is_some() {
+            self.gfx.sink(R::new(cx - 7.0, r.bottom() - 4.0, 14.0, 4.0), 1.0, 1.0, if self.look.motion.enabled { phase } else { 0.6 }, th.accent);
+            th.dim
+        } else if self.look.motion.enabled {
             self.gfx.arc(cx, cy, 7.0, phase * 360.0, 110.0, th.accent, 1.8);
             th.dim
         } else {
@@ -3495,7 +3553,10 @@ impl Inner {
             let h = Hit::Essential(n);
             let hov = self.is_hover(&h);
             let a = self.motion.hover(Id::Essential(n), if hov { 1.0 } else { 0.0 }).min(1.0);
-            if a > 0.01 {
+            let lit = lo.sun.is_some() && e.url == active;
+            if lo.sun.is_some() {
+                self.sun_pin(r, e.tab, lit, a);
+            } else if a > 0.01 {
                 self.gfx.round(r, lo.r_sm, th.hover.alpha(a));
             }
             let host = host(&e.url);
@@ -3505,12 +3566,16 @@ impl Inner {
                 Some(b) => self.gfx.draw_bitmap(&b, icon, 1.0),
                 None => {
                     let letter = e.title.chars().next().or_else(|| host.chars().next()).unwrap_or('·').to_uppercase().to_string();
-                    self.gfx.round(icon, 6.0, th.raise);
-                    self.gfx.round_stroke(icon, 6.0, th.line, 1.0);
-                    self.gfx.text(&letter, icon, lo.font(11.0, 700).align(Align::Center), th.dim);
+                    if lo.sun.is_some() {
+                        self.gfx.text(&letter, icon, lo.font(13.0, 600).align(Align::Center), if lit { th.pill_ink } else { th.text });
+                    } else {
+                        self.gfx.round(icon, 6.0, th.raise);
+                        self.gfx.round_stroke(icon, 6.0, th.line, 1.0);
+                        self.gfx.text(&letter, icon, lo.font(11.0, 700).align(Align::Center), th.dim);
+                    }
                 }
             }
-            if e.url == active {
+            if e.url == active && lo.sun.is_none() {
                 self.gfx.round_stroke(icon, 6.0, th.accent, 2.0);
             }
             if e.away {
@@ -3577,18 +3642,21 @@ impl Inner {
         let th = self.look.theme;
         let right = s.settings.sidebar_side == "right";
         let sh = if right { -8.0 } else { 8.0 };
-        self.gfx.round(R::new(sb.x + sh, sb.y, sb.w, sb.h), 0.0, th.shade.alpha(0.4));
+        if self.look.sun.is_none() {
+            self.gfx.round(R::new(sb.x + sh, sb.y, sb.w, sb.h), 0.0, th.shade.alpha(0.4));
+        }
         let area = if right { R::new(sb.x - 8.0, sb.y, sb.w + 8.0, sb.h) } else { R::new(sb.x, sb.y, sb.w + 8.0, sb.h) };
         self.floats.push((area, 0.0));
     }
 
     fn draw_sidebar(&mut self, s: &UiState) {
         let Some(sb) = self.sidebar() else { return };
-        let lo = self.look.clone();
-        let th = lo.theme;
         if self.hidden_sidebar(s) && self.side_slide > 0.01 {
             self.side_over_page(s, sb);
         }
+        let was = self.stand(On::Wall);
+        let lo = self.look.clone();
+        let th = lo.theme;
         if lo.ascii() {
             self.typed_sidebar(s, sb);
             return;
@@ -3597,6 +3665,8 @@ impl Inner {
             let pane = sb.inset(3.0, 3.0);
             self.gfx.round(pane, 16.0, theme::Color(1.0, 1.0, 1.0, 0.07));
             self.gfx.round_stroke(pane, 16.0, theme::Color(1.0, 1.0, 1.0, 0.12), 1.0);
+        } else if lo.sun.is_some() {
+            self.gfx.plane(sb, On::Wall);
         } else {
             self.gfx.fill(sb, th.side);
         }
@@ -3632,8 +3702,9 @@ impl Inner {
         self.draw_chips(s, sb, compact);
         self.told("tabs", |i| i.draw_tab_list(s, sb, compact));
         self.draw_footer(s, sb, compact);
-        self.told("notice", |i| i.draw_cards(s, sb, compact));
-        self.told("suggestions", |i| i.draw_suggestions(s));
+        self.told("notice", |i| i.upon(On::Card, |i| i.draw_cards(s, sb, compact)));
+        self.told("suggestions", |i| i.upon(On::Card, |i| i.draw_suggestions(s)));
+        self.stand(was);
     }
 
     fn draw_side_body(&mut self, s: &UiState) {
@@ -3646,14 +3717,25 @@ impl Inner {
             self.typed_sidebar(s, sb);
             return;
         }
-        self.gfx.fill(sb, lo.theme.side);
+        let was = self.stand(On::Wall);
+        self.wall(sb);
         let compact = s.compact();
         self.hit(R::new(sb.x, sb.y, sb.w, 6.0), Hit::Drag);
         self.draw_ws_row(s, sb, compact);
         self.draw_chips(s, sb, compact);
         self.told("tabs", |i| i.draw_tab_list(s, sb, compact));
         self.draw_footer(s, sb, compact);
-        self.told("notice", |i| i.draw_cards(s, sb, compact));
+        self.told("notice", |i| i.upon(On::Card, |i| i.draw_cards(s, sb, compact)));
+        self.stand(was);
+    }
+
+    /// The ground of a sidebar or a toolbar.
+    fn wall(&mut self, r: R) {
+        if self.look.sun.is_some() {
+            self.gfx.plane(r, On::Wall);
+        } else {
+            self.gfx.fill(r, self.look.theme.side);
+        }
     }
 
     fn draw_ws_row(&mut self, s: &UiState, sb: R, compact: bool) {
@@ -3673,12 +3755,14 @@ impl Inner {
         for (i, w) in s.workspaces.iter().enumerate() {
             let name = &w.name;
             let active = i == s.active_workspace;
-            let tw = (self.gfx.measure_own(name, lo.font(12.0, 500)) + 20.0).min(cap).max(44.0);
+            let colour = workspace_colour(th.dark, &w.colour);
+            let lead = if colour.is_some() { 7.0 } else { 0.0 };
+            let tw = (self.gfx.measure_own(name, lo.font(12.0, 500)) + 20.0 + lead).min(cap).max(44.0);
             let r = R::new(wx, ws_y, tw, ws_h);
             let hit = Hit::Workspace(i);
             let hov = self.is_hover(&hit);
             let a = self.motion.hover(Id::Workspace(i), if hov { 1.0 } else { 0.0 });
-            let label = R::new(r.x + 8.0, r.y, r.w - 16.0, r.h);
+            let label = R::new(r.x + 8.0 + lead, r.y, r.w - 16.0 - lead, r.h);
             if active {
                 self.gfx.round(r, lo.r_sm + 1.0, th.raise);
                 self.gfx.text_own(name, label, lo.font(12.0, 600).align(Align::Center), th.text);
@@ -3688,8 +3772,8 @@ impl Inner {
                 }
                 self.gfx.text_own(name, label, lo.font(12.0, 500).align(Align::Center), if hov { th.text } else { th.dim });
             }
-            if let Some(c) = workspace_colour(th.dark, &w.colour) {
-                self.gfx.circle(r.x + 7.0, r.y + r.h / 2.0, 3.0, c);
+            if let Some(c) = colour {
+                self.gfx.circle(r.x + 8.0, r.y + r.h / 2.0, 3.0, c);
             }
             self.hit(r, hit);
             wx += tw + 6.0;
@@ -3721,8 +3805,12 @@ impl Inner {
         let focused = self.editing;
         let orad = lo.round(o.h);
         let (icon_y, plate_y) = (o.y + (o.h - 16.0) / 2.0, o.y + (o.h - 24.0) / 2.0);
-        self.gfx.round(o, orad, if hov && !focused { th.raise.mix(th.hover, 0.5) } else { th.raise });
-        if focused {
+        let cut = self.sun_field(o, 3.0, focused);
+        if !cut {
+            self.gfx.round(o, orad, if hov && !focused { th.raise.mix(th.hover, 0.5) } else { th.raise });
+        }
+        if cut {
+        } else if focused {
             self.gfx.round_stroke(o, orad, th.text.alpha(0.85), 1.5);
         } else {
             self.gfx.round_stroke(o, orad, th.line, 1.0);
@@ -3733,7 +3821,7 @@ impl Inner {
             self.gfx.icon("search", o.x + (o.w - 16.0) / 2.0, icon_y, 16.0, th.dim);
         } else {
             let icon = if secure && !focused { "lock" } else if site && !focused { "globe" } else { "search" };
-            let plate = R::new(o.x + 4.0, plate_y, 28.0, 24.0);
+            let plate = if cut { R::new(o.x + 6.0, plate_y + 1.0, 24.0, 21.0) } else { R::new(o.x + 4.0, plate_y, 28.0, 24.0) };
             let hov = self.is_hover(&Hit::SiteInfo) || self.site_open;
             if site && !focused && hov {
                 self.gfx.round(plate, 7.0, th.hover);
@@ -3812,8 +3900,14 @@ impl Inner {
         let th = lo.theme;
         let typed = lo.ascii().then(|| self.typed_side(s, sb, compact));
         let row_h = if typed.is_some() { self.cell().1 } else { lo.tab_row_h };
-        let step = if typed.is_some() { row_h } else { row_h + 1.0 };
-        let pad = if compact { 6.0 } else { 8.0 };
+        let sun = lo.sun.is_some();
+        let step = if typed.is_some() { row_h } else if sun { row_h + 7.0 } else { row_h + 1.0 };
+        let pad = match (sun, compact) {
+            (false, true) => 6.0,
+            (false, false) => 8.0,
+            (true, true) => 9.0,
+            (true, false) => 12.0,
+        };
         let offer = !compact && (!s.listen.is_empty() || !s.kdbx.is_empty());
         let base = if lo.kind.top_toolbar() {
             8.0 + if offer { 32.0 } else { 0.0 }
@@ -3853,19 +3947,20 @@ impl Inner {
             self.gfx.rule(sb.x - cw, sb.right() + cw, y + row_h / 2.0, false, th.line);
             y += row_h;
         } else if !pins.is_empty() {
-            let cols = if compact { 1 } else { (((sb.w - 2.0 * pad) + 4.0) / 44.0).floor().max(1.0) as usize };
-            let tw = ((sb.w - 2.0 * pad) - 4.0 * (cols as f32 - 1.0)) / cols as f32;
+            let (gap, least, high) = if sun { (9.0, 49.0, 30.0) } else { (4.0, 44.0, 34.0) };
+            let cols = if compact { 1 } else { (((sb.w - 2.0 * pad) + gap) / least).floor().max(1.0) as usize };
+            let tw = ((sb.w - 2.0 * pad) - gap * (cols as f32 - 1.0)) / cols as f32;
             for (i, t) in pins.iter().enumerate() {
-                let r = R::new(sb.x + pad + (i % cols) as f32 * (tw + 4.0), y + (i / cols) as f32 * 38.0, tw, 34.0);
+                let r = R::new(sb.x + pad + (i % cols) as f32 * (tw + gap), y + (i / cols) as f32 * (high + gap), tw, high);
                 self.draw_tab(t, r, s, true, wf);
             }
-            y += ((pins.len() + cols - 1) / cols) as f32 * 38.0 + 4.0;
+            y += pins.len().div_ceil(cols) as f32 * (high + gap) + 4.0;
             self.gfx.line(sb.x + pad, y, sb.right() - pad, y, th.line.alpha(wf), 1.0);
             y += 9.0;
         }
         if !compact && typed.is_none() {
             let name = s.workspaces.get(s.active_workspace).filter(|_| s.workspaces.len() > 1).map(|w| w.name.clone()).unwrap_or_else(|| "Tabs".into());
-            let lr = R::new(sb.x + pad + 8.0, y + 2.0, sb.w - 2.0 * pad - 44.0, 20.0);
+            let lr = R::new(sb.x + pad + if sun { 0.0 } else { 8.0 }, y + 2.0, sb.w - 2.0 * pad - 44.0, 20.0);
             self.label(&name, lr, th.faint.alpha(wf));
             let plus = R::new(sb.right() - pad - 26.0, y, 24.0, 24.0);
             let hp = self.is_hover(&Hit::NewTab);
@@ -3879,7 +3974,7 @@ impl Inner {
         let mut rows: Vec<(Row<'_>, f32)> = folder_rows(&rests, s.active).into_iter().map(|r| (r, step)).collect();
         for (i, g) in groups.iter().enumerate() {
             if i == 0 || !compact {
-                rows.push((Row::Header(g.head), if typed.is_some() { if compact { row_h } else { 2.0 * row_h } } else if compact { 6.0 } else { 26.0 }));
+                rows.push((Row::Header(g.head), if typed.is_some() { if compact { row_h } else { 2.0 * row_h } } else if compact { 6.0 } else if sun { 30.0 } else { 26.0 }));
             }
             for t in &g.tabs {
                 rows.push((Row::Tab(t), step));
@@ -3899,6 +3994,7 @@ impl Inner {
         if let Some(n) = rows.iter().position(|(r, _)| matches!(r, Row::Tab(t) if t.id == s.active))
             && !self.drag.as_ref().is_some_and(|d| d.moved && d.id == s.active)
             && typed.is_none()
+            && !sun
         {
             let slid = self.motion.spring(Id::Named("active-y"), Prop::Y, want[n], 220);
             let d = match &rows[n].0 {
@@ -4267,6 +4363,10 @@ impl Inner {
 
     fn card_in(&mut self, name: &'static str) -> bool {
         self.card_name.set(name);
+        self.under = self.on;
+        if !name.starts_with("lock") {
+            self.stand(On::Card);
+        }
         self.gfx.tell(|| access::Note::Open(name));
         let a = self.motion.enter(Id::Named(name), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic);
         let moving = a < 0.999;
@@ -4276,8 +4376,9 @@ impl Inner {
         moving
     }
 
-    fn card_out(&self, faded: bool) {
+    fn card_out(&mut self, faded: bool) {
         self.card_name.set("");
+        self.stand(self.under);
         self.gfx.tell(|| access::Note::Shut);
         if faded {
             self.gfx.end_fade();
@@ -4400,7 +4501,9 @@ impl Inner {
         self.hit(x, Hit::SayClose);
         let field = R::new(card.x + 12.0, card.y + 42.0, card.w - 24.0, 38.0);
         self.gfx.round(field, lo.r_md + 2.0, th.bg);
-        self.gfx.round_stroke(field, lo.r_md + 2.0, th.text.alpha(0.85), 1.5);
+        if lo.sun.is_none() {
+            self.gfx.round_stroke(field, lo.r_md + 2.0, th.text.alpha(0.85), 1.5);
+        }
         if wide_text(self.say_edit).is_empty() {
             self.gfx.text("Tell it what to do", R::new(field.x + 10.0, field.y, field.w - 20.0, field.h), lo.font(12.5, 400), th.faint);
         }
@@ -4596,6 +4699,9 @@ impl Inner {
         if !live.is_empty() {
             let (got, total): (i64, i64) = live.iter().fold((0, 0), |a, d| (a.0 + d.received, a.1 + d.total.max(0)));
             let p = if total > 0 { got as f32 / total as f32 } else { 0.0 };
+            if self.look.sun.is_some() {
+                self.gfx.sink(R::new(dl.x + 6.0, dl.bottom() - 5.0, 16.0, 4.0), 1.0, 1.0, p.min(1.0), th.accent);
+            }
             self.gfx.ring(dl.x + 14.0, dl.y + 14.0, 10.0, 10.0, self.look.track(), 1.5);
             if p > 0.0 {
                 let p = self.motion.tween(Id::Named("dl-ring"), Prop::Progress, p.min(1.0), 220, Ease::OutCubic);
@@ -4609,8 +4715,12 @@ impl Inner {
             let d = 13.0;
             let bx = dl.x + 14.0 + 9.0 - d / 2.0;
             let by = dl.y + 14.0 - 9.0 - d / 2.0;
-            self.gfx.circle(bx + d / 2.0, by + d / 2.0, d / 2.0, th.accent);
-            self.gfx.text(&t, R::new(bx, by + 0.5, d, d), self.look.font(9.0, 700).align(Align::Center), th.bg);
+            if self.look.sun.is_some() {
+                self.gfx.text(&t, R::new(bx - 2.0, by, d + 6.0, d), self.look.font(12.0, 600).align(Align::Center), th.accent);
+            } else {
+                self.gfx.circle(bx + d / 2.0, by + d / 2.0, d / 2.0, th.accent);
+                self.gfx.text(&t, R::new(bx, by + 0.5, d, d), self.look.font(9.0, 700).align(Align::Center), th.bg);
+            }
         } else if s.dl_unseen {
             self.gfx.circle(dl.right() - 4.0, dl.y - 1.0, 3.0, th.accent);
         }
@@ -4695,10 +4805,14 @@ impl Inner {
                 SuggKind::Url(_, false) => ("clock", "History"),
             };
             self.gfx.icon(icon, r.x + 10.0, r.y + 9.0, 16.0, th.faint.alpha(a));
-            let ht = lang::t(hint).to_uppercase();
-            let hw = self.gfx.measure_tracked(&ht, lo.label, lo.label_track) + 12.0;
+            let (ht, hf, track) = if lo.sun.is_some() {
+                (lang::t(hint).into_owned(), lo.font(12.0, 400), 0.0)
+            } else {
+                (lang::t(hint).to_uppercase(), lo.label, lo.label_track)
+            };
+            let hw = self.gfx.measure_tracked(&ht, hf, track) + 12.0;
             self.gfx.text_own(&sg.label, R::new(r.x + 36.0, r.y, r.w - 36.0 - hw - 8.0, 34.0), lo.font(13.0, 400), th.text.alpha(a));
-            self.gfx.text_tracked(&ht, R::new(r.right() - hw, r.y + 10.0, hw - 6.0, 16.0), lo.label, th.faint.alpha(a), lo.label_track);
+            self.gfx.text_tracked(&ht, R::new(r.right() - hw, r.y + 10.0, hw - 6.0, 16.0), hf, th.faint.alpha(a), track);
             if !sg.detail.is_empty() {
                 self.gfx.text_own(&sg.detail, R::new(r.x + 36.0, r.y + 27.0, r.w - 44.0, 18.0), lo.font(11.5, 400), th.dim.alpha(a));
             }
@@ -4724,7 +4838,9 @@ impl Inner {
         let h = self.motion.hover(Id::Tab(t.id), if hov { 1.0 } else { 0.0 }).min(1.0);
         let pressed = self.press.as_ref() == Some(&h_);
         let rad = lo.round(r.h);
-        if pinned {
+        if lo.sun.is_some() {
+            self.sun_tab(t, r, s, h, alpha);
+        } else if pinned {
             let lit = th.raise.mix(th.hover, h * 0.6);
             let c = if t.status == "off" && !active { lit.alpha(0.55 + 0.45 * h) } else { lit };
             self.gfx.round(r, lo.r_md, c.alpha(alpha));
@@ -4756,13 +4872,14 @@ impl Inner {
             return;
         }
         let compact = s.compact();
+        let sun = lo.sun.is_some();
         let active = t.id == s.active;
         let asleep = matches!(t.status, "asleep" | "off" | "crashed");
         let dim = if asleep { lo.asleep() } else { 1.0 };
         let (fx, fy) = if pinned || compact { (r.x + (r.w - 16.0) / 2.0, r.y + (r.h - 16.0) / 2.0) } else { (r.x + 9.0, r.y + (r.h - 16.0) / 2.0) };
         let fav = R::new(fx, fy, 16.0, 16.0);
         if t.veiled {
-            let ink = if active && !pinned { th.pill_ink } else { th.dim };
+            let ink = if active && (sun || !pinned) { th.pill_ink } else { th.dim };
             self.gfx.icon("lock", fav.x + 1.0, fav.y + 1.0, 14.0, ink.alpha(alpha));
         } else if t.loading {
             let phase = (self.born.elapsed().as_secs_f32() / 0.8).fract();
@@ -4773,15 +4890,20 @@ impl Inner {
             match bmp {
                 Some(b) => self.gfx.draw_bitmap(&b, fav, alpha * dim),
                 None => {
-                    let on_pill = active && !pinned;
+                    let on_pill = active && (sun || !pinned);
                     if t.status == "new" {
                         let ink = if on_pill { th.pill_ink } else { th.dim };
                         self.gfx.icon("home", fav.x + 1.0, fav.y + 1.0, 14.0, ink.alpha(alpha));
                     } else {
                         let letter = host(&t.url).chars().next().unwrap_or('·').to_uppercase().to_string();
-                        self.gfx.round(fav, 5.0, th.raise.alpha(alpha * dim));
-                        self.gfx.round_stroke(fav, 5.0, th.line.alpha(alpha * dim), 1.0);
-                        self.gfx.text(&letter, fav, lo.font(9.5, 650).align(Align::Center), th.dim.alpha(alpha * dim));
+                        if sun {
+                            let ink = if on_pill { th.pill_ink } else if asleep { th.dim } else { th.text };
+                            self.gfx.text(&letter, fav, lo.font(13.0, 600).align(Align::Center), ink.alpha(alpha));
+                        } else {
+                            self.gfx.round(fav, 5.0, th.raise.alpha(alpha * dim));
+                            self.gfx.round_stroke(fav, 5.0, th.line.alpha(alpha * dim), 1.0);
+                            self.gfx.text(&letter, fav, lo.font(9.5, 650).align(Align::Center), th.dim.alpha(alpha * dim));
+                        }
                     }
                 }
             }
@@ -4793,12 +4915,18 @@ impl Inner {
             self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, th.accent.alpha(0.5 * alpha));
         }
         if t.private && (pinned || compact) {
-            self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, style::private_mark(th.dark).alpha(alpha));
+            self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, self.look.private_mark().alpha(alpha));
         }
         if (t.audio || t.muted || t.call) && pinned {
             let b = R::new(r.right() - 15.0, r.y + 1.0, 14.0, 14.0);
-            self.gfx.round(b, 4.0, th.bg);
-            self.gfx.icon(sound_icon(t), b.x + 2.0, b.y + 2.0, 10.0, th.dim);
+            if sun && t.audio && !t.muted {
+                self.sun_bars(r.right() - 9.0, r.bottom() - 9.0, self.live_on(active));
+            } else {
+                if !sun {
+                    self.gfx.round(b, 4.0, th.bg);
+                }
+                self.gfx.icon(sound_icon(t), b.x + 2.0, b.y + 2.0, 10.0, if sun { self.sound_ink(t, active) } else { th.dim });
+            }
             self.hit(b, Hit::TabSnd(t.id));
         }
         if pinned {
@@ -4823,8 +4951,12 @@ impl Inner {
             if self.is_hover(&Hit::TabSnd(t.id)) {
                 self.gfx.round(b, lo.r_sm, if active { th.pill_ink.alpha(0.14 * alpha) } else { th.press.alpha(alpha) });
             }
-            let ink = if active { th.pill_ink.alpha(0.75) } else { th.faint };
-            self.gfx.icon(sound_icon(t), b.x + 4.0, b.y + 4.0, 14.0, ink.alpha(alpha));
+            let ink = if sun { self.sound_ink(t, active) } else if active { th.pill_ink.alpha(0.75) } else { th.faint };
+            if sun && t.audio && !t.muted {
+                self.sun_bars(b.x + 11.0, b.y + 11.0, ink.alpha(alpha));
+            } else {
+                self.gfx.icon(sound_icon(t), b.x + 4.0, b.y + 4.0, 14.0, ink.alpha(alpha));
+            }
             self.hit(b, Hit::TabSnd(t.id));
             right = b.x - 2.0;
         }
@@ -4868,6 +5000,12 @@ impl Inner {
         let tag_ink = if active { th.pill_ink.alpha(0.7) } else { th.faint };
         let tag_line = if active { th.pill_ink.alpha(0.3) } else { th.line };
         let tag = |me: &mut Self, text: &str, right: f32| -> f32 {
+            if sun {
+                let f = lo.font(12.0, 400);
+                let w = me.gfx.measure_own(text, f) + 4.0;
+                me.gfx.text_own(text, R::new(right - w, r.y, w, r.h), f.align(Align::Right), if active { th.pill_ink.alpha(0.8) } else { th.dim }.alpha(alpha));
+                return right - w - 6.0;
+            }
             let f = lo.mono_at(9.0, 600);
             let w = me.gfx.measure_tracked(text, f, 0.9) + 12.0;
             let b = R::new(right - w, badge_y, w, 16.0);
@@ -4882,9 +5020,9 @@ impl Inner {
             right = tag(self, &lang::t("AI OK"), right);
         }
         if let Some(m) = t.burn {
-            right = tag(self, &format!("{m} MIN"), right);
+            right = tag(self, &if sun { format!("{m} min") } else { format!("{m} MIN") }, right);
         } else if t.private {
-            right = tag(self, &lang::t("PRIVATE"), right);
+            right = tag(self, &lang::t(if sun { "Private" } else { "PRIVATE" }), right);
         }
         if t.split {
             let b = R::new(right - 18.0, badge_y, 16.0, 16.0);
@@ -4912,20 +5050,20 @@ impl Inner {
             let h = host(&t.url);
             if h.is_empty() { lang::t("Untitled").into_owned() } else { h }
         };
-        let c = if active { th.pill_ink } else if self.is_hover(&Hit::Tab(t.id)) { th.text } else { th.dim };
-        let f = if active { lo.font(13.0, 500) } else { lo.font(13.0, 400) };
+        let c = if active { th.pill_ink } else if self.is_hover(&Hit::Tab(t.id)) || sun && !asleep { th.text } else { th.dim };
+        let f = lo.font(13.0, if active { if sun { 600 } else { 500 } } else { 400 });
         self.gfx.text_own(&title, R::new(r.x + 34.0, r.y, (right - r.x - 34.0).max(0.0), r.h), f, c.alpha(alpha * dim));
     }
 
     fn draw_top(&mut self, s: &UiState) {
         let Some((strip, tool, bm)) = self.top_rows() else { return };
         let lo = self.look.clone();
-        let th = lo.theme;
         let all = R::new(0.0, 0.0, tool.w, tool.bottom() + bm.map_or(0.0, |b| b.h));
+        let was = self.stand(On::Wall);
         if lo.ascii() {
             self.ground(all);
         } else {
-            self.gfx.fill(all, th.side);
+            self.wall(all);
         }
         if let Some(strip) = strip {
             self.told("tabs", |i| i.draw_strip(s, strip));
@@ -4935,10 +5073,11 @@ impl Inner {
             self.draw_bm_bar(s, bm);
         }
         if let Some(area) = self.float_area() {
-            self.told("notice", |i| i.draw_cards(s, area, false));
+            self.told("notice", |i| i.upon(On::Card, |i| i.draw_cards(s, area, false)));
         }
         self.draw_footer_overlays(s);
-        self.told("suggestions", |i| i.draw_suggestions(s));
+        self.told("suggestions", |i| i.upon(On::Card, |i| i.draw_suggestions(s)));
+        self.stand(was);
     }
 
     fn draw_strip(&mut self, s: &UiState, area: R) {
@@ -5034,8 +5173,12 @@ impl Inner {
             return;
         }
         let rad = lo.round(r.h);
-        let on_pill = active && !pinned;
-        if pinned {
+        let sun = lo.sun.is_some();
+        let on_pill = active && (sun || !pinned);
+        let r = if sun { R::new(r.x + 1.0, r.y + 2.0, (r.w - if pinned { 3.0 } else { 7.0 }).max(18.0), r.h - 6.0) } else { r };
+        if sun {
+            self.sun_tab(t, r, s, h, 1.0);
+        } else if pinned {
             let lit = th.raise.mix(th.hover, h * 0.6);
             let c = if t.status == "off" && !active { lit.alpha(0.55 + 0.45 * h) } else { lit };
             self.gfx.round(r, lo.r_md, c);
@@ -5054,8 +5197,9 @@ impl Inner {
         let fav = R::new(fx, fy, 16.0, 16.0);
         let asleep = matches!(t.status, "asleep" | "off" | "crashed");
         let dim = if asleep { lo.asleep() } else { 1.0 };
+        'sign: {
         if t.veiled {
-            self.gfx.icon("lock", fav.x + 1.0, fav.y + 1.0, 14.0, th.dim);
+            self.gfx.icon("lock", fav.x + 1.0, fav.y + 1.0, 14.0, ink(th.dim));
         } else if t.loading {
             let phase = (self.born.elapsed().as_secs_f32() / 0.8).fract();
             self.gfx.spinner(fx + 8.0, fy + 8.0, 6.5, phase, self.look.track(), th.accent);
@@ -5069,23 +5213,34 @@ impl Inner {
                 }
                 None => {
                     let letter = host(&t.url).chars().next().unwrap_or('·').to_uppercase().to_string();
+                    if sun {
+                        self.gfx.text(&letter, fav, lo.font(13.0, 600).align(Align::Center), ink(if asleep { th.dim } else { th.text }));
+                        break 'sign;
+                    }
                     self.gfx.round(fav, 5.0, th.raise.alpha(dim));
                     self.gfx.round_stroke(fav, 5.0, th.line.alpha(dim), 1.0);
                     self.gfx.text(&letter, fav, lo.font(9.5, 650).align(Align::Center), th.dim.alpha(dim));
                 }
             }
         }
+        }
         if t.agent {
             self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, th.accent);
         }
         if t.private {
-            self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, style::private_mark(th.dark));
+            self.gfx.circle(r.right() - 5.0, r.y + 5.0, 3.0, self.look.private_mark());
         }
         if pinned {
             if t.audio || t.muted || t.call {
                 let b = R::new(r.right() - 13.0, r.y + 1.0, 12.0, 12.0);
-                self.gfx.round(b, 4.0, th.side);
-                self.gfx.icon(sound_icon(t), b.x + 1.0, b.y + 1.0, 10.0, th.dim);
+                if !sun {
+                    self.gfx.round(b, 4.0, th.side);
+                }
+                if sun && t.audio && !t.muted {
+                    self.sun_bars(r.right() - 8.0, r.bottom() - 8.0, self.live_on(active));
+                } else {
+                    self.gfx.icon(sound_icon(t), b.x + 1.0, b.y + 1.0, 10.0, if sun { self.sound_ink(t, active) } else { th.dim });
+                }
                 self.hit(b, Hit::TabSnd(t.id));
             }
             self.draw_pin_home(t, r);
@@ -5112,7 +5267,11 @@ impl Inner {
             if self.is_hover(&Hit::TabSnd(t.id)) {
                 self.gfx.round(b, lo.round(20.0), if on_pill { th.pill_ink.alpha(0.18) } else { th.press });
             }
-            self.gfx.icon(sound_icon(t), b.x + 3.0, b.y + 3.0, 14.0, ink(th.dim));
+            if sun && t.audio && !t.muted {
+                self.sun_bars(b.x + 10.0, b.y + 10.0, self.live_on(active));
+            } else {
+                self.gfx.icon(sound_icon(t), b.x + 3.0, b.y + 3.0, 14.0, if sun { self.sound_ink(t, active) } else { ink(th.dim) });
+            }
             self.hit(b, Hit::TabSnd(t.id));
             right = b.x - 2.0;
         }
@@ -5152,9 +5311,14 @@ impl Inner {
             let h = host(&t.url);
             if h.is_empty() { lang::t("Untitled").into_owned() } else { h }
         };
-        let c = ink(if hov { th.text } else { th.dim });
+        let c = ink(if hov || sun && !asleep { th.text } else { th.dim });
         let c = if asleep { c.alpha(self.look.asleep()) } else { c };
-        self.gfx.text_own(&title, R::new(fx + 24.0, r.y, (right - fx - 24.0).max(0.0), r.h), lo.font(12.5, if on_pill { 550 } else { 450 }), c);
+        let f = if sun { lo.font(13.0, if on_pill { 600 } else { 400 }) } else { lo.font(12.5, if on_pill { 550 } else { 450 }) };
+        // Half a letter says nothing.
+        let room = right - fx - 24.0;
+        if room >= 16.0 {
+            self.gfx.text_own(&title, R::new(fx + 24.0, r.y, room, r.h), f, c);
+        }
         let _ = s;
     }
 
@@ -5166,7 +5330,9 @@ impl Inner {
             self.typed_toolbar(s);
             return;
         }
-        self.gfx.fill(tool, th.side);
+        if lo.sun.is_none() || lo.kind.sidebar() {
+            self.wall(tool);
+        }
         self.hit(tool, Hit::Drag);
         let compact = s.compact();
         let size = if compact { 28.0 } else { 30.0 };
@@ -5197,7 +5363,7 @@ impl Inner {
     fn draw_bm_bar(&mut self, s: &UiState, bm: R) {
         let lo = self.look.clone();
         let th = lo.theme;
-        if !lo.ascii() {
+        if !lo.ascii() && lo.sun.is_none() {
             self.gfx.fill(bm, th.side);
             self.gfx.line(bm.x, bm.y, bm.right(), bm.y, th.line, 1.0);
         }
@@ -5324,6 +5490,9 @@ impl Inner {
             self.typed_ntp(s);
             return;
         }
+        if lo.sun.is_some() {
+            return self.sun_ntp(st, s);
+        }
         if lo.ntp_bg != style::NtpBg::Wallpaper && lo.style != theme::Style::Glass {
             self.gfx.fill(st, th.bg);
         }
@@ -5409,7 +5578,7 @@ impl Inner {
             }
         }
         if let Some(t) = s.active_tab().filter(|t| t.private) {
-            let mark = style::private_mark(th.dark);
+            let mark = self.look.private_mark();
             self.gfx.text(
                 &private_line(t.burn),
                 R::new(x0 + 4.0, field.y - 22.0, field.w, 18.0),
@@ -5453,9 +5622,11 @@ impl Inner {
         let w = (self.gfx.measure(&text, f) + 20.0).min(sw * 0.6).max(40.0);
         let r = R::new(sx + 8.0, sy + sh - 8.0 - 26.0, w, 26.0);
         let th = self.look.theme;
-        self.floats.push((r, 13.0));
-        self.gfx.round(r, 13.0, th.solid(th.raise));
-        self.gfx.round_stroke(r, 13.0, th.line, 1.0);
+        if !self.note_sheet(r) {
+            self.floats.push((r, 13.0));
+            self.gfx.round(r, 13.0, th.solid(th.raise));
+            self.gfx.round_stroke(r, 13.0, th.line, 1.0);
+        }
         self.gfx.text(&text, R::new(r.x + 10.0, r.y, r.w - 20.0, r.h), f, th.dim);
     }
 
@@ -5481,9 +5652,11 @@ impl Inner {
         let w = (tw + tt + 46.0 + aw + gw + gap + 30.0).min(sw - 24.0).max(240.0);
         let h = 38.0;
         let r = R::new(sx + (sw - w) / 2.0, sy + 12.0, w, h);
-        self.floats.push((r, lo.r_card));
-        self.gfx.round(r, lo.r_card, th.solid(th.raise));
-        self.gfx.round_stroke(r, lo.r_card, th.line, 1.0);
+        if !self.note_sheet(r) {
+            self.floats.push((r, lo.r_card));
+            self.gfx.round(r, lo.r_card, th.solid(th.raise));
+            self.gfx.round_stroke(r, lo.r_card, th.line, 1.0);
+        }
         self.gfx.circle(r.x + 20.0, r.y + h / 2.0, 3.5, th.accent);
         self.gfx.text(head, R::new(r.x + 32.0, r.y, tw + 2.0, h), fw, th.text);
         self.gfx.text(&target, R::new(r.x + 34.0 + tw, r.y, tt + 2.0, h), lo.font(12.5, 450), th.dim);
@@ -5507,6 +5680,9 @@ impl Inner {
             self.typed_card(r);
             return;
         }
+        if self.sheet(r, if self.card_name.get() == "menu" { sundial::MENU } else { sundial::CARD }, a) {
+            return;
+        }
         self.floats.push((r, self.look.r_card));
         let lo = &self.look;
         let th = lo.theme;
@@ -5519,6 +5695,9 @@ impl Inner {
         let th = self.theme;
         if hit.is_some() {
             self.gfx.tell(|| access::Note::Switch(on));
+        }
+        if self.look.sun.is_some() {
+            return self.sun_switch(r, on, key, a, hit);
         }
         if let Some(c) = self.look.cells() {
             self.gfx.toggle(r.right() - 6.0 * self.cell().0, r.y + r.h / 2.0, on, th.text, th.accent, th.dim, c.edge);
@@ -5557,7 +5736,7 @@ impl Inner {
             }
             theme::Style::Precise => self.gfx.round_stroke(ring, 12.0, th.accent, 1.5),
             theme::Style::Ascii => self.gfx.round_stroke(ring, 0.0, th.accent, 1.0),
-            theme::Style::Signal => self.gfx.round(ring, 34.0, th.raise),
+            theme::Style::Signal | theme::Style::Sundial => self.gfx.round(ring, 34.0, th.raise),
         }
         let ink = if lo.style == theme::Style::Precise { th.accent } else { th.text };
         self.gfx.icon("lock", cx - 13.0, top - 13.0, 26.0, ink);
@@ -5587,6 +5766,9 @@ impl Inner {
 
     fn pill_button(&mut self, r: R, label: &str, hit: Hit, primary: bool, a: f32) {
         let r = self.even_pill(r, label);
+        if self.look.sun.is_some() {
+            return self.sun_button(r, label, hit, primary, a);
+        }
         let lo = self.look.clone();
         let th = lo.theme;
         let hov = self.is_hover(&hit);
@@ -5608,6 +5790,14 @@ impl Inner {
     fn seg_cells(&mut self, r: R, cells: &[(&str, Hit)], cur: Option<usize>) {
         let lo = self.look.clone();
         let th = lo.theme;
+        if lo.sun.is_some() {
+            let w = (r.w - 8.0 * (cells.len() as f32 - 1.0)) / cells.len() as f32;
+            for (n, (label, h)) in cells.iter().enumerate() {
+                self.gfx.tell(|| access::Note::Choice(cur == Some(n)));
+                self.sun_choice(R::new(r.x + n as f32 * (w + 8.0), r.y + 1.0, w, r.h - 4.0), label, cur == Some(n), h.clone());
+            }
+            return;
+        }
         if !lo.ascii() {
             self.gfx.round(r, lo.round(r.h), th.bg);
             self.gfx.round_stroke(r, lo.round(r.h), th.line, 1.0);
@@ -5629,6 +5819,12 @@ impl Inner {
 
     fn tag(&self, text: &str, right: f32, cy: f32, c: theme::Color) -> f32 {
         let lo = &self.look;
+        if lo.sun.is_some() {
+            let f = lo.font(12.0, 400);
+            let w = self.gfx.measure(text, f) + 4.0;
+            self.gfx.text(text, R::new(right - w, cy - 9.0, w, 18.0), f.align(Align::Right), c);
+            return right - w - 4.0;
+        }
         let t = lang::t(text).to_uppercase();
         let w = self.gfx.measure_tracked(&t, lo.label, lo.label_track) + 14.0;
         let r = R::new(right - w, cy - 9.0, w, 18.0);
@@ -5654,7 +5850,7 @@ impl Inner {
         for (n, cell) in geo.cells.iter().enumerate() {
             let (ox, oy) = geo.grid.origin(n);
             let cr = R::new(ox, top + oy, geo.grid.cell_w(), geo.grid.row_h());
-            let tile = R::new(cr.x, cr.y, cr.w, if lo.ascii() { cr.h * 2.0 / 3.0 } else { NTP_CARD_H });
+            let tile = R::new(cr.x, cr.y, cr.w, if lo.ascii() { cr.h * 2.0 / 3.0 } else if lo.sun.is_some() { sundial::TILE_H } else { NTP_CARD_H });
             let (hit, name, url, dim) = match *cell {
                 Cell::Tile(i) => {
                     let sc = &s.settings.shortcuts[i];
@@ -5671,10 +5867,12 @@ impl Inner {
             let me = lifted == Some(n) && matches!(cell, Cell::Tile(_));
             let hv = self.motion.hover(Id::Dial(n), if hov && !me { 1.0 } else { 0.0 });
             let a = t3 * if me { 0.3 } else if dim && !hov { 0.6 } else { 1.0 };
-            let lift = if lo.ascii() { 0.0 } else { hv * 2.0 };
+            let lift = if lo.ascii() || lo.sun.is_some() { 0.0 } else { hv * 2.0 };
             let tile = R::new(tile.x, tile.y - lift, tile.w, tile.h);
             if lo.ascii() {
                 self.typed_tile(tile, (!matches!(cell, Cell::Add)).then_some(n), &name, &url, hov);
+            } else if lo.sun.is_some() {
+                self.sun_tile(tile, n, &name, &url, matches!(cell, Cell::Add), hv, a);
             } else {
                 self.draw_dial_tile(tile, &name, &url, matches!(cell, Cell::Add), hv, a);
             }
@@ -5695,7 +5893,7 @@ impl Inner {
             self.gfx.text(
                 "Your most visited sites. Hover one to keep it here.",
                 R::new(geo.field.x, y, geo.field.w, 18.0),
-                lo.font(12.0, 450).align(Align::Center),
+                lo.font(12.0, 450).align(if lo.sun.is_some() { Align::Left } else { Align::Center }),
                 th.faint.alpha(t3),
             );
         }
@@ -5703,8 +5901,13 @@ impl Inner {
             && let Some(sc) = s.settings.shortcuts.get(from)
         {
             let w = geo.grid.cell_w();
-            let t = R::new(self.mouse.0 - w / 2.0, self.mouse.1 - NTP_CARD_H / 2.0, w, NTP_CARD_H);
-            self.draw_dial_tile(t, &speeddial::label(sc), &sc.url, false, 1.0, 0.95);
+            let h = if lo.sun.is_some() { sundial::TILE_H } else { NTP_CARD_H };
+            let t = R::new(self.mouse.0 - w / 2.0, self.mouse.1 - h / 2.0, w, h);
+            if lo.sun.is_some() {
+                self.sun_tile(t, 0, &speeddial::label(sc), &sc.url, false, 1.0, 1.0);
+            } else {
+                self.draw_dial_tile(t, &speeddial::label(sc), &sc.url, false, 1.0, 0.95);
+            }
         }
     }
 
@@ -5734,9 +5937,11 @@ impl Inner {
             let when = format!("{} of {}", crate::progress::clock(sp.pos), crate::progress::clock(sp.len));
             self.gfx.text(&when, R::new(r.x + 48.0, r.y + 27.0, w, 16.0), lo.font(11.5, 450), th.faint.alpha(t3));
             let bar = R::new(r.x + 48.0, r.bottom() - 13.0, r.w - 62.0, 3.0);
-            self.gfx.round(bar, 1.5, self.look.track().alpha(t3));
             let done = (sp.pos / sp.len.max(1.0)).clamp(0.0, 1.0) as f32;
-            self.gfx.round(R::new(bar.x, bar.y, (bar.w * done).max(3.0), 3.0), 1.5, th.text.alpha(0.7 * t3));
+            if !self.sun_meter(R::new(bar.x, bar.y - 1.0, bar.w, 5.0), done, false, t3) {
+                self.gfx.round(bar, 1.5, self.look.track().alpha(t3));
+                self.gfx.round(R::new(bar.x, bar.y, (bar.w * done).max(3.0), 3.0), 1.5, th.text.alpha(0.7 * t3));
+            }
             self.hit(r, open);
             let x = R::new(r.right() - 32.0, r.y + 8.0, 24.0, 24.0);
             if over {
@@ -6884,9 +7089,20 @@ pub fn today() -> String {
     format!("{}-{:02}-{:02}", d.year, d.month, d.day)
 }
 
+/// The hour of the day, with the minutes in it.
+pub fn hour_now() -> f32 {
+    let n = local_now();
+    n.h as f32 + n.m as f32 / 60.0
+}
+
 fn local_now() -> Now {
     use windows::Win32::System::SystemInformation::GetLocalTime;
     let t = unsafe { GetLocalTime() };
+    #[cfg(debug_assertions)]
+    if let Some(h) = std::env::var("LUMEN_TEST_HOUR").ok().and_then(|v| v.parse::<f32>().ok()) {
+        let m = (h * 60.0).round() as u16;
+        return Now { h: m / 60 % 24, m: m % 60, s: 0, dow: t.wDayOfWeek as usize % 7, day: t.wDay, month: t.wMonth, year: t.wYear };
+    }
     Now { h: t.wHour, m: t.wMinute, s: t.wSecond, dow: t.wDayOfWeek as usize % 7, day: t.wDay, month: t.wMonth, year: t.wYear }
 }
 
@@ -7168,6 +7384,18 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             WM_CTLCOLOREDIT => {
                 let hdc = HDC(wp.0 as _);
                 let h = HWND(lp.0 as _);
+                if let Some(s) = i.sun() {
+                    let (p, brush) = if h == i.edit {
+                        (s.wall, i.ntp_brush)
+                    } else if [i.ntp_edit, i.bm_edit, i.set_edit, i.bug_edit, i.drive_edit].contains(&h) {
+                        (s.floor, i.bar_brush)
+                    } else {
+                        (s.card, i.edit_brush)
+                    };
+                    let _ = SetTextColor(hdc, COLORREF(p.ink.colorref()));
+                    let _ = SetBkColor(hdc, COLORREF(p.niche.colorref()));
+                    return LRESULT(brush.0 as isize);
+                }
                 if h == i.ntp_edit {
                     let fill = i.theme.solid(ntp_bar_fill(&i.look));
                     let ink = if i.look.style == theme::Style::Signal { i.theme.pill_ink } else { i.theme.text };

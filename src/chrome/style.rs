@@ -4,9 +4,11 @@ use super::{
     gfx::{Face, Font},
     layout::{Kind, Metrics},
     motion,
+    sun::{Ask, Sun},
     theme::{Color, Custom, Style, Theme},
 };
 use crate::store::Settings;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CloseBtn {
@@ -87,6 +89,9 @@ pub struct Look {
     pub lines: bool,
     pub clock_light: bool,
     pub tab_marks: bool,
+    /// The light, the wall and all that comes out of them. Only the Sundial look has it.
+    pub sun: Option<Rc<Sun>>,
+    pub sun_clock: bool,
 
     pub motion: motion::Config,
 }
@@ -106,7 +111,11 @@ impl Look {
             Style::Glass | Style::Signal if contrast.is_some() => Style::Precise,
             v => v,
         };
-        let theme = contrast.unwrap_or_else(|| Theme::styled(style, dark, &s.accent, &custom));
+        let sun = (style == Style::Sundial).then(|| Rc::new(sun_of(s, dark)));
+        let theme = match &sun {
+            Some(v) => v.theme(&v.floor),
+            None => contrast.unwrap_or_else(|| Theme::styled(style, dark, &s.accent, &custom)),
+        };
         let d = match s.density.as_str() {
             _ if style == Style::Ascii => 1.0,
             "compact" => 0.8,
@@ -118,19 +127,25 @@ impl Look {
         let f = |size: f32, weight: u32| Font::ui(size * scale, weight);
         let mono = |size: f32, weight: u32| Font { face: Face::Mono, ..Font::ui(size * scale, weight) };
         let tw = if style == Style::Glass { 600 } else { 700 };
-        let sf = |size: f32| Font::ui(size * scale, tw);
+        let cond = |size: f32| Font { face: Face::Cond, ..Font::ui(size * scale, 600) };
+        let sf = |size: f32| if style == Style::Sundial { cond(size * 1.2) } else { Font::ui(size * scale, tw) };
         let (r_sm, r_md, r_lg, r_card, pill) = match style {
             Style::Signal => (8.0, 12.0, 16.0, 18.0, true),
             Style::Glass => (8.0, 11.0, 14.0, 16.0, true),
             Style::Precise => (5.0, 7.0, 8.0, 10.0, false),
-            Style::Ascii => (0.0, 0.0, 0.0, 0.0, false),
+            Style::Ascii | Style::Sundial => (0.0, 0.0, 0.0, 0.0, false),
         };
-        let label = if style == Style::Glass { f(10.5, 600) } else { mono(10.5, 500) };
+        let label = match style {
+            Style::Glass => f(10.5, 600),
+            Style::Sundial => f(13.0, 400),
+            _ => mono(10.5, 500),
+        };
         let clock_font = match style {
             Style::Signal => mono(104.0, 700),
             Style::Glass => f(104.0, 300),
             Style::Precise => mono(56.0, 600),
             Style::Ascii => mono(16.0, 700),
+            Style::Sundial => cond(150.0),
         };
         let m = motion::Config::of(&s.motion, s.motion_speed, s.motion_system, system_allows);
         Look {
@@ -146,8 +161,8 @@ impl Look {
             r_sm,
             r_md,
             r_lg,
-            page_radius: if style == Style::Ascii { 0.0 } else { s.radius as f32 },
-            page_border: s.page_border,
+            page_radius: if matches!(style, Style::Ascii | Style::Sundial) { 0.0 } else { s.radius as f32 },
+            page_border: s.page_border && style != Style::Sundial,
             style,
             r_card,
             pill,
@@ -157,14 +172,18 @@ impl Look {
             scale,
             title: sf(30.0),
             h2: sf(22.0),
-            big_num: mono(34.0, 700),
+            big_num: if style == Style::Sundial { cond(30.0) } else { mono(34.0, 700) },
             body: f(13.0, 450),
             body_strong: f(13.0, 550),
             small: f(12.0, 400),
             small_strong: f(12.0, 500),
             caption: f(11.0, 600),
-            mono_strong: Font { face: Face::Mono, ..f(13.0, 550) },
-            tab_row_h: if style == Style::Ascii { 18.0 * scale } else { s.tab_row_h as f32 },
+            mono_strong: if style == Style::Sundial { f(13.0, 600) } else { Font { face: Face::Mono, ..f(13.0, 550) } },
+            tab_row_h: match style {
+                Style::Ascii => 18.0 * scale,
+                Style::Sundial => s.tab_row_h as f32 - 4.0,
+                _ => s.tab_row_h as f32,
+            },
             show_favicons: s.show_favicons && style != Style::Ascii,
             close_btn: match s.close_btn.as_str() {
                 "always" => CloseBtn::Always,
@@ -194,6 +213,8 @@ impl Look {
             lines: s.frames == "lines",
             clock_light: s.clock_light,
             tab_marks: s.tab_marks,
+            sun,
+            sun_clock: s.light != "fixed",
             motion: m,
         }
     }
@@ -212,9 +233,15 @@ impl Look {
         if super::theme::contrast().is_some() { self.theme.press } else { self.theme.line }
     }
 
+    pub fn private_mark(&self) -> Color {
+        if self.sun.is_some() && !self.theme.dark { super::theme::oklch(0.36, 0.14, 300.0) } else { private_mark(self.theme.dark) }
+    }
+
     /// How much of its colour a sleeping tab keeps.
     pub fn asleep(&self) -> f32 {
-        if super::theme::contrast().is_some() { 0.85 } else { super::theme::asleep(self.theme.dark) }
+        if self.sun.is_some() {
+            1.0
+        } else if super::theme::contrast().is_some() { 0.85 } else { super::theme::asleep(self.theme.dark) }
     }
 
     pub fn round(&self, h: f32) -> f32 {
@@ -223,7 +250,7 @@ impl Look {
 
     pub fn mono_at(&self, size: f32, weight: u32) -> Font {
         let f = Font::ui(size * self.scale, weight);
-        if self.style == Style::Glass { f } else { Font { face: Face::Mono, ..f } }
+        if matches!(self.style, Style::Glass | Style::Sundial) { f } else { Font { face: Face::Mono, ..f } }
     }
 
     pub fn metrics(&self) -> Metrics {
@@ -256,6 +283,14 @@ impl Look {
 
 }
 
+pub fn sun_of(s: &Settings, dark: bool) -> Sun {
+    let ask = Ask { wall: &s.wall, accent: &s.accent, hour: super::hour_now(), night: dark, clock: s.light != "fixed", edges: s.edges, tall: s.tall_tabs };
+    match super::theme::contrast() {
+        Some(t) => Sun::of_windows(&t, &ask),
+        None => Sun::of(&ask),
+    }
+}
+
 pub fn style_of(s: &Settings) -> Style {
     if cfg!(debug_assertions)
         && let Ok(v) = std::env::var("LUMEN_LOOK")
@@ -284,6 +319,7 @@ pub struct ThemeFile {
     pub surface_color: String,
     pub text_color: String,
     pub dim_color: String,
+    pub wall: String,
     pub theme: String,
     pub ui_font: String,
     pub display_font: String,
@@ -313,6 +349,7 @@ impl ThemeFile {
             surface_color: s.surface_color.clone(),
             text_color: s.text_color.clone(),
             dim_color: s.dim_color.clone(),
+            wall: s.wall.clone(),
             theme: s.theme.clone(),
             ui_font: s.ui_font.clone(),
             display_font: s.display_font.clone(),
@@ -334,6 +371,7 @@ impl ThemeFile {
         s.surface_color = self.surface_color.clone();
         s.text_color = self.text_color.clone();
         s.dim_color = self.dim_color.clone();
+        s.wall = self.wall.clone();
         s.theme = self.theme.clone();
         s.ui_font = self.ui_font.clone();
         s.display_font = self.display_font.clone();

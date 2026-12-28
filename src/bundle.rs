@@ -16,7 +16,7 @@ use crate::{
 
 /// In the file and in the sync.
 const TRAVELS: &[&str] = &[
-    "palette", "accent", "backdrop", "theme", "look", "frames", "clock_light", "tab_marks", "language", "layout", "bm_bar", "bg_color", "side_color", "surface_color", "text_color", "dim_color",
+    "palette", "accent", "backdrop", "theme", "look", "frames", "clock_light", "tab_marks", "wall", "light", "tall_tabs", "edges", "language", "layout", "bm_bar", "bg_color", "side_color", "surface_color", "text_color", "dim_color",
     "sidebar_side", "compact", "hide_sidebar", "tab_row_h", "show_favicons", "close_btn", "footer_btns", "ws_row", "gap", "radius", "density", "page_border",
     "animations", "motion", "motion_speed", "motion_system", "search", "tracking", "adblock", "sponsorblock", "show_credit", "check_updates", "cosmetic",
     "privacy_stats", "block_popups", "block_redirects", "private_tabs", "page_chip", "show_memory", "speed_dial", "burn_after_min", "keep_place",
