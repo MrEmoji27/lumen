@@ -100,8 +100,13 @@ impl Default for Look {
 impl Look {
     pub fn of(s: &Settings, dark: bool, system_allows: bool) -> Look {
         let custom = Custom::from_hex(&s.bg_color, &s.side_color, &s.surface_color, &s.text_color, &s.dim_color);
-        let style = style_of(s);
-        let theme = Theme::styled(style, dark, &s.accent, &custom);
+        let contrast = super::theme::contrast();
+        let style = match style_of(s) {
+            // Glass has no colours of its own to give up, and Signal writes on black: the plain one has neither.
+            Style::Glass | Style::Signal if contrast.is_some() => Style::Precise,
+            v => v,
+        };
+        let theme = contrast.unwrap_or_else(|| Theme::styled(style, dark, &s.accent, &custom));
         let d = match s.density.as_str() {
             _ if style == Style::Ascii => 1.0,
             "compact" => 0.8,
@@ -181,7 +186,7 @@ impl Look {
             clock_display_face: s.clock_font != "ui",
             clock_size: s.clock_size,
             greeting: s.greeting.clone(),
-            ntp_bg: if s.ntp_bg == "wallpaper" { NtpBg::Wallpaper } else { NtpBg::Plain },
+            ntp_bg: if s.ntp_bg == "wallpaper" && contrast.is_none() { NtpBg::Wallpaper } else { NtpBg::Plain },
             wallpaper_blur: s.wallpaper_blur,
             wallpaper_dim: s.wallpaper_dim,
             dial_cols: s.dial_cols,
@@ -198,8 +203,18 @@ impl Look {
     }
 
     pub fn cells(&self) -> Option<super::gfx::ascii::Ask> {
-        let edge = Color::from_hex(if self.theme.dark { "#6d7c75" } else { "#6f8276" })?;
+        let edge = if super::theme::contrast().is_some() { self.theme.line } else { Color::from_hex(if self.theme.dark { "#6d7c75" } else { "#6f8276" })? };
         self.ascii().then_some(super::gfx::ascii::Ask { scale: self.scale, lines: self.lines, bg: self.theme.bg, edge, band: (!self.theme.dark && Some(self.theme.bg) == Color::from_hex("#f6f8f0")).then(|| self.theme.bg.mix(self.theme.hover, 0.36)) })
+    }
+
+    /// The empty part of a bar, a slider or a switch. In a contrast theme the lines are as bright as the text.
+    pub fn track(&self) -> Color {
+        if super::theme::contrast().is_some() { self.theme.press } else { self.theme.line }
+    }
+
+    /// How much of its colour a sleeping tab keeps.
+    pub fn asleep(&self) -> f32 {
+        if super::theme::contrast().is_some() { 0.85 } else { super::theme::asleep(self.theme.dark) }
     }
 
     pub fn round(&self, h: f32) -> f32 {

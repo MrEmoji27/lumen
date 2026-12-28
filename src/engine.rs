@@ -118,6 +118,8 @@ pub enum Ev {
     SignInAnswer(u64, Option<(String, String)>),
     LowMemory,
     Front(bool),
+    /// Windows' contrast theme went on, off, or got other colours.
+    Contrast,
     FullScreen(u64, bool),
     CloseMe(u64),
     /// A new window: its tab, the opener's, and if it stays behind.

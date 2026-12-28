@@ -2207,7 +2207,8 @@ impl Inner {
             self.make_fonts();
         }
         let key = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            "{:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            theme::contrast().map(|t| (t.bg.hex(), t.text.hex(), t.pill.hex(), t.accent.hex())),
             s.settings.look,
             s.settings.palette,
             s.dark,
@@ -3019,7 +3020,7 @@ impl Inner {
         self.floats.clear();
         if lo.style == theme::Style::Glass {
             let (w, h) = self.size_dip();
-            self.gfx.bloom(w * 0.08, -h * 0.1, w.max(h) * 0.72, theme::Color::from_hex("#5a43e6").unwrap_or(th.accent).alpha(0.95));
+            self.gfx.bloom(w * 0.08, -h * 0.1, w.max(h) * 0.72, theme::Color::from_hex("#5a43e6").unwrap_or(th.accent).alpha(0.8));
             self.gfx.bloom(w * 1.02, h * 1.08, w.max(h) * 0.62, theme::Color::from_hex("#d2457e").unwrap_or(th.accent).alpha(0.85));
         }
         self.motion.set_config(if lo.ascii() { ascii::still() } else { lo.motion });
@@ -4536,7 +4537,7 @@ impl Inner {
         if !live.is_empty() {
             let (got, total): (i64, i64) = live.iter().fold((0, 0), |a, d| (a.0 + d.received, a.1 + d.total.max(0)));
             let p = if total > 0 { got as f32 / total as f32 } else { 0.0 };
-            self.gfx.ring(dl.x + 14.0, dl.y + 14.0, 10.0, 10.0, th.line, 1.5);
+            self.gfx.ring(dl.x + 14.0, dl.y + 14.0, 10.0, 10.0, self.look.track(), 1.5);
             if p > 0.0 {
                 let p = self.motion.tween(Id::Named("dl-ring"), Prop::Progress, p.min(1.0), 220, Ease::OutCubic);
                 self.gfx.arc(dl.x + 14.0, dl.y + 14.0, 10.0, -90.0, 359.0 * p, th.accent, 2.0);
@@ -4697,7 +4698,7 @@ impl Inner {
         let compact = s.compact();
         let active = t.id == s.active;
         let asleep = matches!(t.status, "asleep" | "off" | "crashed");
-        let dim = if asleep { 0.5 } else { 1.0 };
+        let dim = if asleep { lo.asleep() } else { 1.0 };
         let (fx, fy) = if pinned || compact { (r.x + (r.w - 16.0) / 2.0, r.y + (r.h - 16.0) / 2.0) } else { (r.x + 9.0, r.y + (r.h - 16.0) / 2.0) };
         let fav = R::new(fx, fy, 16.0, 16.0);
         if t.veiled {
@@ -4705,7 +4706,7 @@ impl Inner {
             self.gfx.icon("lock", fav.x + 1.0, fav.y + 1.0, 14.0, ink.alpha(alpha));
         } else if t.loading {
             let phase = (self.born.elapsed().as_secs_f32() / 0.8).fract();
-            self.gfx.spinner(fx + 8.0, fy + 8.0, 6.5, phase, th.line, th.accent.alpha(alpha));
+            self.gfx.spinner(fx + 8.0, fy + 8.0, 6.5, phase, self.look.track(), th.accent.alpha(alpha));
         } else {
             let png = lo.show_favicons.then(|| self.favs.get(&t.id).cloned()).flatten();
             let bmp = png.filter(|p| !p.is_empty()).and_then(|p| self.gfx.bitmap(t.id, &p));
@@ -4796,8 +4797,8 @@ impl Inner {
             }
             let ink = match (heavy, active) {
                 (true, true) => style::danger_beside(th.pill_ink),
-                (true, false) => th.danger.alpha(0.75),
-                (false, true) => th.pill_ink.alpha(0.6),
+                (true, false) => th.danger,
+                (false, true) => th.pill_ink.alpha(0.75),
                 (false, false) => th.faint,
             };
             self.gfx.text(&text, R::new(right - w, r.y, w, r.h), f.align(Align::Right), ink.alpha(alpha));
@@ -4992,12 +4993,12 @@ impl Inner {
         let (fx, fy) = if pinned { (r.x + (r.w - 16.0) / 2.0, r.y + (r.h - 16.0) / 2.0) } else { (r.x + 10.0, r.y + (r.h - 16.0) / 2.0) };
         let fav = R::new(fx, fy, 16.0, 16.0);
         let asleep = matches!(t.status, "asleep" | "off" | "crashed");
-        let dim = if asleep { 0.5 } else { 1.0 };
+        let dim = if asleep { lo.asleep() } else { 1.0 };
         if t.veiled {
             self.gfx.icon("lock", fav.x + 1.0, fav.y + 1.0, 14.0, th.dim);
         } else if t.loading {
             let phase = (self.born.elapsed().as_secs_f32() / 0.8).fract();
-            self.gfx.spinner(fx + 8.0, fy + 8.0, 6.5, phase, th.line, th.accent);
+            self.gfx.spinner(fx + 8.0, fy + 8.0, 6.5, phase, self.look.track(), th.accent);
         } else {
             let png = lo.show_favicons.then(|| self.favs.get(&t.id).cloned()).flatten();
             let bmp = png.filter(|p| !p.is_empty()).and_then(|p| self.gfx.bitmap(t.id, &p));
@@ -5092,7 +5093,7 @@ impl Inner {
             if h.is_empty() { lang::t("Untitled").into_owned() } else { h }
         };
         let c = ink(if hov { th.text } else { th.dim });
-        let c = if asleep { c.alpha(0.5) } else { c };
+        let c = if asleep { c.alpha(self.look.asleep()) } else { c };
         self.gfx.text_own(&title, R::new(fx + 24.0, r.y, (right - fx - 24.0).max(0.0), r.h), lo.font(12.5, if on_pill { 550 } else { 450 }), c);
         let _ = s;
     }
@@ -5462,7 +5463,7 @@ impl Inner {
         }
         let t = self.motion.tween(Id::Chip(key), Prop::Progress, if on { 1.0 } else { 0.0 }, 160, Ease::OutCubic);
         let on_fill = if self.look.style == theme::Style::Signal { th.pill } else { th.accent };
-        self.gfx.round(r, 11.0, th.line.mix(on_fill, t).alpha(a));
+        self.gfx.round(r, 11.0, self.look.track().mix(on_fill, t).alpha(a));
         let kx = r.x + 3.0 + 16.0 * t;
         self.gfx.circle(kx + 8.0, r.y + 11.0, 8.0, th.raise.mix(th.pill_ink, t).alpha(a));
         if let Some(h) = hit {
@@ -5665,7 +5666,7 @@ impl Inner {
             let when = format!("{} of {}", crate::progress::clock(sp.pos), crate::progress::clock(sp.len));
             self.gfx.text(&when, R::new(r.x + 48.0, r.y + 27.0, w, 16.0), lo.font(11.5, 450), th.faint.alpha(t3));
             let bar = R::new(r.x + 48.0, r.bottom() - 13.0, r.w - 62.0, 3.0);
-            self.gfx.round(bar, 1.5, th.line.alpha(t3));
+            self.gfx.round(bar, 1.5, self.look.track().alpha(t3));
             let done = (sp.pos / sp.len.max(1.0)).clamp(0.0, 1.0) as f32;
             self.gfx.round(R::new(bar.x, bar.y, (bar.w * done).max(3.0), 3.0), 1.5, th.text.alpha(0.7 * t3));
             self.hit(r, open);

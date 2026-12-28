@@ -407,7 +407,7 @@ fn draw_sites(i: &mut Inner, col: R, y: f32, snap: &Snapshot) -> f32 {
         i.gfx.text(&row.host, R::new(col.x + 32.0, cy, col.w * 0.5 - 32.0, 18.0), i.look.body, th.text);
         let bar = R::new(col.x + col.w * 0.55, y + ROW_H / 2.0 - 2.0, col.w * 0.25, 4.0);
         let rad = if i.look.style == Style::Precise { 0.0 } else { 2.0 };
-        i.gfx.round(bar, rad, th.line);
+        i.gfx.round(bar, rad, i.look.track());
         i.gfx.round(R::new(bar.x, bar.y, (bar.w * row.share).max(2.0), 4.0), rad, shade);
         let n = format!("{} blocked", group_digits(row.counts.blocked()));
         i.gfx.text(&n, R::new(col.right() - 120.0, cy, 120.0, 18.0), i.look.small.align(Align::Right), th.dim);

@@ -1016,7 +1016,7 @@ fn draw_slider(i: &mut Inner, right: f32, cy: f32, key: &'static str, scale: Sca
         return;
     }
     let track = R::new(val.x - 12.0 - 160.0, cy - 2.0, 160.0, 4.0);
-    i.gfx.round(track, 2.0, th.line);
+    i.gfx.round(track, 2.0, i.look.track());
     i.gfx.round(R::new(track.x, track.y, track.w * p, 4.0), 2.0, if dim { th.faint } else { th.text });
     i.gfx.circle(track.x + track.w * p, cy, 8.0, th.raise);
     i.gfx.ring(track.x + track.w * p, cy, 8.0, 8.0, th.text.alpha(if dim { 0.4 } else { 0.85 }), 1.5);
@@ -2416,7 +2416,7 @@ fn draw_downloads(i: &mut Inner, st: R, s: &UiState) {
                 if typed {
                     i.typed_load(bar, raw, d.state, d.speed);
                 } else {
-                    i.gfx.round(bar, 2.0, th.line);
+                    i.gfx.round(bar, 2.0, i.look.track());
                 }
                 if pct > 0.0 && !typed {
                     i.gfx.round(R::new(bar.x, bar.y, (bar.w * pct.min(1.0)).max(4.0), 4.0), 2.0, if d.state == "paused" { th.faint } else { th.text });

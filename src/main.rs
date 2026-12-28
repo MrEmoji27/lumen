@@ -1137,6 +1137,7 @@ fn main() {
     fill_maximized(HWND(window.hwnd() as _));
     startup_mark("window_at");
 
+    chrome::theme::read_contrast();
     let dark = resolve_dark(&settings, window.theme());
     let popup_token = popup::token();
     let popup_js = popup::script(&popup_token);
@@ -1538,7 +1539,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         app.test_magnet = true;
     }
 
-    watch_end_session(HWND(app.ctx.window.hwnd() as _));
+    watch_end_session(HWND(app.ctx.window.hwnd() as _), app.ctx.proxy.clone());
     watch_hangs();
     startup_mark("loop_at");
     let test_env = |k: &str| if cfg!(debug_assertions) { std::env::var(k).ok() } else { None };
@@ -1701,10 +1702,10 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
 static LAST_SESSION: std::sync::Mutex<Option<Session>> = std::sync::Mutex::new(None);
 
 // Windows ending the session kills Lumen right after WM_ENDSESSION returns: save what can be saved.
-fn watch_end_session(hwnd: HWND) {
+fn watch_end_session(hwnd: HWND, proxy: tao::event_loop::EventLoopProxy<Ev>) {
     use windows::Win32::UI::Shell::SetWindowSubclass;
     unsafe {
-        let _ = SetWindowSubclass(hwnd, Some(end_session_proc), 0x4c45_4e44, 0);
+        let _ = SetWindowSubclass(hwnd, Some(end_session_proc), 0x4c45_4e44, Box::into_raw(Box::new(proxy)) as usize);
     }
 }
 
@@ -1714,9 +1715,9 @@ unsafe extern "system" fn end_session_proc(
     wp: windows::Win32::Foundation::WPARAM,
     lp: windows::Win32::Foundation::LPARAM,
     _id: usize,
-    _data: usize,
+    data: usize,
 ) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::{Shell::DefSubclassProc, WindowsAndMessaging::WM_ENDSESSION};
+    use windows::Win32::UI::{Shell::DefSubclassProc, WindowsAndMessaging::{WM_ENDSESSION, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE}};
     if msg == WM_ENDSESSION && wp.0 != 0 {
         if let Ok(g) = LAST_SESSION.lock()
             && let Some(s) = g.as_ref()
@@ -1725,6 +1726,11 @@ unsafe extern "system" fn end_session_proc(
         }
         privacy_stats::flush();
         journal::stop_for_windows(BORN.get().map_or(Duration::ZERO, |b| b.elapsed()));
+    }
+    if matches!(msg, WM_SETTINGCHANGE | WM_SYSCOLORCHANGE) && chrome::theme::read_contrast() {
+        // As long as the window: `watch_end_session` made it and nobody frees it.
+        let p = unsafe { &*(data as *const tao::event_loop::EventLoopProxy<Ev>) };
+        let _ = p.send_event(Ev::Contrast);
     }
     unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
 }
@@ -5780,6 +5786,7 @@ impl App {
             }
             Ev::LowMemory => self.low_memory(),
             Ev::Front(ours) => self.on_front(ours),
+            Ev::Contrast => self.push(),
             Ev::LinkHover(id, text) => {
                 if id == self.active {
                     self.chrome.set_link(text);

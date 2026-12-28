@@ -39,6 +39,68 @@ impl Color {
     }
 }
 
+impl Color {
+    /// This colour as it looks on that ground.
+    pub fn over(self, ground: Color) -> Color {
+        let m = |a: f32, b: f32| b + (a - b) * self.3;
+        Color(m(self.0, ground.0), m(self.1, ground.1), m(self.2, ground.2), 1.0)
+    }
+
+    fn light(self) -> f32 {
+        let c = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * c(self.0) + 0.7152 * c(self.1) + 0.0722 * c(self.2)
+    }
+
+    /// WCAG's contrast, 1 to 21. Small text needs 4.5.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn contrast(self, ground: Color) -> f32 {
+        let (a, b) = (self.over(ground).light() + 0.05, ground.light() + 0.05);
+        a.max(b) / a.min(b)
+    }
+}
+
+thread_local! {
+    static CONTRAST: std::cell::Cell<Option<Theme>> = const { std::cell::Cell::new(None) };
+}
+
+/// The colours of Windows' contrast theme, while one is on.
+pub fn contrast() -> Option<Theme> {
+    CONTRAST.get()
+}
+
+/// Asks Windows again. True when the answer is a new one.
+pub fn read_contrast() -> bool {
+    let now = windows_contrast().map(|[bg, text, hot, hot_text, link]| Theme::of_windows(bg, text, hot, hot_text, link));
+    let same = |t: &Theme| (t.bg, t.text, t.pill, t.pill_ink, t.accent);
+    CONTRAST.replace(now).as_ref().map(same) != now.as_ref().map(same)
+}
+
+fn windows_contrast() -> Option<[Color; 5]> {
+    use windows::Win32::{
+        Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor},
+        UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+            WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW},
+        },
+    };
+    #[cfg(debug_assertions)]
+    if let Ok(v) = std::env::var("LUMEN_TEST_CONTRAST") {
+        let v = v.strip_prefix('@').map_or(Ok(v.clone()), std::fs::read_to_string).unwrap_or_default();
+        let c: Vec<Color> = v.split(',').filter_map(Color::from_hex).collect();
+        return c.try_into().ok();
+    }
+    let mut h = HIGHCONTRASTW { cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32, ..Default::default() };
+    unsafe { SystemParametersInfoW(SPI_GETHIGHCONTRAST, h.cbSize, Some((&raw mut h).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.ok()?;
+    if h.dwFlags.0 & HCF_HIGHCONTRASTON.0 == 0 {
+        return None;
+    }
+    Some([COLOR_WINDOW, COLOR_WINDOWTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT].map(|n| {
+        let v = unsafe { GetSysColor(n) };
+        let c = |s: u32| ((v >> s) & 0xff) as f32 / 255.0;
+        Color(c(0), c(8), c(16), 1.0)
+    }))
+}
+
 pub fn oklch(l: f32, c: f32, h: f32) -> Color {
     let (a, b) = (c * h.to_radians().cos(), c * h.to_radians().sin());
     let l_ = l + 0.396_337_78 * a + 0.215_803_76 * b;
@@ -115,6 +177,11 @@ fn wh(a: f32) -> Color {
     Color(1.0, 1.0, 1.0, a)
 }
 
+/// How much of its colour a sleeping tab keeps. Less, and its name cannot be read.
+pub fn asleep(dark: bool) -> f32 {
+    if dark { 0.7 } else { 0.79 }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub dark: bool,
@@ -136,6 +203,28 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// Nothing is dimmed and nothing is tinted: the person picked these because they can read them.
+    fn of_windows(bg: Color, text: Color, hot: Color, hot_text: Color, link: Color) -> Theme {
+        Theme {
+            dark: bg.light() < 0.18,
+            pill: hot,
+            pill_ink: hot_text,
+            side: bg,
+            bg,
+            raise: bg,
+            hover: bg.mix(text, 0.16),
+            press: bg.mix(text, 0.26),
+            line: text,
+            text,
+            dim: text,
+            faint: text,
+            accent: link,
+            acc_soft: bg.mix(link, 0.2),
+            shade: Color(0.0, 0.0, 0.0, 0.0),
+            danger: link,
+        }
+    }
+
     pub fn new(palette_name: &str, dark: bool, accent_hex: &str) -> Theme {
         Theme::custom(palette_name, dark, accent_hex, &Custom::default())
     }
@@ -143,10 +232,10 @@ impl Theme {
     pub fn styled(style: Style, dark: bool, accent_hex: &str, c: &Custom) -> Theme {
         let dark = style.dark(dark);
         let t = match (style, dark) {
-            (Style::Signal, false) => (hx("#f1efe9"), hx("#ffffff"), hx("#e7e4dc"), hx("#dedad0"), hx("#dedad0"), hx("#141414"), hx("#3a3936"), hx("#8b877d"), hx("#e8322b"), hx("#141414"), hx("#ffffff")),
+            (Style::Signal, false) => (hx("#f1efe9"), hx("#ffffff"), hx("#e7e4dc"), hx("#dedad0"), hx("#dedad0"), hx("#141414"), hx("#3a3936"), hx("#68655e"), hx("#e8322b"), hx("#141414"), hx("#ffffff")),
             (Style::Signal, true) => (hx("#121211"), hx("#1c1c1a"), hx("#23221f"), hx("#2b2a27"), hx("#2b2a27"), hx("#f2efe8"), hx("#cfcbc2"), hx("#8e8a80"), hx("#ff4a3d"), hx("#f2efe8"), hx("#121211")),
-            (Style::Glass, _) => (hx("#15121f"), wh(0.08), wh(0.09), wh(0.14), wh(0.12), hx("#f4f2ff"), wh(0.82), wh(0.56), hx("#ff7ab8"), wh(0.18), hx("#ffffff")),
-            (Style::Precise, _) => (hx("#0b0b0d"), hx("#111114"), hx("#16161a"), hx("#1f1f24"), hx("#1f1f24"), hx("#ececef"), hx("#b9b9c0"), hx("#6d6d75"), hx("#8b7bff"), hx("#17171b"), hx("#ffffff")),
+            (Style::Glass, _) => (hx("#15121f"), wh(0.08), wh(0.09), wh(0.14), wh(0.12), hx("#f4f2ff"), wh(0.88), wh(0.72), hx("#ff7ab8"), wh(0.18), hx("#ffffff")),
+            (Style::Precise, _) => (hx("#0b0b0d"), hx("#111114"), hx("#16161a"), hx("#1f1f24"), hx("#1f1f24"), hx("#ececef"), hx("#b9b9c0"), hx("#808087"), hx("#8b7bff"), hx("#17171b"), hx("#ffffff")),
             (Style::Ascii, true) => (hx("#0e1312"), hx("#0e1312"), hx("#222b28"), hx("#2f3a36"), hx("#465149"), hx("#dbe2da"), hx("#b4beb6"), hx("#8b9891"), hx("#ff5b45"), hx("#dbe2da"), hx("#0e1312")),
             (Style::Ascii, false) => (hx("#f6f8f0"), hx("#f6f8f0"), hx("#cfdfca"), hx("#bdd1b7"), hx("#a3b3a8"), hx("#1c2422"), hx("#3c4843"), hx("#53615a"), hx("#c42713"), hx("#1c2422"), hx("#f6f8f0")),
         };
@@ -267,6 +356,52 @@ impl Theme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_text_can_be_read_in_every_look() {
+        assert_eq!(Color(0.0, 0.0, 0.0, 1.0).contrast(Color(1.0, 1.0, 1.0, 1.0)).round(), 21.0);
+        let mut bad = Vec::new();
+        for style in [Style::Signal, Style::Glass, Style::Precise, Style::Ascii] {
+            for dark in [true, false] {
+                let t = Theme::styled(style, dark, "", &Custom::default());
+                let grounds = [("bg", t.bg), ("raise", t.raise.over(t.bg)), ("hover", t.hover.over(t.bg))];
+                // Glass has a light behind it: the brightest spot of the sidebar.
+                let glow = [("glow", Color::from_hex("#5143ae").unwrap())];
+                for (on, ground) in grounds.into_iter().chain(glow.into_iter().filter(|_| style == Style::Glass)) {
+                    for (what, ink) in [("text", t.text), ("dim", t.dim), ("faint", t.faint), ("asleep", t.dim.alpha(asleep(t.dark)))] {
+                        if what == "asleep" && on != "bg" {
+                            continue;
+                        }
+                        let k = ink.contrast(ground);
+                        println!("{style:?} dark={dark} {what} on {on}: {k:.2}");
+                        if k < 4.5 {
+                            bad.push(format!("{style:?} dark={dark} {what} on {on}: {k:.2}"));
+                        }
+                    }
+                }
+                for (what, ink, ground) in [("accent", t.accent, t.bg), ("danger", t.danger, t.raise.over(t.bg)), ("pill", t.pill_ink, t.pill.over(t.bg))] {
+                    let k = ink.contrast(ground);
+                    println!("{style:?} dark={dark} {what}: {k:.2}");
+                    if k < if what == "accent" { 3.0 } else { 4.5 } {
+                        bad.push(format!("{style:?} dark={dark} {what}: {k:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn a_contrast_theme_dims_nothing() {
+        let c = |s: &str| Color::from_hex(s).unwrap();
+        for (bg, text, hot, hot_text, link) in [("#000000", "#ffffff", "#1aebff", "#000000", "#ffff00"), ("#fffaef", "#3d3d3d", "#903909", "#fff5e3", "#1c5e75")] {
+            let t = Theme::of_windows(c(bg), c(text), c(hot), c(hot_text), c(link));
+            assert_eq!(t.dark, bg == "#000000");
+            for (ink, ground) in [(t.text, t.bg), (t.faint, t.bg), (t.dim, t.raise), (t.faint, t.hover), (t.accent, t.bg), (t.danger, t.raise), (t.pill_ink, t.pill)] {
+                assert!(ink.contrast(ground) >= 4.5, "{} on {}: {:.2}", ink.hex(), ground.hex(), ink.contrast(ground));
+            }
+        }
+    }
 
     #[test]
     fn each_look_is_its_reference_colours() {
