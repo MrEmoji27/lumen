@@ -9,6 +9,20 @@ a big batch of features bumps the middle one, everything else the last.
 
 ## 0.8.8 — not out yet
 
+- **Screen readers can read Lumen.** The pages always worked. The rest was one box with no name. Now every tab, button, switch, menu
+  and question tells Windows its name, its kind and how it stands. Without a screen reader nothing of it is built.
+- **All of it by keyboard.** F6 goes round the address bar, the tabs and the page. Tab goes on to the next button, the arrows walk
+  inside a group, Enter presses, Shift+F10 opens the right-click menu. A ring shows where you are, in every look.
+- **Windows' contrast themes.** Turn one on and Lumen wears its colours at once: no glass, no wallpaper, nothing dimmed.
+- **Small print you can read.** The grey text measured 3.1 to 1 in Signal, 3.8 in Precise, 2.9 on Glass. Now 4.5 or better, and a
+  sleeping tab too. A test holds it there.
+- **Pop-ups from download pages.** Some file hosts lay an ad over the button and press it with your first click. 20 of 20 such tricks
+  are stopped now, 6 before. Honest links that open a window still do: 15 of 15.
+- **The ASCII look moves, a little.** The clock's digits turn into the next ones. A card draws its own frame. The page's name is typed. A
+  closed tab crumbles. The memory bar fills. A light runs through a download while bytes come in. Settings > Motion turns it off, and
+  at rest it paints nothing.
+- **The x under a still mouse.** Close a tab and the next one slides under the mouse with its x ready, so you can close three in a row.
+- **A headless Lumen stays behind.** An agent that started one took the keyboard from you for a moment. No more.
 - **It brings what was built on 0.8.7.** The list is under 0.8.7, below "After it went out".
 
 ## 0.8.7 — 2026-12-28

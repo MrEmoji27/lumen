@@ -51,13 +51,16 @@ monospace. **Precise** is near-black, hairlines, square-ish corners, one violet 
 **ASCII** is typed. Every frame, button, switch and bar is made of characters on a grid. The clock is made of characters picked by their shape, and its colon lights the digits.
 The mark before a tab is its memory, from `.` asleep to `@` over 900 MB. Dark, or light like the
 striped paper of an old printer. Settings > Appearance has three switches for it: frames typed or
-drawn as lines, the light of the clock, the marks. Only the mark of a loading tab
-moves, and the look costs no more than Signal: 20.4 MB idle against 20.7.
+drawn as lines, the light of the clock, the marks. It moves when something happens: the clock's digits
+turn, a card draws its frame, a closed tab crumbles, a light runs through a download. At rest it paints
+nothing, and it costs no more than Signal: 20.4 MB idle against 20.7.
 
 <img class="shot" alt="ASCII: the tabs, the clock, the search box and the sites, all made of typed characters on a dark ground" src="img/look-ascii.png">
 
 The rules all four keep:
 
+- **You can read it.** Small text has a contrast of 4.5 to 1 or better, measured by a test. With a contrast theme on in
+  Windows, every look gives up its own colours and wears those.
 - **One accent, one meaning.** The accent colour marks something live: a working agent, a
   running Drive, a download, the clock's colon. Nothing else gets it. Buttons, chosen options and
   the current tab are ink.
@@ -268,7 +271,8 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Pop-ups blocked unless you clicked for them. A link you click opens, in the page or in a frame in it.
   Middle click and Ctrl+click open it behind, with Shift in front. A "Sign in with Google" window, and those of about
   twenty services like it, opens when you click. A page may not send you to another site on its
-  own. A note says so, with **Allow** for that site; Settings > Privacy lists the sites you allow.
+  own. A note says so, with **Allow** for that site; Settings > Privacy lists the sites you allow. Download pages that press an
+  ad with your first click are stopped too: 20 of 20 tricks in the test, and 15 of 15 honest links still open.
   Malware and phishing sites get a warning page.
 - A privacy report of what was blocked and what was done, with trends. Only counts, no estimates.
 - Lock a tab with Windows Hello (right-click it), or all of Lumen (Settings > Privacy). A locked
@@ -328,6 +332,10 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   first (Settings > Performance), because a half-filled form is not noticed yet. Ten heavy sites
   went from 709 MB to 237 MB. Pins, Essentials, playing, private, locked
   and agent tabs are never archived, and neither is a tab in a folder.
+- All of it works without a mouse. F6 goes round the address bar, the tabs and the page; Tab goes to the next button, arrows
+  inside a group, Enter presses, Shift+F10 opens the right-click menu. A ring shows where you are.
+- Screen readers get every tab, button, switch and question, with its name and how it stands. Nobody who uses one every
+  day has tried it yet; `ACCESSIBILITY.md` in the repo says what is missing.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
 - A picture of the page (Ctrl+Shift+S, or right-click > Take a picture): what you see, a part you
