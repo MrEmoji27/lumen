@@ -504,6 +504,7 @@ fn build_tab_in(
         .with_hotkeys_zoom(true)
         .with_initialization_script(if init_on("COSMETIC") { crate::blocker::COSMETIC_JS } else { "" })
         .with_initialization_script(if init_on("GLANCE") { crate::glance::GLANCE_JS } else { "" })
+        .with_focused(!crate::headless())
         .with_initialization_script(if !agent_tab && !private && init_on("HIDE") { crate::hide::PICK_JS } else { "" })
         .with_initialization_script(if !agent_tab && init_on("LOGIN") { ctx.login_js.as_str() } else { "" })
         .with_initialization_script(if ctx.gpc.get() { GPC_JS } else { "" })
@@ -869,6 +870,7 @@ pub fn build_hidden(ctx: &Rc<Ctx>, bounds: Rect) -> Option<WebView> {
         .with_background_color(page_bg(dark))
         .build_as_child(&*ctx.window)
         .ok()
+        .with_focused(false)
 }
 
 fn content_bounds_now(ctx: &Ctx) -> Rect {
