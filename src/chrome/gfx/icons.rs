@@ -43,6 +43,8 @@ macro_rules! lucide {
 
 pub static TABLE: &[Entry] = &[
     lucide!("back", "arrow-left"),
+    lucide!("folder", "folder"),
+    lucide!("folder-open", "folder-open"),
     lucide!("fwd", "arrow-right"),
     lucide!("reload", "rotate-cw"),
     lucide!("stop", "x"),

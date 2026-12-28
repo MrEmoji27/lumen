@@ -342,6 +342,8 @@ pub fn fake(s: &mut UiState) {
         servo: false,
         owner: String::new(),
         owner_name: String::new(),
+        folder: String::new(),
+        shut: false,
     };
     if let Some(n) = fake_count("tabs") {
         for i in 0..n {

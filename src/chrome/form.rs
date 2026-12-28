@@ -19,6 +19,8 @@ use crate::speeddial;
 pub enum FormAct {
     DialAdd,
     RenameFolder { old: String },
+    TabFolder { id: u64 },
+    TabFolderName { old: String },
     EditTile { i: usize },
     EditBookmark { id: u64, folder: String },
     TextSetting { key: String },
@@ -215,6 +217,16 @@ fn submit(i: &mut Inner, act: &FormAct, a: &[String]) {
                 send(&i.proxy, json!({"t": "settings", "v": st}));
             } else {
                 i.page.flash = Some(("Not added: that is not an address, it is already a tile, or the page is full".into(), Instant::now()));
+            }
+        }
+        FormAct::TabFolder { id } => {
+            if let Some(name) = a.first() {
+                send(&i.proxy, json!({"t": "folder", "a": "put", "id": id, "name": name}));
+            }
+        }
+        FormAct::TabFolderName { old } => {
+            if let Some(new) = a.first() {
+                send(&i.proxy, json!({"t": "folder", "a": "rename", "name": old, "new": new}));
             }
         }
         FormAct::RenameFolder { old } => {

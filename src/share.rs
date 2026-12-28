@@ -6,7 +6,7 @@ use crate::{
     App, MAX_ESSENTIALS, Tab,
     bundle::{self, Changes, Items, Stores, To},
     chrome,
-    hide, logins, pins,
+    hide, logins,
     store::{self, SavedTab, Workspace},
     workspaces,
 };
@@ -95,10 +95,10 @@ impl App {
         if self.tabs.iter().any(|t| !t.private && !t.agent && t.pinned == s.pinned && (t.url == s.url || (t.pinned && t.pin_url == home))) {
             return;
         }
-        let mut t = Tab::new(self.ctx.alloc_id(), s.url);
-        t.title = if s.title.is_empty() { crate::host_of(&t.url) } else { s.title };
-        (t.pinned, t.locked, t.workspace) = (s.pinned, s.locked, space);
-        t.pin_url = pins::restored_pin_url(s.pinned, &s.pin_url, &t.url);
+        let mut t = Tab::from_saved(self.ctx.alloc_id(), s, space);
+        if t.title.is_empty() {
+            t.title = crate::host_of(&t.url);
+        }
         let at = if t.pinned { self.pinned_count() } else { self.tabs.len() };
         self.tabs.insert(at, t);
     }

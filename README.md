@@ -70,7 +70,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - sync between your pcs through a folder you already share: bookmarks, pinned tabs, settings, and passwords if you say so. encrypted with your passphrase, no server
 - a backup of everything you set up, in one file
 - offline translation, reader view, read aloud
-- split view, workspaces, pinned tabs, a command palette, your own userscripts
+- split view, workspaces, tab folders, pinned tabs, a command palette, your own userscripts
 
 three looks: signal, glass, precise. four languages: english, spanish, portuguese, indonesian.
 

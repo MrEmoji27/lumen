@@ -568,6 +568,8 @@ pub struct SavedTab {
     pub essential: bool,
     pub idle_ms: u64,
     pub locked: bool,
+    pub folder: String,
+    pub folder_shut: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

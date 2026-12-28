@@ -60,6 +60,7 @@ mod watch;
 mod translate;
 mod autofill;
 mod autoplay;
+mod folders;
 mod forget;
 mod hide;
 mod update;
@@ -332,6 +333,8 @@ struct Tab {
     dropped: bool,
     owner: String,
     owner_name: String,
+    folder: String,
+    shut: bool,
     profile: String,
     downloads: String,
     own_env: bool,
@@ -604,6 +607,8 @@ impl Tab {
             dropped: false,
             owner: String::new(),
             owner_name: String::new(),
+            folder: String::new(),
+            shut: false,
             profile: String::new(),
             downloads: String::new(),
             own_env: false,
@@ -638,6 +643,8 @@ impl Tab {
         t.idle_ms = s.idle_ms;
         t.idle_at = Some(Instant::now());
         t.locked = s.locked;
+        t.folder = folders::clean(&s.folder);
+        t.shut = s.folder_shut;
         t.workspace = workspace;
         t
     }
@@ -652,6 +659,8 @@ impl Tab {
             essential: self.essential,
             idle_ms: self.idle_ms,
             locked: self.locked,
+            folder: self.folder.clone(),
+            folder_shut: self.shut,
         }
     }
 
@@ -2658,6 +2667,7 @@ impl App {
         }
         if self.ui_dirty {
             self.ui_dirty = false;
+            self.settle_folders();
             let (sx, sy, sw, sh) = self.stage();
             let (cx, _, _, _) = chrome::Chrome::bounds_for(self.layout_kind(), logical_size(&self.ctx).0, logical_size(&self.ctx).1);
             let off = cx;
@@ -2706,6 +2716,8 @@ impl App {
                         servo: is_servo(t),
                         owner: t.owner.clone(),
                         owner_name: t.owner_name.clone(),
+                        folder: t.folder.clone(),
+                        shut: t.shut,
                     })
                     .collect(),
                 active: self.active,
@@ -3223,6 +3235,86 @@ impl App {
         self.push();
     }
 
+    /// Every way to open, move or bring back a tab ends here, so none of them has to know about folders.
+    fn settle_folders(&mut self) {
+        for t in self.tabs.iter_mut().filter(|t| !t.folder.is_empty() && (t.pinned || t.essential || t.agent)) {
+            t.folder.clear();
+        }
+        for i in 1..self.tabs.len() {
+            if !self.tabs[i].folder.is_empty()
+                && let Some(first) = self.tabs[..i].iter().position(|t| t.folder == self.tabs[i].folder)
+            {
+                self.tabs[i].shut = self.tabs[first].shut;
+            }
+        }
+        let names: Vec<&str> = self.tabs.iter().map(|t| t.folder.as_str()).collect();
+        let Some(order) = folders::gather(&names) else { return };
+        let mut old: Vec<Option<Tab>> = self.tabs.drain(..).map(Some).collect();
+        self.tabs = order.into_iter().filter_map(|n| old[n].take()).collect();
+        self.dirty = true;
+    }
+
+    fn put_in_folder(&mut self, i: usize, name: &str) {
+        let name = if self.tabs[i].agent { String::new() } else { folders::clean(name) };
+        self.tabs[i].shut = !name.is_empty() && self.tabs.iter().any(|t| t.folder == name && t.shut);
+        self.tabs[i].folder = name;
+    }
+
+    /// Where something dropped after that tab goes. 0 is the front, of the folder if one is named.
+    fn landing(&self, after: u64, folder: &str) -> usize {
+        if let Some(i) = self.idx(after) {
+            return i + 1;
+        }
+        let inside = |t: &Tab| !folder.is_empty() && t.folder == folder;
+        match self.tabs.iter().position(inside) {
+            Some(first) if !self.tabs[first].shut => first,
+            Some(_) => self.tabs.iter().rposition(inside).map_or(0, |last| last + 1),
+            None => self.pinned_count(),
+        }
+    }
+
+    fn on_folder(&mut self, m: &Value) {
+        let word = |k: &str| folders::clean(m[k].as_str().unwrap_or(""));
+        let name = word("name");
+        let ids: Vec<u64> = self.tabs.iter().filter(|t| !name.is_empty() && t.folder == name).map(|t| t.id).collect();
+        match m["a"].as_str().unwrap_or("") {
+            "put" => {
+                if let Some(i) = self.idx(m["id"].as_u64().unwrap_or(0)) {
+                    self.put_in_folder(i, &name);
+                }
+            }
+            "shut" => {
+                let shut = self.tabs.iter().any(|t| t.folder == name && t.shut);
+                self.tabs.iter_mut().filter(|t| t.folder == name).for_each(|t| t.shut = !shut);
+            }
+            "rename" => {
+                let new = word("new");
+                if !new.is_empty() {
+                    self.tabs.iter_mut().filter(|t| ids.contains(&t.id)).for_each(|t| t.folder = new.clone());
+                }
+            }
+            "apart" => self.tabs.iter_mut().filter(|t| ids.contains(&t.id)).for_each(|t| t.folder.clear()),
+            "close" => {
+                // The open one last, or each tab it falls back to would load on the way out.
+                let (open, rest): (Vec<u64>, Vec<u64>) = ids.into_iter().partition(|id| *id == self.active);
+                rest.into_iter().chain(open).for_each(|id| self.close(id));
+            }
+            "move" => {
+                let (moved, rest): (Vec<Tab>, Vec<Tab>) = self.tabs.drain(..).partition(|t| ids.contains(&t.id));
+                self.tabs = rest;
+                let host = word("folder");
+                let at = match self.tabs.iter().rposition(|t| !host.is_empty() && t.folder == host) {
+                    Some(last) => last + 1,
+                    None => self.landing(m["after"].as_u64().unwrap_or(0), ""),
+                };
+                self.tabs.splice(at..at, moved);
+            }
+            _ => {}
+        }
+        self.dirty = true;
+        self.push();
+    }
+
     fn open_tab(&mut self, url: Option<String>, after: Option<usize>, asked: bool) -> u64 {
         let id = self.ctx.alloc_id();
         let private = opens_private(self.settings.private_tabs, asked, false);
@@ -3234,7 +3326,10 @@ impl App {
         }
         let floor = self.pinned_count();
         match after {
-            Some(i) if i < self.tabs.len() => self.tabs.insert((i + 1).max(floor), t),
+            Some(i) if i < self.tabs.len() => {
+                t.folder = self.tabs[i].folder.clone();
+                self.tabs.insert((i + 1).max(floor), t);
+            }
             _ => self.tabs.push(t),
         }
         self.activate(id);
@@ -6586,6 +6681,7 @@ impl App {
             t.view = Some(v);
             t.title = "Loading…".into();
             let at = at.min(self.tabs.len());
+            t.folder = self.idx(parent).map(|i| self.tabs[i].folder.clone()).unwrap_or_default();
             self.tabs.insert(at, t);
             self.limit_tab(at);
             if behind {
@@ -7059,6 +7155,7 @@ impl App {
                     }
                 }
             }
+            "folder" => self.on_folder(&m),
             "closeOthers" => {
                 let others: Vec<u64> =
                     self.tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect();
@@ -7071,10 +7168,18 @@ impl App {
             }
             "move" => {
                 if let Some(i) = self.idx(id) {
+                    let folder = folders::clean(m["folder"].as_str().unwrap_or(""));
+                    if !self.tabs[i].pinned {
+                        self.put_in_folder(i, &folder);
+                    }
                     let t = self.tabs.remove(i);
-                    let pins = self.pinned_count();
-                    let (lo, hi) = if t.pinned { (0, pins) } else { (pins, self.tabs.len()) };
-                    let to = (m["to"].as_u64().unwrap_or(0) as usize).clamp(lo, hi);
+                    let after = m["after"].as_u64().unwrap_or(0);
+                    let group = self.tabs.iter().position(|o| t.agent && o.agent && o.owner == t.owner);
+                    let to = match group {
+                        _ if t.pinned => (m["to"].as_u64().unwrap_or(0) as usize).min(self.pinned_count()),
+                        Some(first) if after == 0 => first,
+                        _ => self.landing(after, &folder),
+                    };
                     self.tabs.insert(to, t);
                     self.dirty = true;
                     self.push();
@@ -7295,7 +7400,7 @@ impl App {
                         self.pane_right = false;
                     }
                     let t = self.tabs.remove(i);
-                    let saved = t.saved();
+                    let saved = SavedTab { folder: String::new(), folder_shut: false, ..t.saved() };
                     self.agent_logs.borrow_mut().remove(&t.id);
                     self.prompts.retain(|p| p.1 != t.id);
                     if let Some(w) = self.watches.remove(&t.id) {
@@ -8305,8 +8410,8 @@ impl App {
             if self.on_stage(t.id) {
                 continue;
             }
-            // The archive shows a tab's title and opens it without Windows Hello.
-            if t.locked || !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.held(), t.agent, t.private) {
+            // The archive shows a tab's title and opens it without Windows Hello. Put in a folder is kept on purpose.
+            if t.locked || !t.folder.is_empty() || !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.held(), t.agent, t.private) {
                 continue;
             }
             if t.idle(now) < after && self.test_idle.is_none_or(|d| d < after) {

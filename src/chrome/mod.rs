@@ -52,7 +52,7 @@ use windows::{
 
 use crate::{
     engine::Ev,
-    lang,
+    folders, lang,
     speeddial,
     store::{Settings, Shortcut},
 };
@@ -104,6 +104,8 @@ pub struct UiTab {
     pub servo: bool,
     pub owner: String,
     pub owner_name: String,
+    pub folder: String,
+    pub shut: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -326,7 +328,42 @@ struct AgentGroup<'a> {
 
 enum Row<'a> {
     Tab(&'a UiTab),
+    /// Its first tab, how many it has, and its last one.
+    Folder(&'a UiTab, usize, u64),
     Header(&'a UiTab),
+}
+
+/// The person's tabs with their folders. A shut one still shows the tab that is open.
+fn folder_rows(tabs: &[UiTab], active: u64) -> Vec<Row<'_>> {
+    let mut out = Vec::new();
+    let mut last = "";
+    for t in tabs {
+        if !t.folder.is_empty() && t.folder != last {
+            let (n, end) = tabs.iter().filter(|o| o.folder == t.folder).fold((0, t.id), |(n, _), o| (n + 1, o.id));
+            out.push(Row::Folder(t, n, end));
+        }
+        last = &t.folder;
+        if t.folder.is_empty() || !t.shut || t.id == active {
+            out.push(Row::Tab(t));
+        }
+    }
+    out
+}
+
+fn spot(r: &Row<'_>, from: f32, size: f32) -> Option<folders::Spot> {
+    let (tab, last, folder) = match r {
+        Row::Tab(t) => (t.id, t.id, t.folder.clone()),
+        Row::Folder(t, _, end) => (0, *end, t.folder.clone()),
+        Row::Header(_) => return None,
+    };
+    Some(folders::Spot { tab, last, folder, from, to: from + size })
+}
+
+fn folder_id(name: &str) -> Id {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    name.hash(&mut h);
+    Id::Group(h.finish())
 }
 
 fn agent_groups(s: &UiState) -> Vec<AgentGroup<'_>> {
@@ -435,6 +472,7 @@ pub enum Hit {
     Dash(dashboard::Click),
     DashFooter,
     Workspace(usize),
+    Folder(String),
     GlanceOpen,
     WorkspaceAdd,
     Menu,
@@ -650,6 +688,8 @@ struct DialDrag {
 
 struct Drag {
     id: u64,
+    /// A whole folder is dragged; `id` is 0.
+    folder: Option<String>,
     x0: f32,
     y0: f32,
     dx: f32,
@@ -673,6 +713,8 @@ pub(crate) struct Inner {
     scroll: f32,
     list_max: f32,
     drag: Option<Drag>,
+    /// Every row a tab can be dropped at, also those scrolled away.
+    spots: Vec<folders::Spot>,
     favs: HashMap<u64, Vec<u8>>,
     site_favs: HashMap<String, Vec<u8>>,
     floats: Vec<(R, f32)>,
@@ -1494,6 +1536,7 @@ impl Chrome {
                 scroll: 0.0,
                 list_max: 0.0,
                 drag: None,
+                spots: Vec::new(),
                 favs: HashMap::new(),
                 site_favs: HashMap::new(),
                 floats: Vec::new(),
@@ -3677,7 +3720,7 @@ impl Inner {
             self.hit(plus, Hit::NewTab);
             y += 28.0;
         }
-        let mut rows: Vec<(Row<'_>, f32)> = rests.iter().map(|t| (Row::Tab(t), step)).collect();
+        let mut rows: Vec<(Row<'_>, f32)> = folder_rows(&rests, s.active).into_iter().map(|r| (r, step)).collect();
         for (i, g) in groups.iter().enumerate() {
             if i == 0 || !compact {
                 rows.push((Row::Header(g.head), if compact { 6.0 } else { 26.0 }));
@@ -3693,11 +3736,18 @@ impl Inner {
             at += h;
         }
         let rows_h = at - (y - list.y + self.scroll);
+        self.spots = rows.iter().zip(&want).filter_map(|((r, h), w)| spot(r, list.y - self.scroll + w, *h)).collect();
+        let into = self.lands_in(self.mouse.1);
+        let dent = |t: &UiTab| if t.folder.is_empty() || compact { 0.0 } else { 14.0 };
         if let Some(n) = rows.iter().position(|(r, _)| matches!(r, Row::Tab(t) if t.id == s.active))
             && !self.drag.as_ref().is_some_and(|d| d.moved && d.id == s.active)
         {
             let slid = self.motion.spring(Id::Named("active-y"), Prop::Y, want[n], 220);
-            let hl = R::new(sb.x + pad, list.y - self.scroll + slid, sb.w - 2.0 * pad, row_h);
+            let d = match &rows[n].0 {
+                Row::Tab(t) => dent(t),
+                _ => 0.0,
+            };
+            let hl = R::new(sb.x + pad + d, list.y - self.scroll + slid, sb.w - 2.0 * pad - d, row_h);
             self.gfx.round(hl, lo.round(row_h), th.pill.alpha(wf));
             if lo.style == theme::Style::Precise {
                 self.gfx.round(R::new(hl.x, hl.y + 4.0, 2.0, hl.h - 8.0), 1.0, th.accent.alpha(wf));
@@ -3707,12 +3757,25 @@ impl Inner {
             match row {
                 Row::Tab(t) => {
                     let oy = self.motion.spring(Id::Tab(t.id), Prop::Y, want_y, 220);
-                    let r = R::new(sb.x + pad, list.y - self.scroll + oy, sb.w - 2.0 * pad, row_h);
+                    let d = dent(t);
+                    let r = R::new(sb.x + pad + d, list.y - self.scroll + oy, sb.w - 2.0 * pad - d, row_h);
                     let a = self.motion.enter(Id::Tab(t.id), Prop::Opacity, 0.0, 1.0, 160, Ease::OutCubic) * wf;
                     if r.bottom() >= list.y && r.y <= list.bottom() {
                         self.draw_tab(t, r, s, false, a);
+                        if !t.folder.is_empty() {
+                            let x = sb.x + if compact { 2.5 } else { pad + 8.0 };
+                            self.gfx.line(x, r.y, x, r.bottom() + 1.0, th.line.alpha(a), 1.0);
+                        }
                     }
                     self.seen_tabs.insert(t.id);
+                }
+                Row::Folder(head, n, _) => {
+                    let oy = self.motion.spring(folder_id(&head.folder), Prop::Y, want_y, 220);
+                    let held = self.drag.as_ref().filter(|d| d.moved && d.folder.as_ref() == Some(&head.folder)).map_or(0.0, |d| d.dy);
+                    let r = R::new(sb.x + pad, list.y - self.scroll + oy + held, sb.w - 2.0 * pad, row_h);
+                    if r.bottom() >= list.y && r.y <= list.bottom() {
+                        self.draw_folder(head, *n, r, compact, into.as_ref() == Some(&head.folder) || held != 0.0, wf);
+                    }
                 }
                 Row::Header(head) => {
                     let oy = self.motion.spring(Id::Group(head.id), Prop::Y, want_y, 220);
@@ -3766,6 +3829,63 @@ impl Inner {
             }
         }
         self.gfx.unclip();
+    }
+
+    /// The folder a dragged tab would go into, if it was let go here.
+    fn lands_in(&self, at: f32) -> Option<String> {
+        let d = self.drag.as_ref().filter(|d| d.moved && !d.pinned && d.folder.is_none())?;
+        let s = self.state.as_ref()?;
+        if s.tabs.iter().any(|t| t.id == d.id && t.agent) {
+            return None;
+        }
+        Some(folders::land(&self.spots_for(d), at).1).filter(|f| !f.is_empty())
+    }
+
+    fn spots_for(&self, d: &Drag) -> Vec<folders::Spot> {
+        let owner = |id: u64| self.state.as_ref().and_then(|s| s.tabs.iter().find(|t| t.id == id && t.agent)).map(|t| t.owner.clone());
+        let mine = owner(d.id);
+        self.spots
+            .iter()
+            .filter(|p| (p.tab == 0 || p.tab != d.id) && d.folder.as_ref() != Some(&p.folder) && if p.tab == 0 { mine.is_none() } else { owner(p.tab) == mine })
+            .cloned()
+            .collect()
+    }
+
+    fn draw_folder(&mut self, head: &UiTab, tabs: usize, r: R, small: bool, lit: bool, alpha: f32) {
+        let lo = self.look.clone();
+        let th = lo.theme;
+        let hit = Hit::Folder(head.folder.clone());
+        let hov = self.is_hover(&hit);
+        let h = self.motion.hover(folder_id(&head.folder), if hov { 1.0 } else { 0.0 }).min(1.0);
+        if lit || h > 0.01 {
+            let c = if lit { th.press } else { th.hover.alpha(h) };
+            self.gfx.round(r, lo.round(r.h), c.alpha(c.3 * alpha));
+        }
+        let ink = if hov || lit { th.text } else { th.dim }.alpha(alpha);
+        let x = if small { r.x + (r.w - 16.0) / 2.0 } else { r.x + 9.0 };
+        self.gfx.icon(if head.shut { "folder" } else { "folder-open" }, x, r.y + (r.h - 16.0) / 2.0, 16.0, ink);
+        if !small {
+            let mut right = r.right() - 10.0;
+            if head.shut {
+                let f = lo.mono_at(11.0, 500);
+                let n = tabs.to_string();
+                let w = self.gfx.measure(&n, f) + 4.0;
+                self.gfx.text(&n, R::new(right - w, r.y, w, r.h), f.align(Align::Right), th.faint.alpha(alpha));
+                right -= w + 4.0;
+            }
+            self.gfx.text_own(&head.folder, R::new(r.x + 34.0, r.y, (right - r.x - 34.0).max(10.0), r.h), lo.font(13.0, 550), ink);
+        }
+        self.hit(r, hit);
+    }
+
+    fn folder_menu(&mut self, name: String, x: f32, y: f32) {
+        let items = [(1, "Rename…".into()), (2, "Take the folder apart".into()), (0, String::new()), (3, "Close its tabs".into())];
+        menu::open(self, &items, x, y, move |i, cmd| match cmd {
+            1 => form::open(i, "Rename folder", &[("Name", &name)], form::FormAct::TabFolderName { old: name.clone() }),
+            2 => send(&i.proxy, json!({"t": "folder", "a": "apart", "name": name})),
+            3 => send(&i.proxy, json!({"t": "folder", "a": "close", "name": name})),
+            _ => {}
+        });
     }
 
     fn footer_h(&self, compact: bool) -> f32 {
@@ -4609,15 +4729,42 @@ impl Inner {
         let pins: Vec<UiTab> = s.tabs.iter().filter(|t| t.pinned).cloned().collect();
         let tabs: Vec<UiTab> = s.tabs.iter().filter(|t| !t.pinned).cloned().collect();
         let ws = s.workspaces.len() >= 2;
-        let geo = layout::strip(area, pins.len(), tabs.len(), compact, ws);
+        let rows = folder_rows(&tabs, s.active);
+        let chip = |t: &UiTab, n: usize| {
+            let count = if t.shut { self.gfx.measure(&n.to_string(), lo.mono_at(11.0, 500)) + 8.0 } else { 0.0 };
+            if compact { 32.0 } else { (self.gfx.measure_own(&t.folder, lo.font(13.0, 550)) + 50.0).min(160.0) + count }
+        };
+        let items: Vec<Option<f32>> = rows
+            .iter()
+            .map(|r| match r {
+                Row::Folder(t, n, _) => Some(chip(t, *n)),
+                _ => None,
+            })
+            .collect();
+        let geo = layout::strip(area, pins.len(), &items, compact, ws);
+        self.spots = rows.iter().zip(&geo.tabs).filter_map(|(r, at)| spot(r, at.x, at.w)).collect();
+        let into = self.lands_in(self.mouse.0);
         self.hit(area, Hit::Drag);
         for (n, t) in pins.iter().enumerate() {
             if let Some(r) = geo.pinned.get(n) {
                 self.draw_strip_tab(t, *r, s, true);
             }
         }
-        for (n, t) in tabs.iter().enumerate() {
-            let Some(target) = geo.tabs.get(n) else { break };
+        for (row, target) in rows.iter().zip(&geo.tabs) {
+            let t = match row {
+                Row::Tab(t) => t,
+                Row::Folder(head, n, _) => {
+                    let held = self.drag.as_ref().filter(|d| d.moved && d.folder.as_ref() == Some(&head.folder)).map_or(0.0, |d| d.dx);
+                    let x = self.motion.spring(folder_id(&head.folder), Prop::X, target.x, 200) + held;
+                    let r = R::new(x, target.y, target.w - 2.0, target.h);
+                    self.draw_folder(head, *n, r, compact, into.as_ref() == Some(&head.folder) || held != 0.0, 1.0);
+                    if !head.shut {
+                        self.gfx.line(r.x + 8.0, r.bottom() + 0.5, r.right() + 2.0, r.bottom() + 0.5, th.faint, 1.0);
+                    }
+                    continue;
+                }
+                Row::Header(_) => continue,
+            };
             let x = self.motion.spring(Id::Tab(t.id), Prop::X, target.x, 200);
             let room = (geo.plus.x - x - 2.0).max(20.0);
             let w = self.motion.tween(Id::Tab(t.id), Prop::W, target.w, 190, Ease::OutCubic).min(room);
@@ -4626,6 +4773,9 @@ impl Inner {
                 continue;
             }
             self.draw_strip_tab(t, r, s, false);
+            if !t.folder.is_empty() {
+                self.gfx.line(r.x, r.bottom() + 0.5, r.right(), r.bottom() + 0.5, th.faint, 1.0);
+            }
         }
         self.button(geo.plus, "plus", Hit::NewTab, true);
         if let Some(r) = geo.ws {
@@ -5500,7 +5650,13 @@ impl Inner {
             }
             Some(Hit::Tab(id)) => {
                 let pinned = self.state.as_ref().and_then(|s| s.tabs.iter().find(|t| t.id == id)).is_some_and(|t| t.pinned);
-                self.drag = Some(Drag { id, x0: x, y0: y, dx: 0.0, dy: 0.0, moved: false, pinned });
+                self.drag = Some(Drag { id, folder: None, x0: x, y0: y, dx: 0.0, dy: 0.0, moved: false, pinned });
+                unsafe {
+                    SetCapture(self.hwnd);
+                }
+            }
+            Some(Hit::Folder(name)) => {
+                self.drag = Some(Drag { id: 0, folder: Some(name), x0: x, y0: y, dx: 0.0, dy: 0.0, moved: false, pinned: false });
                 unsafe {
                     SetCapture(self.hwnd);
                 }
@@ -5621,6 +5777,7 @@ impl Inner {
                 send(p, json!({"t": "panel", "open": open, "which": "control"}));
             }
             Hit::Workspace(i) => send(p, json!({"t": "workspaceSwitch", "to": i})),
+            Hit::Folder(name) => send(p, json!({"t": "folder", "a": "shut", "name": name})),
             Hit::WorkspaceAdd => send(p, json!({"t": "workspaceAdd"})),
             Hit::Menu => self.menu(x, y),
             Hit::WsChip => self.ws_menu(x, y),
@@ -5876,10 +6033,22 @@ impl Inner {
 
     fn drop_tab(&mut self, d: Drag, x: f32, y: f32) {
         let Some(s) = &self.state else { return };
+        if !d.pinned {
+            let (mut after, folder) = folders::land(&self.spots_for(&d), if self.look.kind.tab_strip() { x } else { y });
+            // Out of a folder whose last tab it was: past the one before it.
+            if d.folder.is_none() && after == d.id {
+                after = s.tabs.iter().take_while(|t| t.id != d.id).filter(|t| !t.pinned && !t.agent).last().map_or(0, |t| t.id);
+            }
+            send(&self.proxy, match &d.folder {
+                Some(name) => json!({"t": "folder", "a": "move", "name": name, "after": after, "folder": folder}),
+                None => json!({"t": "move", "id": d.id, "after": after, "folder": folder}),
+            });
+            return;
+        }
         let group: Vec<(u64, R)> = s
             .tabs
             .iter()
-            .filter(|t| t.pinned == d.pinned && t.id != d.id)
+            .filter(|t| t.pinned && t.id != d.id)
             .filter_map(|t| self.hits.iter().find(|(_, h)| *h == Hit::Tab(t.id)).map(|(r, _)| (t.id, *r)))
             .collect();
         let idx = if self.look.kind.tab_strip() {
@@ -5887,17 +6056,10 @@ impl Inner {
         } else {
             group
                 .iter()
-                .filter(|(_, r)| {
-                    if d.pinned {
-                        y > r.bottom() || (y >= r.y && x > r.x + r.w / 2.0)
-                    } else {
-                        y > r.y + r.h / 2.0
-                    }
-                })
+                .filter(|(_, r)| y > r.bottom() || (y >= r.y && x > r.x + r.w / 2.0))
                 .count()
         };
-        let offset = if d.pinned { 0 } else { s.tabs.iter().filter(|t| t.pinned).count() };
-        send(&self.proxy, json!({"t": "move", "id": d.id, "to": offset + idx}));
+        send(&self.proxy, json!({"t": "move", "id": d.id, "to": idx}));
     }
 
     fn context(&mut self, x: f32, y: f32) {
@@ -5917,6 +6079,19 @@ impl Inner {
                 if !t.url.is_empty() && !t.private {
                     items.push((2, "Duplicate".into()));
                     items.push((7, "Add to new tab page".into()));
+                }
+                let mut kept: Vec<String> = Vec::new();
+                if !t.pinned && !t.agent && !t.essential {
+                    for f in s.tabs.iter().map(|o| &o.folder).filter(|f| !f.is_empty() && **f != t.folder) {
+                        if kept.len() < 8 && !kept.contains(f) {
+                            items.push((42 + kept.len() as u32, format!("Put in {f}")));
+                            kept.push(f.clone());
+                        }
+                    }
+                    items.push((40, "Put in a new folder…".into()));
+                    if !t.folder.is_empty() {
+                        items.push((41, "Take out of the folder".into()));
+                    }
                 }
                 if s.workspaces.len() < 2 {
                     items.push((15, "New workspace".into()));
@@ -6014,6 +6189,15 @@ impl Inner {
                             send(&i.proxy, json!({"t": "helloUnlock", "what": "tab", "id": id}));
                             return;
                         }
+                        40 => {
+                            form::open(i, "Put in a new folder", &[("Name", "")], form::FormAct::TabFolder { id });
+                            return;
+                        }
+                        41..=49 => {
+                            let name = kept.get((cmd as usize).wrapping_sub(42)).cloned().unwrap_or_default();
+                            send(&i.proxy, json!({"t": "folder", "a": "put", "id": id, "name": name}));
+                            return;
+                        }
                         15 => {
                             send(&i.proxy, json!({"t": "workspaceAdd"}));
                             return;
@@ -6054,6 +6238,7 @@ impl Inner {
                     _ => {}
                 });
             }
+            Hit::Folder(name) => self.folder_menu(name, x, y),
             Hit::Workspace(w) => {
                 let mut items: Vec<(u32, String)> = vec![(1, "Rename".into())];
                 if s.workspaces.len() > 1 {
@@ -7088,6 +7273,8 @@ mod tests {
             servo: false,
             owner: String::new(),
             owner_name: String::new(),
+            folder: String::new(),
+            shut: false,
         }
     }
 

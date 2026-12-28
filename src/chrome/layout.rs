@@ -113,7 +113,8 @@ pub struct Strip {
     pub wins: R,
 }
 
-pub fn strip(area: R, pins: usize, tabs: usize, compact: bool, ws: bool) -> Strip {
+/// `items`: a width of its own for a folder, None for a tab.
+pub fn strip(area: R, pins: usize, items: &[Option<f32>], compact: bool, ws: bool) -> Strip {
     let pad = if compact { 2.0 } else { 4.0 };
     let win = if compact { 26.0 } else { 30.0 };
     let wins_w = 3.0 * (win + 1.0);
@@ -132,15 +133,17 @@ pub fn strip(area: R, pins: usize, tabs: usize, compact: bool, ws: bool) -> Stri
     }
     let plus_x = area.right() - pad - strip_fixed(compact, ws);
     let chip_x = plus_x + GAP + plus_w;
-    let avail = (plus_x - x).max(0.0);
-    let tw = tab_width(avail, tabs, compact);
+    let own: f32 = items.iter().flatten().sum();
+    let avail = (plus_x - x - own).max(0.0);
+    let tw = tab_width(avail, items.iter().filter(|w| w.is_none()).count(), compact);
     let mut tabs_r = Vec::new();
-    for _ in 0..tabs {
-        if x + tw > plus_x + 0.01 {
+    for w in items {
+        let w = w.unwrap_or(tw);
+        if x + w > plus_x + 0.01 {
             break;
         }
-        tabs_r.push(R::new(x, area.y + 1.0, tw, area.h - 2.0));
-        x += tw;
+        tabs_r.push(R::new(x, area.y + 1.0, w, area.h - 2.0));
+        x += w;
     }
     let plus = R::new(x.min(plus_x), area.y, plus_w, area.h);
     let ws_r = ws.then(|| R::new(chip_x, area.y, chip_w, area.h));
@@ -194,7 +197,7 @@ mod tests {
     #[test]
     fn the_strip_keeps_its_parts_apart_and_inside() {
         let area = R::new(0.0, 0.0, 1200.0, 38.0);
-        let s = strip(area, 3, 7, false, true);
+        let s = strip(area, 3, &[None; 7], false, true);
         assert_eq!(s.pinned.len(), 3);
         assert_eq!(s.tabs.len(), 7);
         let mut last_right = 0.0;
@@ -210,11 +213,11 @@ mod tests {
         assert!(s.plus.right() <= s.wins.x + 0.01);
         assert!(s.wins.right() <= area.right());
         assert!(s.wins.x > s.plus.x);
-        let s = strip(area, 0, 60, false, false);
+        let s = strip(area, 0, &[None; 60], false, false);
         assert!(s.tabs.len() < 60);
         assert!(s.tabs.iter().all(|r| r.right() <= s.wins.x));
         assert!(s.tabs.iter().all(|r| r.w >= 56.0 - 0.01), "a tab fell below the floor");
-        let s = strip(R::new(0.0, 0.0, 300.0, 38.0), 0, 2, false, false);
+        let s = strip(R::new(0.0, 0.0, 300.0, 38.0), 0, &[None; 2], false, false);
         assert!(s.tabs.iter().all(|r| r.w > 0.0 && r.right() <= s.wins.x));
         assert!(s.plus.w > 0.0);
     }
@@ -222,7 +225,7 @@ mod tests {
     #[test]
     fn hit_areas_are_where_the_parts_are_drawn() {
         let area = R::new(0.0, 0.0, 1000.0, 38.0);
-        let s = strip(area, 1, 4, false, true);
+        let s = strip(area, 1, &[None; 4], false, true);
         let mut all: Vec<R> = s.pinned.clone();
         all.extend(s.tabs.iter().copied());
         for (n, r) in all.iter().enumerate() {
@@ -239,17 +242,17 @@ mod tests {
     #[test]
     fn the_strip_gives_the_tabs_the_room_they_need() {
         let area = R::new(0.0, 0.0, 1280.0, 38.0);
-        let s = strip(area, 0, 8, false, true);
+        let s = strip(area, 0, &[None; 8], false, true);
         assert_eq!(s.tabs.len(), 8);
         let last = s.tabs.last().expect("tabs");
         assert!((last.right() - s.plus.x).abs() < 0.5, "the tabs do not fill the strip: {last:?} plus {:?}", s.plus);
         let ws = s.ws.expect("a chip");
         assert_eq!(ws.right(), s.wins.x, "the chip does not stand by the window buttons");
         assert!(ws.x >= s.plus.right(), "the chip sits on the + button");
-        let s = strip(area, 0, 8, false, false);
+        let s = strip(area, 0, &[None; 8], false, false);
         assert!(s.ws.is_none());
         assert!(s.plus.right() <= s.wins.x);
-        let s = strip(area, 0, 8, true, true);
+        let s = strip(area, 0, &[None; 8], true, true);
         assert_eq!(s.tabs.len(), 8);
         assert!(s.ws.is_some_and(|w| w.x >= s.plus.right()));
     }
@@ -257,7 +260,7 @@ mod tests {
     #[test]
     fn a_tab_is_never_cut_in_half() {
         let area = R::new(0.0, 0.0, 1280.0, 38.0);
-        let s = strip(area, 0, 40, false, false);
+        let s = strip(area, 0, &[None; 40], false, false);
         assert!(s.tabs.len() < 40, "all forty fit? the room is wrong");
         assert!(s.tabs.iter().all(|r| r.w >= 56.0 - 0.01), "a tab fell below the floor");
         let w = s.tabs[0].w;

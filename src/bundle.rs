@@ -135,7 +135,7 @@ pub fn pack(s: &Stores, to: To) -> Items {
     }
     for (n, w) in s.spaces.iter().enumerate() {
         if file {
-            let tabs: Vec<Value> = w.tabs.iter().filter(|t| !t.url.is_empty()).map(|t| json!({"url": t.url, "title": t.title, "pinned": t.pinned, "pin_url": t.pin_url, "locked": t.locked})).collect();
+            let tabs: Vec<Value> = w.tabs.iter().filter(|t| !t.url.is_empty()).map(|t| json!({"url": t.url, "title": t.title, "pinned": t.pinned, "pin_url": t.pin_url, "locked": t.locked, "folder": t.folder, "folder_shut": t.folder_shut})).collect();
             put(format!("tabs/{}", w.name), json!({"n": n, "colour": w.colour, "tabs": tabs}));
         } else {
             put(format!("space/{}", w.name), json!(w.colour));

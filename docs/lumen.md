@@ -307,11 +307,15 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
 - Pins, bookmarks with folders and import, a speed dial, workspaces, split view, tab search.
   A pin remembers the page it was made on: wander off and one click takes it home. Essentials
   are icons above the tabs, the same in every workspace. Each workspace can have its own colour.
+- Tab folders: right-click a tab, Put in a new folder. Drag tabs in, out and between, or the whole folder. A click on
+  its row shuts it: the tabs are gone from the list, and only the open one still shows. A link opened from a folder
+  stays in it. The last tab out takes the folder with it. Every layout has them.
 - The sidebar can hide until the mouse reaches the edge, and slide in over the page. The compact
   sidebar shows the memory number; past 1 GB it warms to red.
 - Tabs nobody opened for a while can close themselves into an archive, under History. Off at
   first (Settings > Performance), because a half-filled form is not noticed yet. Ten heavy sites
-  went from 709 MB to 237 MB. Pins, Essentials, playing, private and agent tabs are never archived.
+  went from 709 MB to 237 MB. Pins, Essentials, playing, private, locked
+  and agent tabs are never archived, and neither is a tab in a folder.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open
   tab, a bookmark or a page from history. Esc, a second Ctrl+K or a click beside it puts it away.
 - A picture of the page (Ctrl+Shift+S, or right-click > Take a picture): what you see, a part you

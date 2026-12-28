@@ -756,6 +756,12 @@ Could not copy|No se pudo copiar|Não foi possível copiar|Tidak bisa menyalin
 did not finish|no terminó|não terminou|tidak selesai
 Size of Lumen|Tamaño de Lumen|Tamanho do Lumen|Ukuran Lumen
 All of Lumen, not only its text. Pages keep their own zoom.|Todo Lumen, no solo su texto. Las páginas mantienen su propio zoom.|O Lumen inteiro, não só o texto. As páginas mantêm o seu próprio zoom.|Seluruh Lumen, bukan hanya teksnya. Halaman tetap memakai zoom sendiri.
+Put in a new folder…|Poner en una carpeta nueva…|Pôr em uma pasta nova…|Masukkan ke folder baru…
+Put in a new folder|Poner en una carpeta nueva|Pôr em uma pasta nova|Masukkan ke folder baru
+Put in {}|Poner en {}|Pôr em {}|Masukkan ke {}
+Take out of the folder|Sacar de la carpeta|Tirar da pasta|Keluarkan dari folder
+Take the folder apart|Deshacer la carpeta|Desfazer a pasta|Bongkar folder
+Close its tabs|Cerrar sus pestañas|Fechar as abas dela|Tutup tab-tabnya
 Save a backup|Guardar una copia de seguridad|Salvar um backup|Simpan cadangan
 One file with your settings, bookmarks, workspaces and their tabs. Plain text: no passwords, no history, no cookies in it.|Un archivo con tus ajustes, marcadores, espacios de trabajo y sus pestañas. Texto sin cifrar: sin contraseñas, sin historial, sin cookies.|Um arquivo com suas configurações, favoritos, espaços de trabalho e suas abas. Texto simples: sem senhas, sem histórico, sem cookies.|Satu file berisi setelan, markah, ruang kerja, dan tabnya. Teks biasa: tanpa kata sandi, riwayat, atau cookie.
 Save to…|Guardar en…|Salvar em…|Simpan ke…
