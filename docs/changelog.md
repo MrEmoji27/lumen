@@ -35,6 +35,8 @@ Three new things, then the three fixes 0.8.5 promised, and what turned up behind
   got the question. Now nothing leaves.
 - **An agent does not jump in front of you.** It clicked a link, a new tab opened, and that tab took your screen. Now it stays
   with the agent's other tabs.
+- **Block means block.** Allow or Block for the camera and the rest, on a site's card or in Site settings, was forgotten at once, and the
+  site could go on asking. Now the answer stays.
 - **The narrow sidebar has a Reload button.** Every other layout had one. While a page loads it is a Stop button, like there.
 
 ## 0.8.5 — 2026-12-27
