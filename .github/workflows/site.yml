@@ -3,7 +3,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/img/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "docs/img/**", "assets/lumen.ico", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,7 @@ jobs:
           mkdir -p site/img site/font
           cp docs/img/readme-*.png docs/img/readme-demo.webp docs/img/look-drive.png site/img/
           cp ui/fonts/sans-instrument.woff2 site/font/
+          cp assets/lumen.ico site/favicon.ico
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
