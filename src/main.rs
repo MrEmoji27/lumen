@@ -7051,7 +7051,11 @@ impl App {
                 if let Some(i) = self.idx(id) {
                     let url = self.tabs[i].url.clone();
                     if !url.is_empty() {
-                        self.new_tab(Some(url), Some(i));
+                        let locked = self.tabs[i].locked;
+                        let copy = self.new_tab(Some(url), Some(i));
+                        if locked {
+                            self.toggle_lock(copy);
+                        }
                     }
                 }
             }
@@ -7280,6 +7284,8 @@ impl App {
                     && to < self.workspaces.len()
                     && to != self.active_workspace
                     && let Some(i) = self.idx(id)
+                    && !self.tabs[i].private
+                    && !self.tabs[i].agent
                 {
                     let keep = if id == self.active { self.split.take() } else { None };
                     if self.split == Some(id) {
@@ -8299,7 +8305,8 @@ impl App {
             if self.on_stage(t.id) {
                 continue;
             }
-            if !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.held(), t.agent, t.private) {
+            // The archive shows a tab's title and opens it without Windows Hello.
+            if t.locked || !archive::may_archive(t.pinned, t.essential, false, t.audio || t.muted, t.held(), t.agent, t.private) {
                 continue;
             }
             if t.idle(now) < after && self.test_idle.is_none_or(|d| d < after) {

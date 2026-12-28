@@ -37,6 +37,10 @@ Three new things, then the three fixes 0.8.5 promised, and what turned up behind
   with the agent's other tabs.
 - **Block means block.** Allow or Block for the camera and the rest, on a site's card or in Site settings, was forgotten at once, and the
   site could go on asking. Now the answer stays.
+- **A locked tab stays locked.** Four ways round it are shut: switch the workspace and back, close the tab and bring it back,
+  Duplicate, the archive. Each gave the page back without Windows Hello.
+- **A private tab stays private.** "Move to" another workspace wrote its address and title to disk. A private tab does not move now.
+  If you ever did that: the tab is an ordinary one in that workspace. Close it there.
 - **The narrow sidebar has a Reload button.** Every other layout had one. While a page loads it is a Stop button, like there.
 
 ## 0.8.5 — 2026-12-27
