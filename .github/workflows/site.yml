@@ -25,7 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p site/img site/font
-          cp docs/img/readme-*.png docs/img/readme-demo.webp docs/img/look-drive.png site/img/
+          cp docs/img/readme-*.png docs/img/readme-demo.webp docs/img/look-drive.png docs/img/look-ascii.png docs/img/look-sundial.png site/img/
+          cp docs/img/look-signal-light.png site/img/readme-signal-light.png
           cp ui/fonts/sans-instrument.woff2 site/font/
           cp assets/lumen.ico site/favicon.ico
       - uses: actions/upload-pages-artifact@v3
