@@ -804,6 +804,9 @@ The backup is in. Your old settings are kept beside the new ones.|La copia ya es
 The backup is in. Workspaces that did not fit: {n}|La copia ya está. Espacios de trabajo que no cupieron: {}|O backup entrou. Espaços de trabalho que não couberam: {}|Cadangan sudah masuk. Ruang kerja yang tidak muat: {}
 Take a picture…|Hacer una captura…|Fazer uma captura…|Ambil gambar…
 Picture of the page|Captura de la página|Captura da página|Gambar halaman
+Close Lumen?|¿Cerrar Lumen?|Fechar o Lumen?|Tutup Lumen?
+A download is still running. Closing stops it.|Hay una descarga en curso. Al cerrar se detiene.|Um download ainda está em andamento. Fechar o interrompe.|Unduhan masih berjalan. Menutup akan menghentikannya.
+Close anyway|Cerrar igualmente|Fechar mesmo assim|Tetap tutup
 It goes into your downloads folder and onto the clipboard.|Va a tu carpeta de descargas y al portapapeles.|Vai para sua pasta de downloads e para a área de transferência.|Masuk ke folder unduhanmu dan ke papan klip.
 What you see|Lo que ves|O que você vê|Yang terlihat
 The whole page|Toda la página|A página toda|Seluruh halaman

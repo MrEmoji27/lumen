@@ -17,6 +17,7 @@ pub enum ConfirmKind {
     LoginDelete { id: u64, host: String, user: String },
     OtherFile { id: u64, name: String },
     Picture,
+    Quit,
     Phrase { phrase: crate::logins::Secret },
     Backup { made: String, marks: usize, spaces: usize },
     Hide { site: String, here: bool, up: bool, down: bool, high: bool },
@@ -39,7 +40,7 @@ const LINE_H: f32 = 18.0;
 pub struct ConfirmCard {
     title: String,
     text: String,
-    act: ConfirmKind,
+    pub act: ConfirmKind,
     pub rect: R,
     pub buttons: Vec<R>,
 }
@@ -51,6 +52,7 @@ const GAP: f32 = 8.0;
 fn buttons_of(act: &ConfirmKind) -> Vec<String> {
     match act {
         ConfirmKind::ResetStats => vec!["Reset".into(), "Cancel".into()],
+        ConfirmKind::Quit => vec!["Close anyway".into(), "Cancel".into()],
         ConfirmKind::Replace { .. } => vec!["Replace".into(), "Cancel".into()],
         ConfirmKind::Update { .. } => vec!["Update".into(), "Not now".into()],
         ConfirmKind::Passwords { .. } => vec!["Import".into(), "Cancel".into()],
@@ -89,7 +91,7 @@ fn buttons_of(act: &ConfirmKind) -> Vec<String> {
 }
 
 fn destructive(act: &ConfirmKind, n: usize) -> bool {
-    matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::PasswordFile { .. }) && n == 0
+    matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::PasswordFile { .. } | ConfirmKind::Quit) && n == 0
 }
 
 pub fn external_parts(origin: &str, scheme: &str) -> (String, String) {
@@ -103,7 +105,7 @@ fn geometry(i: &Inner, act: &ConfirmKind) -> Option<(R, Vec<R>)> {
     let f = i.look.font(12.5, 600);
     let widths: Vec<f32> = labels.iter().map(|l| if i.look.ascii() { i.choice_w(l) } else { (i.gfx.measure(l, f) + 30.0).max(64.0) }).collect();
     let row = widths.iter().sum::<f32>() + GAP * (labels.len() as f32 - 1.0);
-    let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. } | ConfirmKind::Picture);
+    let page = matches!(act, ConfirmKind::Page { .. } | ConfirmKind::Hide { .. } | ConfirmKind::Picture | ConfirmKind::Quit);
     let w = if page { foath.max(380.0) } else { foath }.max(row + 2.0 * PAD);
     let lines = super::pages::wrap_lines(i, &words(act).1, i.look.font(12.5, 450), w - 2.0 * PAD).len().clamp(1, PAGE_LINES);
     let roomy = matches!(act, ConfirmKind::ResetStats | ConfirmKind::Replace { .. } | ConfirmKind::External { .. })
@@ -159,6 +161,7 @@ fn english(act: &ConfirmKind) -> (String, String) {
         ),
         ConfirmKind::Backup { made, marks, spaces } => (format!("The backup from {made}"), format!("Bookmarks: {marks}. Workspaces: {spaces}. They are added to yours. Its settings replace yours.")),
         ConfirmKind::Phrase { phrase } => ("The passphrase of your sync".into(), phrase.show().to_string()),
+        ConfirmKind::Quit => ("Close Lumen?".into(), "A download is still running. Closing stops it.".into()),
         ConfirmKind::Picture => ("Picture of the page".into(), "It goes into your downloads folder and onto the clipboard.".into()),
         ConfirmKind::LoginDelete { host, user, .. } => ("Delete this password?".into(), if user.is_empty() { host.clone() } else { format!("{user}, {host}") }),
         ConfirmKind::OtherFile { name, .. } => (
@@ -205,6 +208,11 @@ pub fn cancel(i: &mut Inner) {
 pub fn pick(i: &mut Inner, n: usize) {
     let Some(card) = i.confirm.take() else { return };
     match card.act {
+        ConfirmKind::Quit => {
+            if n == 0 {
+                send(&i.proxy, json!({"t": "quitNow"}));
+            }
+        }
         ConfirmKind::ResetStats => {
             if n == 0 {
                 send(&i.proxy, json!({"t": "reportReset"}));

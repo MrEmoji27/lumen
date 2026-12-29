@@ -1636,7 +1636,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
                     app.retheme();
                     app.push();
                 }
-                WindowEvent::CloseRequested => app.exit = true,
+                WindowEvent::CloseRequested => app.ask_close(),
                 WindowEvent::ModifiersChanged(m) => app.mods = m,
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                     let m = app.mods;
@@ -4077,6 +4077,17 @@ impl App {
     }
 
     /// The browser process is gone, and every download a page ran went with it.
+    // A download of the page's own dies with Lumen (aria2's come back), so ask. A second close goes.
+    fn ask_close(&mut self) {
+        let running = self.ctx.dl_tab.borrow().keys().any(|id| self.downloads.iter().any(|d| d.id == *id && matches!(d.state, "progress" | "paused")));
+        if !running || self.chrome.asking_quit() {
+            self.exit = true;
+            return;
+        }
+        self.show_me();
+        self.chrome.ask_quit();
+    }
+
     fn page_downloads_lost(&mut self) {
         let lost: Vec<u64> = self.ctx.dl_tab.borrow_mut().drain().map(|(id, _)| id).collect();
         self.ctx.held.borrow_mut().clear();
@@ -7347,12 +7358,13 @@ impl App {
             }
             "reopen" => self.on_key(Action::Reopen),
             "devtools" => self.on_key(Action::DevTools),
+            "quitNow" => self.exit = true,
             "win" => {
                 let w = &self.ctx.window;
                 match m["a"].as_str().unwrap_or("") {
                     "min" => w.set_minimized(true),
                     "max" => w.set_maximized(!w.is_maximized()),
-                    "close" => self.exit = true,
+                    "close" => self.ask_close(),
                     _ => {}
                 }
             }

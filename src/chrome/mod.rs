@@ -2043,6 +2043,15 @@ impl Chrome {
         confirm::open(&mut i, confirm::ConfirmKind::Phrase { phrase });
     }
 
+    pub fn ask_quit(&self) {
+        let Ok(mut i) = self.inner.try_borrow_mut() else { return };
+        confirm::open(&mut i, confirm::ConfirmKind::Quit);
+    }
+
+    pub fn asking_quit(&self) -> bool {
+        self.inner.try_borrow().is_ok_and(|i| i.confirm.as_ref().is_some_and(|c| matches!(c.act, confirm::ConfirmKind::Quit)))
+    }
+
     pub fn ask_picture(&self) {
         let Ok(mut i) = self.inner.try_borrow_mut() else { return };
         confirm::open(&mut i, confirm::ConfirmKind::Picture);
