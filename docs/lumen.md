@@ -1,7 +1,7 @@
 # Lumen
 
 A native Windows shell around WebView2, written in Rust, built to keep memory low. Version 0.8.8,
-29 December 2026. Early, in daily use by one person, Windows only.
+30 December 2026. Early, in daily use by one person, Windows only.
 
 ## Get it
 

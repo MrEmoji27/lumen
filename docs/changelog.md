@@ -7,7 +7,7 @@ door's server info all say it. `+dev` means the build had changes nobody committ
 Up to 0.6.7.8 Lumen stayed on the 0.6.7 line and grew parts. From 0.7.0 the numbers are plain:
 a big batch of features bumps the middle one, everything else the last.
 
-## 0.8.8 — not out yet
+## 0.8.8 — 2026-12-30
 
 - **Sundial, a fifth look.** The window is a wall in one colour. Buttons stand out of it, fields are cut into it, and one light
   throws every shadow. The clock's colon is the pin: its shadow on the start page points at the hour. Rosa, Ochre, Agave, Chalk, or
