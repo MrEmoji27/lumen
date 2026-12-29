@@ -457,7 +457,7 @@ Save report|Guardar informe|Salvar relatório|Simpan laporan
 Gathering…|Reuniendo…|Reunindo…|Mengumpulkan…
 Keyboard shortcuts|Atajos de teclado|Atalhos de teclado|Pintasan papan tik
 Check for updates|Buscar actualizaciones|Procurar atualizações|Periksa pembaruan
-Search settings|Buscar en ajustes|Buscar nas configurações|Cari pengaturan
+Search settings|Buscar en ajustes|Buscar ajustes|Cari pengaturan
 Try fewer words, or another name for it.|Prueba con menos palabras u otro nombre.|Tente menos palavras, ou outro nome.|Coba kata lebih sedikit, atau nama lain.
 How sites behave, and what to do about one in particular.|Cómo se comportan los sitios, y qué hacer con uno en concreto.|Como os sites se comportam, e o que fazer com um em especial.|Perilaku situs, dan apa yang bisa dilakukan untuk satu situs.
 Pages open at|Las páginas se abren al|As páginas abrem em|Halaman dibuka pada
@@ -524,7 +524,7 @@ Sign in|Iniciar sesión|Entrar|Masuk
 User name|Usuario|Usuário|Nama pengguna
 Password|Contraseña|Senha|Kata sandi
 Open as tab|Abrir como pestaña|Abrir como aba|Buka sebagai tab
-Search or enter address|Busca o escribe una dirección|Busque ou digite um endereço|Cari atau ketik alamat
+Search or enter address|Busca o escribe URL|Busque ou digite URL|Cari atau ketik alamat
 Listen|Escuchar|Ouvir|Dengarkan
 Fill from KeePass|Rellenar con KeePass|Preencher com KeePass|Isi dari KeePass
 1 cookie stored|1 cookie guardada|1 cookie guardado|1 cookie tersimpan
@@ -559,7 +559,7 @@ Your most visited sites. Hover one to keep it here.|Tus sitios más visitados. P
 Pick up where you stopped|Sigue donde lo dejaste|Continue de onde parou|Lanjutkan dari terakhir
 Lumen did not close properly last time · send a report|Lumen no se cerró bien la última vez · enviar un informe|O Lumen não fechou direito da última vez · enviar um relatório|Lumen tidak tertutup dengan benar terakhir kali · kirim laporan
 Lumen {} is here · see what's new|Ya tienes Lumen {} · mira las novedades|O Lumen {} chegou · veja as novidades|Lumen {} sudah di sini · lihat yang baru
-Add a site|Añadir un sitio|Adicionar um site|Tambah situs
+Add a site|Nuevo sitio|Novo site|Tambah situs
 Add to speed dial|Añadir a accesos rápidos|Adicionar ao acesso rápido|Tambah ke pintasan situs
 Name (optional)|Nombre (opcional)|Nome (opcional)|Nama (opsional)
 Unpin|Soltar|Desafixar|Lepas sematan
@@ -724,7 +724,7 @@ Never remembered. You stay signed in.|Nunca se recuerda. La sesión sigue abiert
 Never remembered  {n}|Nunca recordados  {}|Nunca lembrados  {}|Tidak pernah diingat  {}
 Remember it again|Volver a recordarlo|Lembrar de novo|Ingat lagi
 Pages forgotten: {n}|Páginas olvidadas: {}|Páginas esquecidas: {}|Halaman dilupakan: {}
-Backup and sync|Copia y sincronización|Backup e sincronização|Cadangan dan sinkronisasi
+Backup and sync|Copia y sincronización|Backup e sincronização|Cadangan & sinkron
 Sync with your other PCs|Sincronizar con tus otros PC|Sincronizar com seus outros PCs|Sinkronkan dengan PC lain milikmu
 Bookmarks, pinned tabs, what you hid, your look and settings, through a folder your PCs already share. Each PC keeps one sealed file in it. A passphrase opens it: no account, no server.|Marcadores, pestañas fijadas, lo que ocultaste, tu aspecto y tus ajustes, por una carpeta que tus PC ya comparten. Cada PC guarda en ella un archivo sellado. Una frase de paso lo abre: sin cuenta, sin servidor.|Favoritos, abas fixadas, o que você ocultou, seu visual e suas configurações, por uma pasta que seus PCs já compartilham. Cada PC guarda nela um arquivo lacrado. Uma frase secreta o abre: sem conta, sem servidor.|Markah, tab tersemat, yang kamu sembunyikan, tampilan, dan setelanmu, lewat folder yang sudah dibagi PC-mu. Tiap PC menyimpan satu file tersegel di sana. Frasa sandi membukanya: tanpa akun, tanpa server.
 Choose folder…|Elegir carpeta…|Escolher pasta…|Pilih folder…

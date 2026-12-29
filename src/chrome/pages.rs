@@ -3727,7 +3727,7 @@ fn draw_control(i: &mut Inner, st: R, s: &UiState) {
     }
     y += if narrow { 2.0 * 92.0 + gap } else { 92.0 } + i.look.s5;
 
-    let net_r = col.right() - if i.look.ascii() { i.choice_w("Unload") + 16.0 } else { 80.0 };
+    let net_r = col.right() - if i.look.ascii() { i.choice_w("Unload") + 16.0 } else { (i.gfx.measure("Unload", i.look.small_strong) + 2.0 * i.look.s3 + 14.0).max(80.0) };
     let cpu_r = net_r - 96.0;
     let mem_r = cpu_r - 72.0;
     let bar_x = mem_r - 80.0 - i.look.s4 - 96.0;
