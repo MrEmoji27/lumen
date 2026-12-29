@@ -285,6 +285,9 @@ pub struct Ctx {
     pub tracking: RefCell<String>,
     pub downloads: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>>,
     pub passwords: Cell<bool>,
+    pub forms: Cell<bool>,
+    pub smartscreen: bool,
+    pub crash_reports: bool,
     pub perms: RefCell<HashMap<u64, (ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>,
     pub waiting: RefCell<HashMap<u64, Waiting>>,
     pub aria_on: Cell<bool>,
@@ -413,9 +416,13 @@ fn init_on(name: &str) -> bool {
     }
 }
 
-pub fn browser_args(gpu_in_process: bool, share_processes: bool, video_buffer_mb: u32) -> String {
+pub fn browser_args(gpu_in_process: bool, share_processes: bool, video_buffer_mb: u32, config: bool, smartscreen: bool) -> String {
     // The last switch stops Microsoft's remote feature config; revocation and DRM updates still come (measured).
-    let mut a = String::from("--disable-background-networking --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    let mut a = String::from(if config { "" } else { "--disable-background-networking " });
+    a.push_str("--disable-features=msWebOOUI,msPdfOOUI");
+    if !smartscreen {
+        a.push_str(",msSmartScreenProtection");
+    }
     for f in UNNEEDED {
         a.push(',');
         a.push_str(f);
@@ -634,7 +641,7 @@ fn build_tab_in(
     hook_ground(&wv, ctx);
     hook_rtc(&wv, who);
     hook_call(&wv, id, ctx.proxy.clone());
-    keep_nothing(&wv, !agent_page && !private);
+    keep_nothing(ctx, &wv, !agent_page && !private);
     hook_keys(&wv, ctx.proxy.clone());
     hook_focus(&wv, id, ctx.proxy.clone());
     if crate::headless() {
@@ -678,7 +685,7 @@ fn env_options(ctx: &Ctx) -> ICoreWebView2EnvironmentOptions {
             options.set_additional_browser_arguments(ctx.args.clone());
         }
         // Or Windows may send a crashed page's memory to Microsoft.
-        options.set_is_custom_crash_reporting_enabled(true);
+        options.set_is_custom_crash_reporting_enabled(!ctx.crash_reports);
     }
     ICoreWebView2EnvironmentOptions::from(options)
 }
@@ -2587,19 +2594,22 @@ pub fn run_in_frame(ctx: &Ctx, wv: &WebView, id: u64, frame: u32, js: &str) -> b
     unsafe { f.ExecuteScript(&HSTRING::from(js), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())))).is_ok() }
 }
 
-/// WebView2 asks nobody about addresses and keeps no passwords or typed form data: Lumen's own
-/// store does passwords. `wipe`: once a run, what it kept from before goes.
-pub fn keep_nothing(wv: &WebView, wipe: bool) {
-    static WIPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WIPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Unless the person says so in Privacy, WebView2 asks nobody about addresses and keeps no typed form
+/// data; passwords never. `main`: the person's own profile, where what was kept before goes once.
+pub fn keep_nothing(ctx: &Ctx, wv: &WebView, main: bool) {
+    let forms = main && ctx.forms.get();
+    let wipe = main && !forms;
     let core = wv.webview();
     unsafe {
         if let Ok(s8) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings8>()) {
-            let _ = s8.SetIsReputationCheckingRequired(false);
+            let _ = s8.SetIsReputationCheckingRequired(ctx.smartscreen);
         }
         let Ok(profile) = core.cast::<ICoreWebView2_13>().and_then(|c| c.Profile()) else { return };
         if let Ok(p6) = profile.cast::<ICoreWebView2Profile6>() {
             let _ = p6.SetIsPasswordAutosaveEnabled(false);
-            let _ = p6.SetIsGeneralAutofillEnabled(false);
+            let _ = p6.SetIsGeneralAutofillEnabled(forms);
         }
         // Never the passwords here: they are moved into Lumen's store first.
         if wipe

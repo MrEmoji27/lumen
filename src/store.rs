@@ -126,6 +126,12 @@ pub struct Settings {
     pub popup_sites: Vec<String>,
     #[serde(default = "yes")]
     pub block_redirects: bool,
+    /// What WebView2 may keep or ask of Microsoft. All off: it gets nothing.
+    pub webview_history: bool,
+    pub webview_forms: bool,
+    pub webview_smartscreen: bool,
+    pub webview_config: bool,
+    pub webview_crashes: bool,
     #[serde(default)]
     pub redirect_sites: Vec<String>,
     #[serde(default)]
@@ -299,6 +305,11 @@ impl Default for Settings {
             block_popups: true,
             popup_sites: Vec::new(),
             block_redirects: true,
+            webview_history: false,
+            webview_forms: false,
+            webview_smartscreen: false,
+            webview_config: false,
+            webview_crashes: false,
             redirect_sites: Vec::new(),
             private_tabs: false,
             page_chip: true,
@@ -718,6 +729,10 @@ pub fn save_session(s: &Session) {
 }
 
 const CLEAR_FLAG: &str = "clear-history.flag";
+
+pub fn clear_history_pending() -> bool {
+    data_dir().join(CLEAR_FLAG).exists()
+}
 
 pub fn set_clear_history_pending(pending: bool) {
     if pending {

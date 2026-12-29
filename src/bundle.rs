@@ -43,6 +43,7 @@ const TILES: &str = "shortcuts";
 const STAYS: &[&str] = &[
     "version", "first_run_done", "seen_version", "wallpaper", "gpu_in_process", "lock_app", "fill_hello", "dns", "dns_url", "download_dir", "bt_port", "upnp",
     "agent", "agent_port", "agent_shared_profile", "agent_strict_isolation", "agent_upload", "agent_upload_dir", "drive_cmd", "perm_defaults", "http_ok",
+    "webview_history", "webview_forms", "webview_smartscreen", "webview_config", "webview_crashes",
 ];
 
 const MAX_FILE: u64 = 64 << 20;

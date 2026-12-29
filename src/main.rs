@@ -1160,11 +1160,14 @@ fn main() {
         dark: Cell::new(dark),
         on_built: RefCell::new(None),
         web_context: RefCell::new(wry::WebContext::new(Some(store::data_dir().join("WebView2")))),
-        args: engine::browser_args(settings.gpu_in_process, settings.share_processes, settings.video_buffer_mb),
+        args: engine::browser_args(settings.gpu_in_process, settings.share_processes, settings.video_buffer_mb, settings.webview_config, settings.webview_smartscreen),
         dns,
         tracking: RefCell::new(settings.tracking.clone()),
         downloads: RefCell::new(HashMap::new()),
         passwords: Cell::new(settings.save_passwords),
+        forms: Cell::new(settings.webview_forms),
+        smartscreen: settings.webview_smartscreen,
+        crash_reports: settings.webview_crashes,
         perms: RefCell::new(HashMap::new()),
         waiting: RefCell::new(HashMap::new()),
         aria_on: Cell::new(false),
@@ -1434,8 +1437,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     if cfg!(debug_assertions) && app.settings.agent && std::env::var_os("LUMEN_TEST_AGENT_OFF").is_some() {
         app.agent.set(false, app.settings.agent_port, &app.ctx.proxy);
     }
-    // WebView2 writes its own copy of where you have been. Lumen never reads it: gone at every start.
-    app.clear_pending = true;
+    // WebView2 writes its own copy of where you have been. Lumen never reads it: gone at every start, unless kept on purpose.
+    app.clear_pending = !app.settings.webview_history || store::clear_history_pending();
     app.apply_backdrop();
     if cfg!(debug_assertions)
         && let Ok(v) = std::env::var("LUMEN_TEST_BACKDROP")
@@ -5491,6 +5494,14 @@ impl App {
         self.blocker.set_cosmetic(self.settings.cosmetic);
         privacy_stats::set_enabled(self.settings.privacy_stats);
         self.apply_limits(Some(&old));
+        if old.webview_forms != self.settings.webview_forms {
+            self.ctx.forms.set(self.settings.webview_forms);
+            for t in self.tabs.iter().filter(|t| !t.agent) {
+                if let Some(v) = &t.view {
+                    engine::keep_nothing(&self.ctx, v, !t.private);
+                }
+            }
+        }
         if old.save_passwords != self.settings.save_passwords {
             self.ctx.passwords.set(self.settings.save_passwords);
         }

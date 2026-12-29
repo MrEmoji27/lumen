@@ -453,6 +453,11 @@ fn all_settings() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("journal", "Keep a usage journal", "Speed, memory, crashes and errors, kept on this PC only, with sites by name and never a full address. Nothing is sent anywhere unless you send a report yourself."),
             Range("burn_after_min", "Self-closing private tab", "Ctrl+Shift+E opens a private tab that closes itself after this long. Right-click it to keep it open.", Scale::Steps(BURN_STOPS), "min"),
             Toggle("private_tabs", "Open new tabs as private", "Every new tab you open leaves nothing behind: no history, no cookies that outlive it, no saved session. Agent tabs and tabs restored from your last session are not affected."),
+            Toggle("webview_history", "WebView2 may keep its history", "Visited links stay coloured after a restart. Off: its copy is wiped at every start. Lumen's own history is not touched."),
+            Toggle("webview_forms", "WebView2 may fill in forms", "It saves names and addresses you type and suggests them. Off: nothing is saved, and what it had is wiped."),
+            Toggle("webview_smartscreen", "Microsoft SmartScreen", "Warns of bad sites and files, and sends Microsoft the addresses to check. From the next start."),
+            Toggle("webview_config", "Microsoft may configure WebView2", "It asks Microsoft which features to switch on. From the next start."),
+            Toggle("webview_crashes", "Send page crash reports to Microsoft", "A report can hold what was on the page. From the next start."),
         ]),
         ("Backup and sync", vec![
             Sync,
