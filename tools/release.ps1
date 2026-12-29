@@ -50,6 +50,11 @@ foreach ($name in @("lumen.exe","lumen-agent.exe")) {
 # No path of this PC in the exes. This variable replaces .cargo/config.toml's flags, so crt-static is here too.
 $flags = @("-C", "target-feature=+crt-static", "--remap-path-prefix=$($env:USERPROFILE)=~", "--remap-path-prefix=$((Get-Location).Path)=lumen", "-C", "link-arg=/PDBALTPATH:%_PDB%")
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+# Luau is C++: its asserts keep __FILE__, which rustc's remap does not reach.
+$env:CFLAGS = $env:CXXFLAGS = "/d1trimfile:$($env:USERPROFILE)\"
+
+# Luau objects built without that flag would be used again.
+cargo clean --release -p mlua-sys
 
 # 6. release build. embed_resource sometimes cannot find RC.EXE; a second try passes.
 cargo build --release -j $Jobs
@@ -68,7 +73,7 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
-$env:CARGO_ENCODED_RUSTFLAGS = $null
+$env:CARGO_ENCODED_RUSTFLAGS = $env:CFLAGS = $env:CXXFLAGS = $null
 foreach ($name in @("lumen.exe","lumen-agent.exe")) {
     $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path (Join-Path "target\release" $name)))
     foreach ($enc in @([System.Text.Encoding]::UTF8, [System.Text.Encoding]::Unicode)) {
