@@ -848,6 +848,8 @@ struct App {
     aria_hold: HashMap<String, String>,
     aria_since: HashMap<String, Instant>,
     block_notes: HashMap<u64, BlockNote>,
+    /// "Later" on the update note over a page: it comes back a day on, or at the next start.
+    update_later: Option<Instant>,
     /// Sites let through until Lumen closes: pop-ups, redirects. Never written down.
     opens_now: [Vec<String>; 2],
     translator: Option<translate::Page>,
@@ -1355,6 +1357,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria_hold: HashMap::new(),
         aria_since: HashMap::new(),
         block_notes: HashMap::new(),
+        update_later: None,
         opens_now: Default::default(),
         translator: None,
         old_passwords,
@@ -2795,6 +2798,7 @@ impl App {
                     once: !n.url.is_empty(),
                 }),
                 site_opens: self.site_opens(),
+                update_later: self.update_later.is_some_and(|t| t.elapsed() < Duration::from_secs(86_400)),
                 battery: self.power_saving(),
                 secret_open: self.secret_open,
                 secret: if self.secret_open && self.panel == Panel::Downloads {
@@ -7073,6 +7077,10 @@ impl App {
             }
             "updateGet" => {
                 self.get_update();
+                self.push();
+            }
+            "updateLater" => {
+                self.update_later = Some(Instant::now());
                 self.push();
             }
             "updateHide" => {

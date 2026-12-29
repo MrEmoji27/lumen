@@ -106,6 +106,7 @@ pub enum PageHit {
     UpdateAsk,
     UpdateGet,
     UpdateHide,
+    UpdateLater,
     BigC,
     DoctorRun,
 }
@@ -4292,6 +4293,7 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::OpenUrl(url) => send(&i.proxy, json!({"t": "openTab", "url": url})),
         PageHit::UpdateAsk => send(&i.proxy, json!({"t": "updateAsk"})),
         PageHit::UpdateHide => send(&i.proxy, json!({"t": "updateHide"})),
+        PageHit::UpdateLater => send(&i.proxy, json!({"t": "updateLater"})),
         PageHit::UpdateGet => match &s.update.newer {
             Some(new) if s.update.can_install => {
                 super::confirm::open(i, super::confirm::ConfirmKind::Update { version: new.version.clone() });

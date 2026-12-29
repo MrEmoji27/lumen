@@ -398,7 +398,7 @@ impl Inner {
             Hit::Menu => "Menu",
             Hit::SiteInfo => "About this site",
             Hit::ZoomChip => "Zoom",
-            Hit::SayClose | Hit::PopupDismiss(_) | Hit::Page(PageHit::Done | PageHit::FontClose) => "Close",
+            Hit::SayClose | Hit::PopupDismiss(_) | Hit::Page(PageHit::Done | PageHit::FontClose | PageHit::UpdateLater) => "Close",
             Hit::SaySend => "Send",
             Hit::ColorArea => "Brightness and strength",
             Hit::ColorHue => "Hue",

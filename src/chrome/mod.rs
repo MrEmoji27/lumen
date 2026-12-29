@@ -254,6 +254,7 @@ pub struct UiState {
     pub popup_note: Option<UiPopup>,
     /// Pop-ups, redirects: let through on the site in front.
     pub site_opens: (bool, bool),
+    pub update_later: bool,
     pub fill: Option<logins::UiFill>,
     pub login_ask: Option<(String, String, bool)>,
     pub logins: Option<Rc<logins::LoginView>>,
@@ -3212,6 +3213,10 @@ impl Inner {
             self.gfx.round_stroke(st, lo.page_radius + 1.0, th.line, 1.0);
         }
         self.upon(On::Card, |i| i.draw_link(s));
+        if s.popup_note.is_none() && !self.ntp_visible() {
+            let (x, y, w, h) = s.stage;
+            self.told("notice", |i| i.upon(On::Card, |i| i.draw_update_note(R::new(x, y, w, h), s)));
+        }
         self.told("notice", |i| i.upon(On::Card, |i| i.draw_popup_note(s)));
         if s.panel == "none" {
             pages::draw_flash(self, R::new(s.stage.0, s.stage.1, s.stage.2, s.stage.3));
@@ -5996,11 +6001,18 @@ impl Inner {
         }
         let crash = s.unclean_last || (shot && std::env::var("LUMEN_TEST_NOTE").is_ok_and(|v| v == "crash"));
         let new = s.update.newer.as_ref().filter(|_| !s.update.hidden);
+        // Over a web page only a new version is said, never the other two notes.
+        let over = !self.ntp_visible();
+        let web = s.active_tab().is_some_and(|t| t.url.starts_with("http") || t.url.starts_with("file:"));
+        if over && (new.is_none() || s.update_later || !web || s.full || s.panel != "none") {
+            return;
+        }
+        let crash = crash && !over;
         use crate::update::Step;
         use pages::PageHit::*;
         let (text, open, gone) = if crash {
             ("Lumen did not close properly last time · send a report".to_string(), Panels("bugreport"), CrashSeen)
-        } else if s.settings.seen_version != now {
+        } else if !over && s.settings.seen_version != now {
             (format!("Lumen {now} is here · see what's new"), Panels("changes"), SeenVersion)
         } else if let Some(v) = new.map(|r| &r.version) {
             let (text, open) = match s.update.step {
@@ -6008,7 +6020,7 @@ impl Inner {
                 Step::Failed(_) => (format!("Lumen {v} did not arrive · try again"), UpdateGet),
                 _ => (format!("Lumen {v} is out · {}", if s.update.can_install { "update" } else { "get it" }), UpdateGet),
             };
-            (text, open, UpdateHide)
+            (text, open, if over { UpdateLater } else { UpdateHide })
         } else {
             return;
         };
@@ -6020,6 +6032,9 @@ impl Inner {
         let a = self.motion.enter(Id::Named("update-note"), Prop::Opacity, 0.0, 1.0, 220, Ease::OutCubic);
         let open = Hit::Page(open);
         let hov = self.is_hover(&open);
+        if over && !self.note_sheet(r) {
+            self.floats.push((r, lo.round(r.h)));
+        }
         self.gfx.round(r, lo.round(r.h), th.raise.mix(th.hover, if hov { 0.6 } else { 0.0 }).alpha(a));
         self.gfx.round_stroke(r, lo.round(r.h), th.line.alpha(a), 1.0);
         if crash {
