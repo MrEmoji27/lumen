@@ -18,7 +18,7 @@ About > Report a problem.
 Lumen is a Windows program that shows web pages. It does not draw them. Pages are drawn by
 Microsoft WebView2, the Chromium-based engine already installed on every Windows 11 machine.
 Everything around the page is Lumen's own code: the window, the tabs, the sidebar, the content
-blocker, the downloads and the memory policy. That part is about 50,000 lines of Rust.
+blocker, the downloads and the memory policy. That part is about 68,000 lines of Rust.
 
 A page in Lumen costs about what the same page costs in any Chromium-based program, because it is
 the same engine. What Lumen controls is the rest: how heavy the shell is, how many renderer
@@ -98,9 +98,9 @@ The design was drawn first, as a page of mockups, and approved before a line of 
 | Runs on | Windows 10 and 11, x64 |
 | Page engine | Microsoft WebView2 (Chromium), through wry 0.57 and webview2-com 0.39 |
 | Window and interface | tao 0.37; every pixel drawn natively with Direct2D and DirectWrite, no HTML |
-| Code | about 50,000 lines of Rust, one process for the shell |
-| Binaries | `lumen.exe` 16.8 MB, `lumen-agent.exe` 2.1 MB (release, stripped); installer 7.6 MB |
-| Tests | 470 unit tests, plus live suites that drive a real headless Lumen |
+| Code | about 68,000 lines of Rust, tests included, one process for the shell |
+| Binaries | `lumen.exe` 18.7 MB, `lumen-agent.exe` 2.1 MB (release, stripped); installer 8.1 MB |
+| Tests | over 600 unit tests, plus live suites that drive a real headless Lumen |
 | Content blocker | adblock-rust 0.13, EasyList, EasyPrivacy, uBlock lists; about 1.7 µs a request |
 | Agent interface | MCP: an HTTP endpoint on localhost behind a token, and a stdio bridge; 49 tools |
 | Scripts | Luau (sandboxed, through mlua), for scripts the person writes and agents run |
@@ -119,6 +119,8 @@ What it is built from, all pinned, anything that runs checked by SHA-256 before 
 | Bergamot | Page translation on the PC | MPL-2.0 |
 | aria2 1.37.0 | Downloads with up to 16 connections, torrents | GPL-2.0 |
 | yt-dlp, FFmpeg | Saving the video on a page | Unlicense / GPL |
+| AccessKit | Tells screen readers what Lumen draws | MIT / Apache-2.0 |
+| argon2 | Turns the sync passphrase into a key | MIT / Apache-2.0 |
 | wry, tao, windows-rs | The window, the WebView2 binding, every Win32 call | MIT / Apache-2.0 |
 
 ## Performance
@@ -341,8 +343,9 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   first (Settings > Performance), because a half-filled form is not noticed yet. Ten heavy sites
   went from 709 MB to 237 MB. Pins, Essentials, playing, private, locked
   and agent tabs are never archived, and neither is a tab in a folder.
-- All of it works without a mouse. F6 goes round the address bar, the tabs and the page; Tab goes to the next button, arrows
-  inside a group, Enter presses, Shift+F10 opens the right-click menu. A ring shows where you are.
+- It works without a mouse. F6 goes round the address bar, the tabs and the page; Tab goes to the next button, arrows
+  inside a group, Enter presses, Shift+F10 opens the right-click menu. A ring shows where you are. Two things still need a mouse: the colour square, whose
+  hex box does not, and dragging.
 - Screen readers get every tab, button, switch and question, with its name and how it stands. Nobody who uses one every
   day has tried it yet; `ACCESSIBILITY.md` in the repo says what is missing.
 - Ctrl+K opens a command palette over the sidebar: type and pick a command, a setting, an open

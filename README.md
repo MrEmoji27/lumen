@@ -61,7 +61,7 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - never remember a site: one switch, and it leaves nothing in your history
 
 **useful**
-- downloads through aria2: many connections, resume, torrents, in the folder you pick
+- downloads through aria2: many connections, resume, torrents, in the folder you pick. if the page shows a sha-256, the file is checked against it
 - save the video or the audio of a page
 - take a picture of a page: what you see, a part of it, or all of it, however long
 - long videos pick up where you stopped, even after a restart
@@ -75,7 +75,9 @@ one machine, measured on 0.6.7.2 with [`tools/vs_brave.py`](tools/vs_brave.py). 
 - offline translation, reader view, read aloud
 - split view, workspaces, tab folders, pinned tabs, a command palette, your own userscripts
 
-five looks: signal, glass, precise, ascii, where everything is typed, and sundial, a coloured wall with one light on it. four languages: english, spanish, portuguese, indonesian.
+five looks: signal, glass, precise, ascii, where everything is typed, and sundial, a coloured wall with one light on it. any size from 90 to 150 %. four languages: english, spanish, portuguese, indonesian.
+
+lumen's own interface works with a screen reader, by keyboard and with windows' contrast themes. what's still missing is in [accessibility](ACCESSIBILITY.md).
 
 <p align="center">
   <img src="docs/img/readme-glass.png" width="420" alt="the glass look">
@@ -118,7 +120,7 @@ i used a youtube music desktop client built the same way, rust around webview2, 
 
 ## your data
 
-lumen keeps a usage journal on your pc: how fast pages loaded, memory, cpu, crashes and errors. sites are kept by name only, never a full address, a page title or anything you typed. private tabs leave nothing in it. it lives in `%APPDATA%\Lumen\journal` and **never leaves your pc on its own**: there is no telemetry. what lumen does fetch on its own is for you, not about you: filter lists, the newest version number (once a day, from github), site icons, sponsorblock segments, translation models and the helper tools (aria2, yt-dlp, ffmpeg) when first needed.
+lumen keeps a usage journal on your pc: how fast pages loaded, memory, cpu, crashes and errors. sites are kept by name only, never a full address, a page title or anything you typed. private tabs leave nothing in it. it lives in `%APPDATA%\Lumen\journal` and **never leaves your pc on its own**: there is no telemetry. what lumen does fetch on its own is for you, not about you: filter lists, the newest version number (once a day, from github), site icons, sponsorblock segments, the checksum file next to a download, translation models and the helper tools (aria2, yt-dlp, ffmpeg) when first needed.
 
 - **turn it off:** settings > privacy > keep a usage journal.
 - **don't want the update check:** settings > about > look for updates once a day.

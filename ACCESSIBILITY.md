@@ -1,30 +1,30 @@
 # accessibility
 
-web pages in lumen work with a screen reader. lumen's own interface learned to in 0.8.8, and **0.8.8 isn't out yet**. this page says what works in which version, what doesn't, and how to help, so you know before you install.
+web pages in lumen work with a screen reader. since 0.8.8, lumen's own interface does too. this page says what works, what doesn't, and how to help, so you know before you install.
 
 ## the short version
 
-| | 0.8.7, the one you can download | 0.8.8, built, not out yet |
+| | 0.8.7 and older | 0.8.8 and newer |
 |---|---|---|
 | web pages with a screen reader | **yes** | **yes** |
 | lumen's interface with a screen reader | **no.** one box with no name | **yes** |
-| keyboard only | **partly.** shortcuts, but no way to walk | **yes,** and you see where you are |
+| keyboard only | **partly.** shortcuts, but no way to walk | **yes,** and you see where you are. two things still need a mouse, see below |
 | windows' contrast themes | **not in the interface** | **yes** |
 | contrast of small text | not measured | measured: 4.5 to 1 or better |
 | less motion | **yes** | **yes** |
 | bigger text | pages yes, interface no | pages and interface |
 
-if you need a screen reader to use a browser, wait for 0.8.8. and know this: a script checked it, i checked it, but nobody who uses a screen reader every day has tried it yet. that's the biggest hole on this page.
+if you need a screen reader, get 0.8.8 or newer. and know this: a script checked it, i checked it, but nobody who uses a screen reader every day has tried it yet. that's the biggest hole on this page.
 
 ## how it works
 
 lumen draws every button itself, with direct2d. that's a big part of why it's small. but windows only knows about buttons it made, so somebody has to tell it: this is a tab, this is its name, this one is open.
 
-0.8.8 does that. while it draws, it writes down what it draws, and hands windows the list through ui automation: 380 things on the settings page, each with a name, a kind and a state. only when somebody asks. without a screen reader nothing is built, and it costs nothing. with one, 0.2 mb.
+since 0.8.8 lumen does that. while it draws, it writes down what it draws, and hands windows the list through ui automation: 380 things on the settings page, each with a name, a kind and a state. only when somebody asks. without a screen reader nothing is built, and it costs nothing. with one, 0.2 mb.
 
 ## walking with the keyboard
 
-in 0.8.8:
+since 0.8.8:
 
 | | |
 |---|---|
@@ -54,13 +54,13 @@ the whole list is in settings > keys.
 
 ## what else helps
 
-**contrast.** turn on a contrast theme in windows and 0.8.8 wears its colours, right away: no glass, no wallpaper, nothing dimmed. without one, the small grey text of three looks got darker or lighter until it measured 4.5 to 1. a test keeps it there. colours you pick yourself are yours, nobody checks those.
+**contrast.** turn on a contrast theme in windows and lumen wears its colours, right away: no glass, no wallpaper, nothing dimmed. without one, the small grey text of three looks got darker or lighter until it measured 4.5 to 1. a test keeps it there. colours you pick yourself are yours, nobody checks those.
 
 **motion.** settings > motion. animations can be reduced or off. "follow windows" is on: turn off animations in windows and lumen stops moving too.
 
 **reading.** `f9` opens the reader: just the text. `f7` there reads it aloud with windows' own voices. `f8` translates the page, on your pc. dark pages work on sites that have none.
 
-**size.** `ctrl` with `+`, `-` or the wheel zooms a page, and lumen remembers it for each site. in 0.8.8, settings > appearance makes the interface 90 to 150%.
+**size.** `ctrl` with `+`, `-` or the wheel zooms a page, and lumen remembers it for each site. settings > appearance makes the interface 90 to 150%.
 
 **sound.** nothing plays until you click, if you want that: settings > performance.
 

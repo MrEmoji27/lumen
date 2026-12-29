@@ -14,8 +14,9 @@ a big batch of features bumps the middle one, everything else the last.
   a colour of your own, by day and by night. A tab stands as tall as its memory. Settings > Appearance > Look.
 - **Screen readers can read Lumen.** The pages always worked. The rest was one box with no name. Now every tab, button, switch, menu
   and question tells Windows its name, its kind and how it stands. Without a screen reader nothing of it is built.
-- **All of it by keyboard.** F6 goes round the address bar, the tabs and the page. Tab goes on to the next button, the arrows walk
+- **Lumen by keyboard.** F6 goes round the address bar, the tabs and the page. Tab goes on to the next button, the arrows walk
   inside a group, Enter presses, Shift+F10 opens the right-click menu. A ring shows where you are, in every look.
+  The colour square and dragging still need a mouse.
 - **Windows' contrast themes.** Turn one on and Lumen wears its colours at once: no glass, no wallpaper, nothing dimmed.
 - **Small print you can read.** The grey text measured 3.1 to 1 in Signal, 3.8 in Precise, 2.9 on Glass. Now 4.5 or better, and a
   sleeping tab too. A test holds it there.
