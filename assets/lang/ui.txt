@@ -807,6 +807,10 @@ Picture of the page|Captura de la página|Captura da página|Gambar halaman
 Close Lumen?|¿Cerrar Lumen?|Fechar o Lumen?|Tutup Lumen?
 A download is still running. Closing stops it.|Hay una descarga en curso. Al cerrar se detiene.|Um download ainda está em andamento. Fechar o interrompe.|Unduhan masih berjalan. Menutup akan menghentikannya.
 Close anyway|Cerrar igualmente|Fechar mesmo assim|Tetap tutup
+Open once|Abrir una vez|Abrir uma vez|Buka sekali
+Until I close|Hasta cerrar|Até fechar|Sampai ditutup
+Pop-ups allowed on this site|Ventanas emergentes permitidas aquí|Pop-ups permitidos neste site|Pop-up diizinkan di situs ini
+Redirects allowed on this site|Redirecciones permitidas aquí|Redirecionamentos permitidos neste site|Pengalihan diizinkan di situs ini
 It goes into your downloads folder and onto the clipboard.|Va a tu carpeta de descargas y al portapapeles.|Vai para sua pasta de downloads e para a área de transferência.|Masuk ke folder unduhanmu dan ke papan klip.
 What you see|Lo que ves|O que você vê|Yang terlihat
 The whole page|Toda la página|A página toda|Seluruh halaman

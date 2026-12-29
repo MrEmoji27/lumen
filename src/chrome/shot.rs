@@ -494,6 +494,7 @@ pub fn fake(s: &mut UiState) {
             kind: if redirect { NoteKind::Redirect } else { NoteKind::Popup },
             target: if redirect { "shop.example.org".into() } else { "ads.example.net".into() },
             site: "news.example.com".into(),
+            once: true,
         });
     }
     if fake_has("sites") && s.panel == "sites" {

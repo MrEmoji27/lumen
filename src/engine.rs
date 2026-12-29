@@ -124,7 +124,7 @@ pub enum Ev {
     CloseMe(u64),
     /// A new window: its tab, the opener's, and if it stays behind.
     Popup(u64, u64, bool),
-    PopupBlocked(u64, String, String),
+    PopupBlocked(u64, String, String, String),
     /// A window on trial went to a place no pop-up may go: its tab, the opener's, where to, from where.
     PopupStray(u64, u64, String, String),
     PopupWaited(u64),
@@ -555,7 +555,7 @@ fn build_tab_in(
                 if !site.is_empty() {
                     crate::privacy_stats::popup(&site, who);
                 }
-                let _ = ctx.proxy.send_event(Ev::PopupBlocked(tab, target, site));
+                let _ = ctx.proxy.send_event(Ev::PopupBlocked(tab, target, site, uri));
                 return NewWindowResponse::Deny;
             }
             let new_id = ctx.alloc_id();

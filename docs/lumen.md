@@ -279,6 +279,7 @@ the loop never waits for less than 50 ms, and it ignores events it never reads.
   from YouTube. Embeds inside another site's frame are left alone. A site can have its own answer.
 - Userscripts: `*.user.js` files in Lumen's data folder, with Chrome-style `@match`
   patterns, run in your own tabs only.
+- A blocked one can be opened once, let through until you close Lumen, or allowed for the site: on the note, or in the card by the address.
 - Pop-ups blocked unless you clicked for them. A link you click opens, in the page or in a frame in it.
   Middle click and Ctrl+click open it behind, with Shift in front. A "Sign in with Google" window, and those of about
   twenty services like it, opens when you click. A page may not send you to another site on its

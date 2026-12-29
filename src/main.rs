@@ -848,6 +848,8 @@ struct App {
     aria_hold: HashMap<String, String>,
     aria_since: HashMap<String, Instant>,
     block_notes: HashMap<u64, BlockNote>,
+    /// Sites let through until Lumen closes: pop-ups, redirects. Never written down.
+    opens_now: [Vec<String>; 2],
     translator: Option<translate::Page>,
     old_passwords: bool,
     tries: autofill::Tries,
@@ -1350,6 +1352,7 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
         aria_hold: HashMap::new(),
         aria_since: HashMap::new(),
         block_notes: HashMap::new(),
+        opens_now: Default::default(),
         translator: None,
         old_passwords,
         tries: Default::default(),
@@ -2785,7 +2788,9 @@ impl App {
                     kind: n.kind,
                     target: n.target.clone(),
                     site: n.site.clone(),
+                    once: !n.url.is_empty(),
                 }),
+                site_opens: self.site_opens(),
                 battery: self.power_saving(),
                 secret_open: self.secret_open,
                 secret: if self.secret_open && self.panel == Panel::Downloads {
@@ -5470,11 +5475,7 @@ impl App {
         if old.adblock_off_sites != self.settings.adblock_off_sites {
             self.blocker.set_off_sites(&self.settings.adblock_off_sites);
         }
-        self.ctx.popup_policy.replace(popup::Policy { block: self.settings.block_popups, trusted: self.settings.popup_sites.clone() });
-        self.ctx.redirect_policy.replace(popup::RedirectPolicy {
-            block: self.settings.block_redirects,
-            allowed: self.settings.redirect_sites.clone(),
-        });
+        self.push_opens();
         self.refresh_rules_js();
         if old.default_zoom != self.settings.default_zoom {
             for i in 0..self.tabs.len() {
@@ -6732,11 +6733,11 @@ impl App {
                     self.push();
                 }
             }
-            Ev::PopupBlocked(tab, target, site) => {
+            Ev::PopupBlocked(tab, target, site, url) => {
                 if self.idx(tab).is_some_and(|i| !self.tabs[i].agent) {
                     self.block_notes.insert(
                         tab,
-                        BlockNote { kind: chrome::NoteKind::Popup, target, site, url: String::new(), at: Instant::now() },
+                        BlockNote { kind: chrome::NoteKind::Popup, target, site, url: if url.starts_with("http") { url } else { String::new() }, at: Instant::now() },
                     );
                     self.push();
                 }
@@ -6757,7 +6758,7 @@ impl App {
                 } else {
                     self.close(id);
                 }
-                self.on_event(Ev::PopupBlocked(opener, target, site));
+                self.on_event(Ev::PopupBlocked(opener, target, site, String::new()));
             }
             Ev::PopupWaited(id) => {
                 let Some(parent) = self.on_trial.remove(&id) else { return };
@@ -6765,7 +6766,7 @@ impl App {
                 let Some(i) = self.idx(parent) else { return };
                 let (site, t) = (host_of(&self.tabs[i].url), &self.tabs[i]);
                 privacy_stats::popup(&site, privacy_stats::Who { tab: parent, private: t.private, agent: t.agent });
-                self.on_event(Ev::PopupBlocked(parent, String::new(), site));
+                self.on_event(Ev::PopupBlocked(parent, String::new(), site, String::new()));
             }
             Ev::Popup(id, parent, _) if self.ctx.clicks.borrow().get(&id).is_some_and(|p| p.trial.is_some()) => {
                 self.on_trial.insert(id, parent);
@@ -7087,15 +7088,7 @@ impl App {
                 let id = m["id"].as_u64().unwrap_or(0);
                 let site = m["site"].as_str().unwrap_or("").trim().to_string();
                 let redirect = m["kind"].as_str() == Some("redirect");
-                let host = blocker::site_key(&site);
-                if !host.is_empty() {
-                    let mut s = self.settings.clone();
-                    let list = if redirect { &mut s.redirect_sites } else { &mut s.popup_sites };
-                    if !list.contains(&host) {
-                        list.push(host);
-                        self.apply_settings(s);
-                    }
-                }
+                self.let_open(id, &site, redirect, m["forNow"].as_bool().unwrap_or(false));
                 if redirect {
                     self.redirect_go(id);
                 }
@@ -7106,6 +7099,17 @@ impl App {
                 let id = m["id"].as_u64().unwrap_or(0);
                 self.redirect_go(id);
                 self.block_notes.remove(&id);
+                self.push();
+            }
+            "siteOpens" => {
+                let id = self.active;
+                let Some(site) = self.active_tab().map(|t| host_of(&t.url)) else { return };
+                let redirect = m["redirect"].as_bool() == Some(true);
+                if m["on"].as_bool() == Some(true) {
+                    self.let_open(id, &site, redirect, false);
+                } else {
+                    self.shut_again(&site, redirect);
+                }
                 self.push();
             }
             "popupDismiss" => {
@@ -10110,11 +10114,16 @@ impl App {
 
     fn redirect_go(&mut self, id: u64) {
         let Some(note) = self.block_notes.get(&id) else { return };
-        if note.kind != chrome::NoteKind::Redirect || note.url.is_empty() {
+        if note.url.is_empty() {
             return;
         }
-        let url = note.url.clone();
+        let (url, popup) = (note.url.clone(), note.kind == chrome::NoteKind::Popup);
         let Some(i) = self.idx(id) else { return };
+        if popup {
+            let private = self.tabs[i].private;
+            self.open_tab(Some(url), Some(i), private);
+            return;
+        }
         self.ctx.redirect_pass.replace(Some((id, url.clone())));
         self.tabs[i].url = url.clone();
         if let Some(v) = &self.tabs[i].view {
@@ -10124,6 +10133,50 @@ impl App {
         }
         self.dirty = true;
         self.push();
+    }
+
+    fn push_opens(&mut self) {
+        let with = |list: &[String], now: &[String]| list.iter().chain(now).cloned().collect::<Vec<_>>();
+        self.ctx.popup_policy.replace(popup::Policy { block: self.settings.block_popups, trusted: with(&self.settings.popup_sites, &self.opens_now[0]) });
+        self.ctx.redirect_policy.replace(popup::RedirectPolicy {
+            block: self.settings.block_redirects,
+            allowed: with(&self.settings.redirect_sites, &self.opens_now[1]),
+        });
+    }
+
+    // A private tab and a site never remembered keep it in memory: its name goes on no disk.
+    fn let_open(&mut self, tab: u64, site: &str, redirect: bool, for_now: bool) {
+        let host = blocker::site_key(site);
+        if host.is_empty() {
+            return;
+        }
+        if for_now || self.idx(tab).is_some_and(|i| self.tabs[i].private) || forget::host(&host) {
+            self.opens_now[redirect as usize].push(host);
+            self.push_opens();
+            return;
+        }
+        let mut s = self.settings.clone();
+        let list = if redirect { &mut s.redirect_sites } else { &mut s.popup_sites };
+        if !list.contains(&host) {
+            list.push(host);
+            self.apply_settings(s);
+        }
+    }
+
+    fn shut_again(&mut self, site: &str, redirect: bool) {
+        let open = |e: &String| popup::trusted_site(std::slice::from_ref(e), site);
+        self.opens_now[redirect as usize].retain(|e| !open(e));
+        let mut s = self.settings.clone();
+        let list = if redirect { &mut s.redirect_sites } else { &mut s.popup_sites };
+        list.retain(|e| !open(e));
+        self.apply_settings(s);
+        self.push_opens();
+    }
+
+    fn site_opens(&self) -> (bool, bool) {
+        let Some(site) = self.tabs.iter().find(|t| t.id == self.active).map(|t| host_of(&t.url)) else { return (false, false) };
+        let open = |list: &[String], now: &[String]| popup::trusted_site(list, &site) || popup::trusted_site(now, &site);
+        (open(&self.settings.popup_sites, &self.opens_now[0]), open(&self.settings.redirect_sites, &self.opens_now[1]))
     }
 
     fn ask_site_cookies(&mut self) {

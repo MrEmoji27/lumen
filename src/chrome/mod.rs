@@ -212,6 +212,8 @@ pub struct UiPopup {
     pub kind: NoteKind,
     pub target: String,
     pub site: String,
+    /// There is an address to open this one time.
+    pub once: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -250,6 +252,8 @@ pub struct UiState {
     pub battery: bool,
     pub page_ask: Option<UiAsk>,
     pub popup_note: Option<UiPopup>,
+    /// Pop-ups, redirects: let through on the site in front.
+    pub site_opens: (bool, bool),
     pub fill: Option<logins::UiFill>,
     pub login_ask: Option<(String, String, bool)>,
     pub logins: Option<Rc<logins::LoginView>>,
@@ -528,6 +532,8 @@ pub enum Hit {
     PopupAllow(u64),
     PopupDismiss(u64),
     RedirectGo(u64),
+    PopupNow(u64),
+    SiteOpens(bool),
 }
 
 #[derive(Clone, Debug)]
@@ -3282,7 +3288,7 @@ impl Inner {
         if self.say.is_some() && !typed && !matches!(h, Some(Hit::SayCard | Hit::SayMode(_) | Hit::SaySend | Hit::SayClose | Hit::AgentMessage(..))) {
             self.close_say();
         }
-        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteShow | Hit::SiteForget | Hit::SiteSettings | Hit::SiteAdblock)) {
+        if self.site_open && !matches!(h, Some(Hit::SiteCard | Hit::SiteInfo | Hit::SitePerm(..) | Hit::SiteClear | Hit::SiteShow | Hit::SiteForget | Hit::SiteSettings | Hit::SiteAdblock | Hit::SiteOpens(_))) {
             self.site_open = false;
             send(&self.proxy, json!({"t": "focusPage"}));
         }
@@ -4425,7 +4431,8 @@ impl Inner {
             let (x, w) = float_col(sb, self.cards_right());
             (x, 86.0 + self.ws_h(s), w)
         };
-        let rest = 196.0 + if gone > 0 { 36.0 } else { 0.0 } + if tab.private { 0.0 } else { 46.0 };
+        let rest = 196.0 + if gone > 0 { 36.0 } else { 0.0 } + if tab.private { 0.0 } else { 46.0 }
+            + 46.0 * (s.settings.block_popups as u8 + s.settings.block_redirects as u8) as f32;
         let room = self.size_dip().1 - top - 8.0 - rest;
         while kinds.len() as f32 * 56.0 > room
             && let Some(at) = kinds.iter().rposition(|k| answered(k).is_none())
@@ -4456,6 +4463,17 @@ impl Inner {
         self.gfx.text_wrap(&words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
         self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), on, "siteadblock", 1.0, Some(Hit::SiteAdblock));
         y += 46.0;
+        for (blocks, open, redirect, words, id) in [
+            (s.settings.block_popups, s.site_opens.0, false, "Pop-ups allowed on this site", "sitepopups"),
+            (s.settings.block_redirects, s.site_opens.1, true, "Redirects allowed on this site", "siteredirects"),
+        ] {
+            if blocks {
+                let row = R::new(row.x, y, row.w, row.h);
+                self.gfx.text_wrap(words, R::new(row.x + 4.0, row.y + 3.0, row.w - 54.0, 34.0), lo.font(12.5, 450), th.faint);
+                self.switch(R::new(row.right() - 38.0, row.y + (row.h - 22.0) / 2.0, 38.0, 22.0), open, id, 1.0, Some(Hit::SiteOpens(redirect)));
+                y += 46.0;
+            }
+        }
         if !tab.private {
             let row = R::new(row.x, y, row.w, row.h);
             let never = crate::forget::host(&site);
@@ -5651,14 +5669,18 @@ impl Inner {
         let head = if redirect { "Redirect blocked" } else { "Pop-up blocked" };
         let target = if note.target.is_empty() { String::new() } else { format!(" · {}", note.target) };
         let allow = if note.site.is_empty() { "Allow on this site".to_string() } else { format!("Allow on {}", note.site) };
-        let go = "Go anyway";
+        let go = if redirect { "Go anyway" } else { "Open once" };
+        let has_go = redirect || note.once;
+        let later = "Until I close";
         let fw = lo.font(12.5, 500);
         let aw = self.gfx.measure(&allow, lo.font(12.5, 600)) + 26.0;
-        let gw = if redirect { self.gfx.measure(go, lo.font(12.5, 500)) + 26.0 } else { 0.0 };
+        let gw = if has_go { self.gfx.measure(go, lo.font(12.5, 500)) + 26.0 } else { 0.0 };
+        let lw = self.gfx.measure(later, lo.font(12.5, 500)) + 26.0;
         let tw = self.gfx.measure(head, fw);
         let tt = self.gfx.measure(&target, lo.font(12.5, 450));
-        let gap = if redirect { 8.0 } else { 0.0 };
-        let w = (tw + tt + 46.0 + aw + gw + gap + 30.0).min(sw - 24.0).max(240.0);
+        let gap = 8.0;
+        let buttons = aw + lw + gap + if has_go { gw + gap } else { 0.0 };
+        let w = (tw + tt + 46.0 + buttons + 30.0).min(sw - 24.0).max(240.0);
         let h = 38.0;
         let r = R::new(sx + (sw - w) / 2.0, sy + 12.0, w, h);
         if !self.note_sheet(r) {
@@ -5668,11 +5690,16 @@ impl Inner {
         }
         self.gfx.circle(r.x + 20.0, r.y + h / 2.0, 3.5, th.accent);
         self.gfx.text(head, R::new(r.x + 32.0, r.y, tw + 2.0, h), fw, th.text);
-        self.gfx.text(&target, R::new(r.x + 34.0 + tw, r.y, tt + 2.0, h), lo.font(12.5, 450), th.dim);
+        let room = (r.w - 34.0 - tw - buttons - 38.0).max(0.0);
+        if room > 24.0 {
+            self.gfx.text(&target, R::new(r.x + 34.0 + tw, r.y, (tt + 2.0).min(room), h), lo.font(12.5, 450), th.dim);
+        }
         let b = R::new(r.right() - 30.0 - aw, r.y + (h - 26.0) / 2.0, aw, 26.0);
         self.pill_button(b, &allow, Hit::PopupAllow(note.tab), true, 1.0);
-        if redirect {
-            let g = R::new(b.x - gap - gw, r.y + (h - 26.0) / 2.0, gw, 26.0);
+        let l = R::new(b.x - gap - lw, b.y, lw, 26.0);
+        self.pill_button(l, later, Hit::PopupNow(note.tab), false, 1.0);
+        if has_go {
+            let g = R::new(l.x - gap - gw, b.y, gw, 26.0);
             self.pill_button(g, go, Hit::RedirectGo(note.tab), false, 1.0);
         }
         let x = R::new(r.right() - 28.0, r.y + (h - 24.0) / 2.0, 24.0, 24.0);
@@ -6268,7 +6295,8 @@ impl Inner {
             Hit::Menu => self.menu(x, y),
             Hit::WsChip => self.ws_menu(x, y),
             Hit::GlanceOpen => send(p, json!({"t": "glanceOpen"})),
-            Hit::PopupAllow(tab) => {
+            hit @ (Hit::PopupAllow(tab) | Hit::PopupNow(tab)) => {
+                let for_now = matches!(hit, Hit::PopupNow(_));
                 let (site, kind) = self
                     .state
                     .as_ref()
@@ -6276,7 +6304,7 @@ impl Inner {
                     .map(|n| (n.site.clone(), n.kind))
                     .unwrap_or((String::new(), NoteKind::Popup));
                 let kind = if kind == NoteKind::Redirect { "redirect" } else { "popup" };
-                send(p, json!({"t": "popupAllow", "id": tab, "site": site, "kind": kind}));
+                send(p, json!({"t": "popupAllow", "id": tab, "site": site, "kind": kind, "forNow": for_now}));
             }
             Hit::PopupDismiss(tab) => send(p, json!({"t": "popupDismiss", "id": tab})),
             Hit::RedirectGo(tab) => send(p, json!({"t": "redirectGo", "id": tab})),
@@ -6452,6 +6480,11 @@ impl Inner {
             Hit::SitePerm(kind, v) => {
                 if let Some(origin) = self.active_origin() {
                     send(p, json!({"t": "permSet", "origin": origin, "kind": kind, "v": v, "lock": true}));
+                }
+            }
+            Hit::SiteOpens(redirect) => {
+                if let Some((pop, red)) = self.state.as_ref().map(|s| s.site_opens) {
+                    send(p, json!({"t": "siteOpens", "redirect": redirect, "on": !if redirect { red } else { pop }}));
                 }
             }
             Hit::SiteClear => {

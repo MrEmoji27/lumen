@@ -36,6 +36,7 @@ a big batch of features bumps the middle one, everything else the last.
 - **Closing with a download running asks first.** A download of the page's own was lost without a word. A second close goes.
 - **Local addresses open.** `app.localhost:5173` and `devbox:3000` went to the search engine, and `0.0.0.0:3000` stayed blank.
 - **Nothing cut off in Spanish, Portuguese and Indonesian** on the start page, the settings list and Control.
+- **More ways to let one through.** The note over a blocked pop-up has Open once and Until I close. The card by the address has a switch for pop-ups and one for redirects.
 - **It brings what was built on 0.8.7.** The list is under 0.8.7, below "After it went out".
 
 ## 0.8.7 — 2026-12-28
