@@ -17,6 +17,11 @@
 :root{color-scheme:light dark;--bg:light-dark(#f0efea,#121211);--card:light-dark(#fff,#1d1d1b);--ink:light-dark(#141414,#f2f0ea);--dim:light-dark(#625e56,#a6a299);--line:light-dark(#dad7cd,#33322f);--red:light-dark(#e2301f,#ff4a3a);--on:light-dark(#fff,#160504);--wash:none}
 :root[data-look=glass]{color-scheme:dark;--bg:#1a1240;--card:#ffffff1c;--ink:#fff;--dim:#d3cbee;--line:#ffffff33;--red:#ff7ab8;--on:#22062e;--wash:linear-gradient(160deg,#3c2bb0,#6a2a8c 55%,#a8365f);--bar:linear-gradient(#5a2a99,#6a2a8c 40%,#a8365f)}
 :root[data-look=precise]{color-scheme:dark;--bg:#0a0a0d;--card:#131318;--ink:#f1f0f7;--dim:#9b99ab;--line:#2a2934;--red:#8b7bff;--on:#0a0a0d}
+:root[data-look=ascii]{--bg:light-dark(#f6f8f0,#0e1312);--card:light-dark(#f6f8f0,#0e1312);--ink:light-dark(#1c2422,#dbe2da);--dim:light-dark(#53615a,#8b9891);--line:light-dark(#a3b3a8,#465149);--red:light-dark(#c42713,#ff5b45);--on:light-dark(#f6f8f0,#0e1312)}
+:root[data-look=ascii] body{font-family:"Cascadia Mono",ui-monospace,Consolas,monospace}
+:root[data-look=ascii] :is(.go,.box,.box div,.shot,.cmd,.cmd button,.looks button,.bar i){border-radius:0}
+:root[data-look=sundial]{color-scheme:light;--bg:#fcb6bc;--card:#ffc6ca;--ink:#2b0d12;--dim:#5e2a33;--line:#d97b86;--red:#16419a;--on:#fff}
+:root[data-look=sundial] :is(.go,.box,.shot,.cmd,.cmd button,.looks button){border-radius:2px;box-shadow:5px 7px 0 #d97b86}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:16px}
 body{margin:0;background:var(--bg);background-image:var(--wash);background-attachment:fixed;color:var(--ink);font:17px/1.55 Lumen,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
@@ -126,8 +131,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:6px 24px}
 
 <section class="band" id="looks"><div class="in">
   <h2>five looks</h2>
-  <p>each one is a whole lumen: colours, type, corners, motion. they cost the same memory. press one of these three, this page changes too. the other two: ascii, where everything is typed, and sundial, a coloured wall with one light on it.</p>
-  <div class="looks" id="pick"><button aria-pressed="true" data-l="">signal</button><button aria-pressed="false" data-l="glass">glass</button><button aria-pressed="false" data-l="precise">precise</button></div>
+  <p>each one is a whole lumen: colours, type, corners, motion. they cost the same memory. press one, this page changes too. ascii is where everything is typed. sundial is a coloured wall with one light on it.</p>
   <picture id="pic"><source media="(prefers-color-scheme:light)" srcset="img/readme-signal-light.png"><img class="shot" src="img/readme-signal-dark.png" width="1700" height="1038" loading="lazy" alt="Lumen's start page: tabs down the left, a big clock, a search bar and the memory in use"></picture>
 </div></section>
 
@@ -176,7 +180,9 @@ document.getElementById("pick").onclick=e=>{
   const l=b.dataset.l;
   for(const x of b.parentNode.children)x.setAttribute("aria-pressed",x===b);
   if(l)document.documentElement.dataset.look=l;else delete document.documentElement.dataset.look;
-  src.srcset=`img/readme-${l||"signal-light"}.png`;img.src=`img/readme-${l||"signal-dark"}.png`;
+  const own=l==="ascii"||l==="sundial";
+  src.srcset=own?`img/look-${l}.png`:`img/readme-${l||"signal-light"}.png`;img.src=own?`img/look-${l}.png`:`img/readme-${l||"signal-dark"}.png`;
+  img.alt=`Lumen's start page in the ${l||"signal"} look`;
 };
 const copy=document.getElementById("copy");
 copy.onclick=()=>navigator.clipboard.writeText(document.getElementById("c").textContent).then(()=>{copy.textContent="copied";setTimeout(()=>copy.textContent="copy",1500)},()=>{copy.textContent="select it"});
