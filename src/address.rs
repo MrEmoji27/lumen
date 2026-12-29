@@ -29,10 +29,14 @@ pub fn looks_like_host(word: &str) -> bool {
     if host.starts_with('[') && host.contains(']') {
         return true;
     }
+    let mut ported = false;
     let host = host.rsplit_once(':').map_or(host, |(h, port)| {
+        ported = port.len() >= 2 && port.parse::<u16>().is_ok();
         if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) { h } else { host }
     });
-    if host == "localhost" || host.parse::<Ipv4Addr>().is_ok() {
+    // A machine by its own name, "devbox:3000". A name that is not there is searched for after all.
+    let machine = ported && host.starts_with(|c: char| c.is_ascii_alphabetic()) && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !["tel", "sms", "fax", "geo"].contains(&host);
+    if machine || host == "localhost" || host.ends_with(".localhost") || host.parse::<Ipv4Addr>().is_ok() {
         return true;
     }
     let host = host.strip_suffix('.').unwrap_or(host);
@@ -57,6 +61,8 @@ mod tests {
             "example.co.uk",
             "localhost",
             "localhost:3000",
+            "app.localhost:5173",
+            "devbox:3000",
             "192.168.1.1",
             "192.168.1.1:8080/admin",
             "[::1]:8080",
@@ -73,7 +79,7 @@ mod tests {
 
     #[test]
     fn words_with_a_dot() {
-        for w in ["youtube.music", "index.html", "node.js", "file.txt", "v1.2", "a.", ".com", "foo..com", "hello", "e.g"] {
+        for w in ["youtube.music", "index.html", "node.js", "file.txt", "v1.2", "a.", ".com", "foo..com", "hello", "e.g", "tel:5551234", "a:1", "note:99999"] {
             assert!(!looks_like_host(w), "{w} is not a place");
         }
     }

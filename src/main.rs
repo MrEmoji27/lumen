@@ -1996,7 +1996,9 @@ fn classify_input(raw: &str, search: &str) -> Option<(String, bool)> {
         let host = lower.split(['/', '?', '#']).next().unwrap_or("");
         let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
         let plain = host.rsplit_once(':').map_or(host, |(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { host });
-        let local = plain == "localhost" || plain.parse::<std::net::Ipv4Addr>().is_ok() || plain.starts_with('[');
+        let local = plain == "localhost" || plain.ends_with(".localhost") || !plain.contains('.') || plain.parse::<std::net::Ipv4Addr>().is_ok() || plain.starts_with('[');
+        // 0.0.0.0 is what a server says it listens on, not a place Windows can reach.
+        let s = if plain == "0.0.0.0" { s.replacen("0.0.0.0", "localhost", 1) } else { s.to_string() };
         return Some((format!("{}://{s}", if local { "http" } else { "https" }), true));
     }
     Some((search.replace("%s", &url_encode(s)), false))
