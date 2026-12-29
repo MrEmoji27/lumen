@@ -1434,7 +1434,8 @@ let bg = if dark { (24, 24, 26) } else { (243, 243, 244) };
     if cfg!(debug_assertions) && app.settings.agent && std::env::var_os("LUMEN_TEST_AGENT_OFF").is_some() {
         app.agent.set(false, app.settings.agent_port, &app.ctx.proxy);
     }
-    app.clear_pending = store::clear_history_pending();
+    // WebView2 writes its own copy of where you have been. Lumen never reads it: gone at every start.
+    app.clear_pending = true;
     app.apply_backdrop();
     if cfg!(debug_assertions)
         && let Ok(v) = std::env::var("LUMEN_TEST_BACKDROP")
@@ -5492,11 +5493,6 @@ impl App {
         self.apply_limits(Some(&old));
         if old.save_passwords != self.settings.save_passwords {
             self.ctx.passwords.set(self.settings.save_passwords);
-            for t in self.tabs.iter().filter(|t| !t.agent || self.settings.agent_shared_profile) {
-                if let Some(v) = &t.view {
-                    engine::set_passwords(v, self.settings.save_passwords);
-                }
-            }
         }
         if old.dark_pages != self.settings.dark_pages
             || old.dark_skip != self.settings.dark_skip

@@ -719,10 +719,6 @@ pub fn save_session(s: &Session) {
 
 const CLEAR_FLAG: &str = "clear-history.flag";
 
-pub fn clear_history_pending() -> bool {
-    data_dir().join(CLEAR_FLAG).exists()
-}
-
 pub fn set_clear_history_pending(pending: bool) {
     if pending {
         save(CLEAR_FLAG, &true);

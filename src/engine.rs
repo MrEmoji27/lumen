@@ -414,7 +414,8 @@ fn init_on(name: &str) -> bool {
 }
 
 pub fn browser_args(gpu_in_process: bool, share_processes: bool, video_buffer_mb: u32) -> String {
-    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    // The last switch stops Microsoft's remote feature config; revocation and DRM updates still come (measured).
+    let mut a = String::from("--disable-background-networking --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     for f in UNNEEDED {
         a.push(',');
         a.push_str(f);
@@ -490,7 +491,8 @@ fn build_tab_in(
         return Err(wry::Error::InitScriptError);
     }
     let first = env.is_none();
-    let mut wc = first.then(|| ctx.web_context.borrow_mut());
+    let env = if first { main_env(ctx) } else { env };
+    let mut wc = env.is_none().then(|| ctx.web_context.borrow_mut());
     let base = match (env, wc.as_mut()) {
         (Some(env), _) => WebViewBuilder::new().with_environment(env),
         (None, Some(wc)) => WebViewBuilder::new_with_web_context(wc).with_additional_browser_args(ctx.args.clone()),
@@ -632,7 +634,7 @@ fn build_tab_in(
     hook_ground(&wv, ctx);
     hook_rtc(&wv, who);
     hook_call(&wv, id, ctx.proxy.clone());
-    set_passwords(&wv, ctx.passwords.get() && !agent_page && !private);
+    keep_nothing(&wv, !agent_page && !private);
     hook_keys(&wv, ctx.proxy.clone());
     hook_focus(&wv, id, ctx.proxy.clone());
     if crate::headless() {
@@ -669,6 +671,30 @@ pub fn own_env_failed(ctx: &Rc<Ctx>, key: &str) -> bool {
     ctx.own_env_failed.borrow().contains(&safe_key(key))
 }
 
+fn env_options(ctx: &Ctx) -> ICoreWebView2EnvironmentOptions {
+    let options = webview2_com::CoreWebView2EnvironmentOptions::default();
+    unsafe {
+        if !ctx.args.is_empty() {
+            options.set_additional_browser_arguments(ctx.args.clone());
+        }
+        // Or Windows may send a crashed page's memory to Microsoft.
+        options.set_is_custom_crash_reporting_enabled(true);
+    }
+    ICoreWebView2EnvironmentOptions::from(options)
+}
+
+// wry would make it without the line above. None: wry makes it after all.
+fn main_env(ctx: &Ctx) -> Option<ICoreWebView2Environment> {
+    let dir = crate::store::data_dir().join("WebView2");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let done = webview2_com::CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
+        let _ = tx.send(hr.ok().and(env));
+        Ok(())
+    }));
+    unsafe { CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &HSTRING::from(dir.as_os_str()), &env_options(ctx), &done) }.ok()?;
+    webview2_com::wait_with_pump(rx).ok().flatten()
+}
+
 pub fn start_own_env(ctx: &Rc<Ctx>, key: &str) -> bool {
     let key = safe_key(key);
     if ctx.own_envs.borrow().contains_key(&key) || ctx.own_env_failed.borrow().contains(&key) || ctx.pending_envs.borrow().iter().any(|p| p.key == key) {
@@ -682,16 +708,11 @@ pub fn start_own_env(ctx: &Rc<Ctx>, key: &str) -> bool {
     }
     crate::dns::write(&dir.join("EBWebView"), ctx.dns.as_deref(), Duration::ZERO);
     let (tx, rx) = std::sync::mpsc::channel();
-    let args = ctx.args.clone();
     let made = unsafe {
-        let options = webview2_com::CoreWebView2EnvironmentOptions::default();
-        if !args.is_empty() {
-            options.set_additional_browser_arguments(args);
-        }
         CreateCoreWebView2EnvironmentWithOptions(
             PCWSTR::null(),
             &HSTRING::from(dir.as_os_str()),
-            &ICoreWebView2EnvironmentOptions::from(options),
+            &env_options(ctx),
             &webview2_com::CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
                 let out = match (hr, env) {
                     (Ok(()), Some(env)) => Ok(env),
@@ -2566,16 +2587,27 @@ pub fn run_in_frame(ctx: &Ctx, wv: &WebView, id: u64, frame: u32, js: &str) -> b
     unsafe { f.ExecuteScript(&HSTRING::from(js), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())))).is_ok() }
 }
 
-pub fn set_passwords(wv: &WebView, on: bool) {
+/// WebView2 asks nobody about addresses and keeps no passwords or typed form data: Lumen's own
+/// store does passwords. `wipe`: once a run, what it kept from before goes.
+pub fn keep_nothing(wv: &WebView, wipe: bool) {
+    static WIPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let core = wv.webview();
     unsafe {
-        if let Ok(p6) = wv
-            .webview()
-            .cast::<ICoreWebView2_13>()
-            .and_then(|c| c.Profile())
-            .and_then(|p| p.cast::<ICoreWebView2Profile6>())
-        {
+        if let Ok(s8) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings8>()) {
+            let _ = s8.SetIsReputationCheckingRequired(false);
+        }
+        let Ok(profile) = core.cast::<ICoreWebView2_13>().and_then(|c| c.Profile()) else { return };
+        if let Ok(p6) = profile.cast::<ICoreWebView2Profile6>() {
             let _ = p6.SetIsPasswordAutosaveEnabled(false);
-            let _ = p6.SetIsGeneralAutofillEnabled(on);
+            let _ = p6.SetIsGeneralAutofillEnabled(false);
+        }
+        // Never the passwords here: they are moved into Lumen's store first.
+        if wipe
+            && !WIPED.swap(true, std::sync::atomic::Ordering::Relaxed)
+            && let Ok(p2) = profile.cast::<ICoreWebView2Profile2>()
+        {
+            let done = ClearBrowsingDataCompletedHandler::create(Box::new(|_| Ok(())));
+            let _ = p2.ClearBrowsingData(COREWEBVIEW2_BROWSING_DATA_KINDS_GENERAL_AUTOFILL, &done);
         }
     }
 }
