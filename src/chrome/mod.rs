@@ -718,6 +718,8 @@ struct Drag {
 }
 
 pub(crate) struct Inner {
+    /// Settings: the rarely touched rows are shown.
+    advanced: bool,
     hwnd: HWND,
     proxy: EventLoopProxy<Ev>,
     gfx: Gfx,
@@ -1565,6 +1567,7 @@ impl Chrome {
             let fonts = Rc::new(gfx.installed_families().to_vec());
             install_media_keys(parent, proxy.clone());
             let inner = Rc::new(RefCell::new(Inner {
+                advanced: false,
                 hwnd,
                 proxy,
                 gfx,

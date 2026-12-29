@@ -38,7 +38,7 @@ a big batch of features bumps the middle one, everything else the last.
 - **Nothing cut off in Spanish, Portuguese and Indonesian** on the start page, the settings list and Control.
 - **More ways to let one through.** The note over a blocked pop-up has Open once and Until I close. The card by the address has a switch for pop-ups and one for redirects.
 - **WebView2 keeps less.** It no longer asks Microsoft which features to switch on, a crash of a page is not sent anywhere, its own copy of your history goes at every start, and it stores nothing you type into forms. What it had stored goes too. Its certificate and video-protection updates still come. Visited links are no longer coloured after a restart.
-- **You choose what WebView2 gets.** Five switches in Settings > Privacy: its history, form filling, SmartScreen, Microsoft's remote settings, crash reports. All off.
+- **You choose what WebView2 gets.** Five switches in Settings > Privacy > Advanced: its history, form filling, SmartScreen, Microsoft's remote settings, crash reports. All off.
 - **A new version is said where you are.** A note over the page, not only on the start page. Its X puts it off for a day. Lumen still asks GitHub once a day.
 - **It brings what was built on 0.8.7.** The list is under 0.8.7, below "After it went out".
 

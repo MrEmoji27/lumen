@@ -107,6 +107,7 @@ pub enum PageHit {
     UpdateGet,
     UpdateHide,
     UpdateLater,
+    Advanced,
     BigC,
     DoctorRun,
 }
@@ -454,6 +455,7 @@ fn all_settings() -> Vec<(&'static str, Vec<Item>)> {
             Toggle("journal", "Keep a usage journal", "Speed, memory, crashes and errors, kept on this PC only, with sites by name and never a full address. Nothing is sent anywhere unless you send a report yourself."),
             Range("burn_after_min", "Self-closing private tab", "Ctrl+Shift+E opens a private tab that closes itself after this long. Right-click it to keep it open.", Scale::Steps(BURN_STOPS), "min"),
             Toggle("private_tabs", "Open new tabs as private", "Every new tab you open leaves nothing behind: no history, no cookies that outlive it, no saved session. Agent tabs and tabs restored from your last session are not affected."),
+            Button("Advanced", "What WebView2 and Microsoft may get. All off unless you say.", "Show", PageHit::Advanced),
             Toggle("webview_history", "WebView2 may keep its history", "Visited links stay coloured after a restart. Off: its copy is wiped at every start. Lumen's own history is not touched."),
             Toggle("webview_forms", "WebView2 may fill in forms", "It saves names and addresses you type and suggests them. Off: nothing is saved, and what it had is wiped."),
             Toggle("webview_smartscreen", "Microsoft SmartScreen", "Warns of bad sites and files, and sends Microsoft the addresses to check. From the next start."),
@@ -3228,6 +3230,18 @@ fn local_words(it: &Item) -> String {
     format!("{} {}", t(&pal_label(it)), t(hint))
 }
 
+// Few touch these: they wait behind "Advanced". A search finds them all the same.
+fn folded(it: &Item) -> bool {
+    matches!(it, Item::Toggle(k, _, _) if k.starts_with("webview_"))
+}
+
+fn opened(it: Item, open: bool) -> Item {
+    match it {
+        Item::Button(label, hint, _, PageHit::Advanced) if open => Item::Button(label, hint, "Hide", PageHit::Advanced),
+        it => it,
+    }
+}
+
 pub(super) fn item_matches(q: &str, section: &str, it: &Item) -> bool {
     let hay = format!("{section} {} {} {}", crate::lang::t(section), item_words(it), local_words(it)).to_lowercase();
     q.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
@@ -3263,7 +3277,10 @@ fn draw_settings(i: &mut Inner, st: R, s: &UiState) {
     let q = typed.trim();
     let searching = !q.is_empty();
     let schema: Vec<(&'static str, Vec<Item>)> =
-        settings_schema(i.look.style).into_iter().map(|(name, items)| (name, items.into_iter().filter(|it| !searching || item_matches(q, name, it)).collect())).collect();
+        settings_schema(i.look.style)
+            .into_iter()
+            .map(|(name, items)| (name, items.into_iter().filter(|it| if searching { item_matches(q, name, it) } else { i.advanced || !folded(it) }).map(|it| opened(it, i.advanced)).collect()))
+            .collect();
     let nav = R::new(st.x, st.y, SET_NAV_W, st.h);
     let build = env!("LUMEN_BUILD").split_whitespace().next().unwrap_or("");
     let head = if lo.ascii() { 74.0 } else { 0.0 };
@@ -4293,6 +4310,10 @@ pub fn click(i: &mut Inner, p: PageHit) {
         PageHit::OpenUrl(url) => send(&i.proxy, json!({"t": "openTab", "url": url})),
         PageHit::UpdateAsk => send(&i.proxy, json!({"t": "updateAsk"})),
         PageHit::UpdateHide => send(&i.proxy, json!({"t": "updateHide"})),
+        PageHit::Advanced => {
+            i.advanced = !i.advanced;
+            i.invalidate();
+        }
         PageHit::UpdateLater => send(&i.proxy, json!({"t": "updateLater"})),
         PageHit::UpdateGet => match &s.update.newer {
             Some(new) if s.update.can_install => {
