@@ -47,6 +47,10 @@ foreach ($name in @("lumen.exe","lumen-agent.exe")) {
     }
 }
 
+# No path of this PC in the exes. This variable replaces .cargo/config.toml's flags, so crt-static is here too.
+$flags = @("-C", "target-feature=+crt-static", "--remap-path-prefix=$($env:USERPROFILE)=~", "--remap-path-prefix=$((Get-Location).Path)=lumen", "-C", "link-arg=/PDBALTPATH:%_PDB%")
+$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+
 # 6. release build. embed_resource sometimes cannot find RC.EXE; a second try passes.
 cargo build --release -j $Jobs
 if ($LASTEXITCODE -ne 0) {
@@ -61,6 +65,14 @@ if ($LASTEXITCODE -ne 0) {
             Write-Host "put the old $name back"
         }
         exit $code
+    }
+}
+
+$env:CARGO_ENCODED_RUSTFLAGS = $null
+foreach ($name in @("lumen.exe","lumen-agent.exe")) {
+    $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path (Join-Path "target\release" $name)))
+    foreach ($enc in @([System.Text.Encoding]::UTF8, [System.Text.Encoding]::Unicode)) {
+        if ($enc.GetString($bytes).Contains("Users\$($env:USERNAME)\")) { throw "$name carries the path C:\Users\$($env:USERNAME): do not ship it" }
     }
 }
 
